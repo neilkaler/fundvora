@@ -1,0 +1,334 @@
+import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { motion, AnimatePresence } from 'motion/react';
+import { 
+  Plus, 
+  Target, 
+  Calendar, 
+  DollarSign, 
+  Trash2, 
+  X,
+  TrendingUp,
+  Clock,
+  CheckCircle2,
+  Loader2
+} from 'lucide-react';
+import { Goal, Transaction } from '../types';
+import { format, differenceInDays } from 'date-fns';
+import { api } from '../services/api';
+import ConfirmationModal from '../components/ConfirmationModal';
+
+interface GoalsProps {
+  goals: Goal[];
+  transactions: Transaction[];
+  onRefresh: () => void;
+}
+
+export default function Goals({ goals, transactions, onRefresh }: GoalsProps) {
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  const totalIncome = transactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
+  const totalExpenses = transactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
+  const monthlySavings = (totalIncome - totalExpenses) / (transactions.length > 0 ? 1 : 1); // Simplified monthly estimate
+
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+
+  const handleDelete = async (id: number) => {
+    if (!id && id !== 0) {
+      alert('Error: Goal ID is missing.');
+      return;
+    }
+    setConfirmDeleteId(id);
+  };
+
+  const executeDelete = async () => {
+    if (confirmDeleteId === null) return;
+    
+    const id = confirmDeleteId;
+    setConfirmDeleteId(null);
+    setDeletingId(id);
+    
+    try {
+      console.log('Attempting to delete goal:', id);
+      await api.goals.delete(id);
+      console.log('Goal deleted successfully, refreshing data...');
+      await onRefresh();
+    } catch (err: any) {
+      console.error('Delete error:', err);
+      alert('Failed to delete goal: ' + (err.message || 'Unknown error occurred.'));
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-3xl font-display font-bold text-main-text">Goals</h2>
+          <p className="text-muted-text">Set targets and track your progress towards them.</p>
+        </div>
+        <button 
+          onClick={() => {
+            console.log('Goals: Create Goal button clicked');
+            setIsModalOpen(true);
+          }}
+          className="bg-gold text-navy-900 font-bold px-6 py-3 rounded-2xl flex items-center justify-center space-x-2 hover:opacity-90 transition-all"
+        >
+          <Plus size={20} />
+          <span>Create Goal</span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        {goals.map((goal) => {
+          const progress = (goal.current_amount / goal.target_amount) * 100;
+          const remaining = goal.target_amount - goal.current_amount;
+          const daysLeft = goal.target_date ? differenceInDays(new Date(goal.target_date), new Date()) : null;
+          
+          // Estimate completion time
+          const estimatedMonths = monthlySavings > 0 ? remaining / monthlySavings : null;
+
+          return (
+            <motion.div 
+              key={goal.id}
+              layout
+              className="glass rounded-3xl p-8 relative group"
+            >
+              <button 
+                onClick={() => handleDelete(goal.id)}
+                disabled={deletingId !== null && String(deletingId) === String(goal.id)}
+                className="absolute top-6 right-6 p-2 text-muted-text/20 hover:text-red-400 hover:bg-red-500/10 rounded-xl transition-all opacity-0 group-hover:opacity-100 disabled:opacity-50"
+              >
+                {deletingId !== null && String(deletingId) === String(goal.id) ? <Loader2 className="animate-spin" size={18} /> : <Trash2 size={18} />}
+              </button>
+
+              <div className="flex items-center space-x-4 mb-8">
+                <div className="w-14 h-14 rounded-2xl bg-gold/10 flex items-center justify-center text-gold">
+                  <Target size={28} />
+                </div>
+                <div>
+                  <h3 className="text-xl font-display font-bold text-main-text">{goal.name}</h3>
+                  <p className="text-muted-text text-sm">Target: ${goal.target_amount.toLocaleString()}</p>
+                </div>
+              </div>
+
+              <div className="space-y-6">
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm font-medium text-muted-text">Progress</span>
+                    <span className="text-sm font-bold text-gold">{Math.round(progress)}%</span>
+                  </div>
+                  <div className="h-3 w-full bg-main-text/5 rounded-full overflow-hidden">
+                    <motion.div 
+                      initial={{ width: 0 }}
+                      animate={{ width: `${Math.min(100, progress)}%` }}
+                      transition={{ duration: 1, ease: "easeOut" }}
+                      className="h-full bg-gradient-to-r from-gold to-orange-accent rounded-full"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="bg-main-text/5 p-4 rounded-2xl border border-main-text/5">
+                    <p className="text-xs text-muted-text uppercase font-bold tracking-wider mb-1">Saved</p>
+                    <p className="text-lg font-display font-bold text-teal-accent">${goal.current_amount.toLocaleString()}</p>
+                  </div>
+                  <div className="bg-main-text/5 p-4 rounded-2xl border border-main-text/5">
+                    <p className="text-xs text-muted-text uppercase font-bold tracking-wider mb-1">Remaining</p>
+                    <p className="text-lg font-display font-bold text-main-text">${remaining.toLocaleString()}</p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-4 pt-4">
+                  {goal.target_date && (
+                    <div className="flex items-center space-x-2 text-xs text-muted-text">
+                      <Calendar size={14} />
+                      <span>Due: {format(new Date(goal.target_date), 'MMM dd, yyyy')}</span>
+                    </div>
+                  )}
+                  {daysLeft !== null && daysLeft > 0 && (
+                    <div className="flex items-center space-x-2 text-xs text-muted-text">
+                      <Clock size={14} />
+                      <span>{daysLeft} days left</span>
+                    </div>
+                  )}
+                  {estimatedMonths !== null && estimatedMonths > 0 && (
+                    <div className="flex items-center space-x-2 text-xs text-gold">
+                      <TrendingUp size={14} />
+                      <span>Est. {Math.ceil(estimatedMonths)} months to go</span>
+                    </div>
+                  )}
+                  {progress >= 100 && (
+                    <div className="flex items-center space-x-2 text-xs text-teal-accent">
+                      <CheckCircle2 size={14} />
+                      <span>Goal achieved!</span>
+                    </div>
+                  )}
+                </div>
+                
+                <div className="pt-2">
+                  <label className="text-sm font-medium text-muted-text block mb-2">Update Progress</label>
+                  <input 
+                    type="range"
+                    min="0"
+                    max={goal.target_amount}
+                    value={goal.current_amount}
+                    onChange={async (e) => {
+                      const val = Number(e.target.value);
+                      try {
+                        await api.goals.updateProgress(goal.id, val);
+                        await onRefresh();
+                      } catch (err: any) {
+                        alert('Failed to update progress: ' + err.message);
+                      }
+                    }}
+                    className="w-full h-3 bg-gold/10 rounded-full appearance-none cursor-pointer accent-gold border border-gold/20 hover:bg-gold/20 transition-all"
+                  />
+                </div>
+              </div>
+            </motion.div>
+          );
+        })}
+
+        {goals.length === 0 && (
+          <div className="md:col-span-2 glass rounded-3xl p-20 text-center">
+            <div className="w-20 h-20 bg-gold/10 rounded-full flex items-center justify-center text-gold mx-auto mb-6">
+              <Target size={40} />
+            </div>
+            <h3 className="text-2xl font-display font-bold mb-2 text-main-text">No Goals Yet</h3>
+            <p className="text-muted-text mb-8">What are you saving for? A new laptop? A car? A trip?</p>
+            <button 
+              onClick={() => setIsModalOpen(true)}
+              className="bg-gold text-navy-900 font-bold px-8 py-4 rounded-2xl hover:opacity-90 transition-all"
+            >
+              Set Your First Goal
+            </button>
+          </div>
+        )}
+      </div>
+
+      <AnimatePresence>
+        {isModalOpen && (
+          <GoalModal onClose={() => setIsModalOpen(false)} onSave={onRefresh} />
+        )}
+      </AnimatePresence>
+
+      <ConfirmationModal
+        isOpen={confirmDeleteId !== null}
+        title="Delete Goal"
+        message="Are you sure you want to delete this goal? All progress tracking for this goal will be lost."
+        confirmLabel="Delete Goal"
+        onConfirm={executeDelete}
+        onCancel={() => setConfirmDeleteId(null)}
+        isDanger={true}
+      />
+    </div>
+  );
+}
+
+export function GoalModal({ onClose, onSave }: any) {
+  const [formData, setFormData] = useState({
+    name: '',
+    target_amount: '',
+    target_date: ''
+  });
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await api.goals.create({
+        ...formData,
+        target_amount: Number(formData.target_amount)
+      });
+      await onSave();
+      onClose();
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">
+      <motion.div 
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        onClick={onClose}
+        className="absolute inset-0 bg-main-bg/80 backdrop-blur-sm"
+      />
+      <motion.div 
+        initial={{ opacity: 0, scale: 0.9, y: 20 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.9, y: 20 }}
+        className="relative w-full max-w-md glass rounded-3xl p-8 shadow-2xl"
+      >
+        <div className="flex items-center justify-between mb-8">
+          <h3 className="text-2xl font-display font-bold text-main-text">New Goal</h3>
+          <button onClick={onClose} className="p-2 hover:bg-main-text/10 rounded-full transition-colors text-main-text">
+            <X size={24} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-6">
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-muted-text ml-1">Goal Name</label>
+            <div className="relative">
+              <Target className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={18} />
+              <input
+                type="text"
+                required
+                className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                placeholder="e.g., New Laptop"
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-muted-text ml-1">Target Amount</label>
+            <div className="relative">
+              <DollarSign className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={18} />
+              <input
+                type="number"
+                required
+                className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                placeholder="0.00"
+                value={formData.target_amount}
+                onChange={(e) => setFormData({ ...formData, target_amount: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-muted-text ml-1">Target Date (Optional)</label>
+            <div className="relative">
+              <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={18} />
+              <input
+                type="date"
+                className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                value={formData.target_date}
+                min={format(new Date(), 'yyyy-MM-dd')}
+                onChange={(e) => setFormData({ ...formData, target_date: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full bg-gold text-navy-900 font-bold py-4 rounded-2xl hover:opacity-90 transition-all disabled:opacity-50"
+          >
+            {loading ? 'Creating...' : 'Create Goal'}
+          </button>
+        </form>
+      </motion.div>
+    </div>
+  );
+}

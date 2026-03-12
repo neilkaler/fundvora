@@ -151,15 +151,6 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
           <h2 className="text-3xl font-display font-bold text-main-text">Insights</h2>
           <p className="text-muted-text">Deep dive into your financial behavior and patterns.</p>
         </div>
-        {!isPremium && (
-          <button 
-            onClick={onGoPremium}
-            className="flex items-center space-x-2 bg-premium-purple/20 text-premium-purple border border-premium-purple/30 px-4 py-2 rounded-xl text-sm font-bold hover:bg-premium-purple/30 transition-all"
-          >
-            <Crown size={16} />
-            <span>Premium Insights Available</span>
-          </button>
-        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -305,23 +296,6 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
                 <Bar dataKey="expense" fill="#f97316" radius={[4, 4, 0, 0]} name="Expenses" />
               </BarChart>
             </ResponsiveContainer>
-          </div>
-        </div>
-      </div>
-
-      {/* Health Index Explanation */}
-      <div className="glass rounded-3xl p-8 border border-main-text/5">
-        <div className="flex items-start space-x-4">
-          <div className="p-3 bg-gold/10 rounded-2xl text-gold">
-            <Info size={24} />
-          </div>
-          <div>
-            <h3 className="text-lg font-display font-bold mb-2 text-main-text">How your Health Index is calculated</h3>
-            <p className="text-muted-text text-sm leading-relaxed max-w-2xl">
-              Your Financial Health Index is a real-time score based on four key metrics: 
-              your <strong>savings rate</strong>, your <strong>consistency</strong> in logging transactions, 
-              your <strong>goal progress</strong>, and your <strong>emergency buffer</strong>. 
-            </p>
           </div>
         </div>
       </div>

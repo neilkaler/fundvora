@@ -32,9 +32,12 @@ interface ProfileProps {
 export default function Profile({ user, userStats, onRefresh, onLogout, onNavigate }: ProfileProps) {
   const [activeModal, setActiveModal] = useState<string | null>(null);
 
+  const isSupabaseConfigured = !!(import.meta as any).env?.VITE_SUPABASE_URL && !!(import.meta as any).env?.VITE_SUPABASE_ANON_KEY;
+
   const settingsItems = [
     { id: 'personal', icon: User, label: "Personal Information", value: "Manage your details", group: 'Account' },
     { id: 'security', icon: Shield, label: "Security", value: "Update your password", group: 'Account' },
+    { id: 'supabase', icon: Smartphone, label: "Supabase Connection", value: isSupabaseConfigured ? "Connected & Persistent" : "Not connected (Local only)", group: 'Account' },
     { id: 'themes', icon: Sparkles, label: "Custom Themes", value: userStats?.is_premium ? "Personalize your experience" : "Premium feature", group: 'App' },
     { id: 'mobile', icon: Smartphone, label: "Mobile App", value: "Get Fundvora on your phone", group: 'App' },
     { id: 'privacy', icon: FileText, label: "Privacy Policy", value: "How we handle your data", group: 'Legal' },
@@ -165,6 +168,7 @@ export default function Profile({ user, userStats, onRefresh, onLogout, onNaviga
             onClose={() => setActiveModal(null)} 
             onRefresh={onRefresh}
             onLogout={onLogout}
+            isSupabaseConfigured={isSupabaseConfigured}
           />,
           document.body
         )}
@@ -176,7 +180,7 @@ export default function Profile({ user, userStats, onRefresh, onLogout, onNaviga
   );
 }
 
-function Modal({ type, user, userStats, onClose, onRefresh, onLogout }: any) {
+function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabaseConfigured }: any) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
@@ -476,6 +480,52 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout }: any) {
               className="w-full bg-red-600 text-white font-bold py-4 rounded-2xl hover:bg-red-700 transition-all flex items-center justify-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? <Loader2 className="animate-spin" size={20} /> : <span>Delete My Account</span>}
+            </button>
+          </div>
+        )}
+
+        {type === 'Supabase Connection' && (
+          <div className="space-y-6">
+            <div className={clsx(
+              "p-4 rounded-2xl border flex items-start gap-3",
+              isSupabaseConfigured ? "bg-teal-accent/10 border-teal-accent/20" : "bg-orange-accent/10 border-orange-accent/20"
+            )}>
+              <div className={clsx(
+                "w-2 h-2 rounded-full mt-1.5 shrink-0",
+                isSupabaseConfigured ? "bg-teal-accent animate-pulse" : "bg-orange-accent"
+              )} />
+              <div>
+                <p className={clsx(
+                  "text-sm font-bold",
+                  isSupabaseConfigured ? "text-teal-accent" : "text-orange-accent"
+                )}>
+                  {isSupabaseConfigured ? "Connected to Supabase" : "Using Local Storage"}
+                </p>
+                <p className="text-xs text-muted-text mt-1">
+                  {isSupabaseConfigured 
+                    ? "Your data is now being stored in your Supabase database and will persist across all sessions and updates."
+                    : "Your data is currently stored locally. To persist it, you need to add your Supabase credentials to the environment variables."}
+                </p>
+              </div>
+            </div>
+
+            {!isSupabaseConfigured && (
+              <div className="space-y-4">
+                <h4 className="text-sm font-bold text-main-text">How to connect:</h4>
+                <ol className="text-xs text-muted-text space-y-2 list-decimal ml-4">
+                  <li>Create a project at <a href="https://supabase.com" target="_blank" className="text-gold hover:underline">supabase.com</a></li>
+                  <li>Go to Project Settings {'>'} API</li>
+                  <li>Copy the <span className="text-main-text font-mono">Project URL</span> and <span className="text-main-text font-mono">anon public</span> key</li>
+                  <li>Add them as <span className="text-main-text font-mono">VITE_SUPABASE_URL</span> and <span className="text-main-text font-mono">VITE_SUPABASE_ANON_KEY</span> in the app settings</li>
+                </ol>
+              </div>
+            )}
+
+            <button 
+              onClick={onClose}
+              className="w-full bg-gold text-navy-900 font-bold py-4 rounded-2xl hover:opacity-90 transition-all"
+            >
+              {isSupabaseConfigured ? "Great!" : "I'll do it later"}
             </button>
           </div>
         )}

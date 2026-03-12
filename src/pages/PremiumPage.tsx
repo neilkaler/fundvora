@@ -139,6 +139,7 @@ export default function PremiumPage({ isPremium, onUpgrade }: PremiumPageProps) 
             </button>
           )}
           <p className="mt-6 text-muted-text/20 text-sm italic">Cancel anytime. No hidden fees.</p>
+          <p className="mt-2 text-[10px] text-muted-text/30 uppercase tracking-widest">Billing day is the day of the month you started your subscription</p>
         </div>
         
         {/* Decorative elements */}

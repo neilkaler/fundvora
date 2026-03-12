@@ -13,30 +13,82 @@ import {
   CheckCircle2,
   Loader2
 } from 'lucide-react';
-import { Goal, Transaction } from '../types';
+import { toast } from 'sonner';
+import { Goal, Transaction, UserStats } from '../types';
 import { format, differenceInDays } from 'date-fns';
 import { api } from '../services/api';
 import ConfirmationModal from '../components/ConfirmationModal';
+import { formatCurrency } from '../utils/format';
 
 interface GoalsProps {
   goals: Goal[];
   transactions: Transaction[];
+  userStats: UserStats | null;
   onRefresh: () => void;
 }
 
-export default function Goals({ goals, transactions, onRefresh }: GoalsProps) {
+export default function Goals({ goals, transactions, userStats, onRefresh }: GoalsProps) {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const totalIncome = transactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
   const totalExpenses = transactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
   const monthlySavings = (totalIncome - totalExpenses) / (transactions.length > 0 ? 1 : 1); // Simplified monthly estimate
 
-  const [deletingId, setDeletingId] = useState<number | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<string | number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | number | null>(null);
+  const [allocationAmounts, setAllocationAmounts] = useState<Record<string | number, string>>({});
+  const [allocatingId, setAllocatingId] = useState<string | number | null>(null);
 
-  const handleDelete = async (id: number) => {
+  const currentBalance = totalIncome - totalExpenses;
+
+  const handleAllocate = async (goal: Goal) => {
+    const amount = Number(allocationAmounts[goal.id]);
+    if (isNaN(amount) || amount <= 0) {
+      toast.error('Please enter a valid amount to allocate.');
+      return;
+    }
+
+    if (amount > currentBalance) {
+      toast.error('Insufficient balance to allocate this amount.');
+      return;
+    }
+
+    const remaining = goal.target_amount - goal.current_amount;
+    if (amount > remaining) {
+      toast.error("Can't allocate more funds than the goal");
+      return;
+    }
+
+    setAllocatingId(goal.id);
+    try {
+      // 1. Update goal progress
+      const newTotal = goal.current_amount + amount;
+      await api.goals.updateProgress(goal.id as any, newTotal);
+
+      // 2. Create a transaction to reflect the deduction from balance
+      await api.transactions.create({
+        type: 'expense',
+        amount: amount,
+        category: 'Savings',
+        note: `Goal Allocation: ${goal.name}`,
+        date: new Date().toISOString()
+      });
+
+      toast.success(`Allocated ${formatCurrency(amount, userStats)} to ${goal.name}`);
+      // 3. Clear input and refresh
+      setAllocationAmounts(prev => ({ ...prev, [goal.id]: '' }));
+      await onRefresh();
+    } catch (err: any) {
+      console.error('Allocation error:', err);
+      toast.error('Failed to allocate funds: ' + err.message);
+    } finally {
+      setAllocatingId(null);
+    }
+  };
+
+  const handleDelete = async (id: string | number) => {
     if (!id && id !== 0) {
-      alert('Error: Goal ID is missing.');
+      toast.error('Error: Goal ID is missing.');
       return;
     }
     setConfirmDeleteId(id);
@@ -51,12 +103,13 @@ export default function Goals({ goals, transactions, onRefresh }: GoalsProps) {
     
     try {
       console.log('Attempting to delete goal:', id);
-      await api.goals.delete(id);
+      await api.goals.delete(id as any);
       console.log('Goal deleted successfully, refreshing data...');
+      toast.success('Goal deleted successfully');
       await onRefresh();
     } catch (err: any) {
       console.error('Delete error:', err);
-      alert('Failed to delete goal: ' + (err.message || 'Unknown error occurred.'));
+      toast.error('Failed to delete goal: ' + (err.message || 'Unknown error occurred.'));
     } finally {
       setDeletingId(null);
     }
@@ -110,7 +163,7 @@ export default function Goals({ goals, transactions, onRefresh }: GoalsProps) {
                 </div>
                 <div>
                   <h3 className="text-xl font-display font-bold text-main-text">{goal.name}</h3>
-                  <p className="text-muted-text text-sm">Target: ${goal.target_amount.toLocaleString()}</p>
+                  <p className="text-muted-text text-sm">Target: {formatCurrency(goal.target_amount, userStats)}</p>
                 </div>
               </div>
 
@@ -133,11 +186,11 @@ export default function Goals({ goals, transactions, onRefresh }: GoalsProps) {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="bg-main-text/5 p-4 rounded-2xl border border-main-text/5">
                     <p className="text-xs text-muted-text uppercase font-bold tracking-wider mb-1">Saved</p>
-                    <p className="text-lg font-display font-bold text-teal-accent">${goal.current_amount.toLocaleString()}</p>
+                    <p className="text-lg font-display font-bold text-teal-accent">{formatCurrency(goal.current_amount, userStats)}</p>
                   </div>
                   <div className="bg-main-text/5 p-4 rounded-2xl border border-main-text/5">
                     <p className="text-xs text-muted-text uppercase font-bold tracking-wider mb-1">Remaining</p>
-                    <p className="text-lg font-display font-bold text-main-text">${remaining.toLocaleString()}</p>
+                    <p className="text-lg font-display font-bold text-main-text">{formatCurrency(remaining, userStats)}</p>
                   </div>
                 </div>
 
@@ -168,24 +221,39 @@ export default function Goals({ goals, transactions, onRefresh }: GoalsProps) {
                   )}
                 </div>
                 
-                <div className="pt-2">
-                  <label className="text-sm font-medium text-muted-text block mb-2">Update Progress</label>
-                  <input 
-                    type="range"
-                    min="0"
-                    max={goal.target_amount}
-                    value={goal.current_amount}
-                    onChange={async (e) => {
-                      const val = Number(e.target.value);
-                      try {
-                        await api.goals.updateProgress(goal.id, val);
-                        await onRefresh();
-                      } catch (err: any) {
-                        alert('Failed to update progress: ' + err.message);
-                      }
-                    }}
-                    className="w-full h-3 bg-gold/10 rounded-full appearance-none cursor-pointer accent-gold border border-gold/20 hover:bg-gold/20 transition-all"
-                  />
+                <div className="pt-2 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-sm font-medium text-muted-text">Allocate Funds</label>
+                    <span className="text-[10px] font-bold text-gold uppercase tracking-wider">
+                      Balance: {formatCurrency(currentBalance, userStats)}
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-text" size={14} />
+                      <input 
+                        type="number"
+                        placeholder="0.00"
+                        value={allocationAmounts[goal.id] || ''}
+                        onChange={(e) => setAllocationAmounts(prev => ({ ...prev, [goal.id]: e.target.value }))}
+                        className="w-full bg-main-text/5 border border-main-text/10 rounded-xl py-2 pl-8 pr-3 text-sm focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                      />
+                    </div>
+                    <button
+                      onClick={() => handleAllocate(goal)}
+                      disabled={allocatingId !== null || !allocationAmounts[goal.id]}
+                      className="bg-gold text-navy-900 px-4 py-2 rounded-xl text-xs font-bold hover:opacity-90 transition-all disabled:opacity-50 flex items-center gap-2"
+                    >
+                      {allocatingId === goal.id ? (
+                        <Loader2 className="animate-spin" size={14} />
+                      ) : (
+                        <>
+                          <TrendingUp size={14} />
+                          <span>Allocate</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
             </motion.div>
@@ -211,7 +279,7 @@ export default function Goals({ goals, transactions, onRefresh }: GoalsProps) {
 
       <AnimatePresence>
         {isModalOpen && (
-          <GoalModal onClose={() => setIsModalOpen(false)} onSave={onRefresh} />
+          <GoalModal onClose={() => setIsModalOpen(false)} onSave={onRefresh} userStats={userStats} />
         )}
       </AnimatePresence>
 
@@ -228,7 +296,7 @@ export default function Goals({ goals, transactions, onRefresh }: GoalsProps) {
   );
 }
 
-export function GoalModal({ onClose, onSave }: any) {
+export function GoalModal({ onClose, onSave, userStats }: any) {
   const [formData, setFormData] = useState({
     name: '',
     target_amount: '',
@@ -240,10 +308,12 @@ export function GoalModal({ onClose, onSave }: any) {
     e.preventDefault();
     setLoading(true);
     try {
-      await api.goals.create({
+      const payload = {
         ...formData,
-        target_amount: Number(formData.target_amount)
-      });
+        target_amount: Number(formData.target_amount),
+        target_date: formData.target_date || null
+      };
+      await api.goals.create(payload);
       await onSave();
       onClose();
     } catch (err) {
@@ -294,7 +364,7 @@ export function GoalModal({ onClose, onSave }: any) {
           <div className="space-y-2">
             <label className="text-sm font-medium text-muted-text ml-1">Target Amount</label>
             <div className="relative">
-              <DollarSign className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={18} />
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text font-bold">{userStats?.currency || '$'}</span>
               <input
                 type="number"
                 required

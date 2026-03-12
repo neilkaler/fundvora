@@ -70,6 +70,17 @@ body.theme-light .vortex-layer {
   --color-bg-secondary: var(--color-bg-secondary);
 }
 
+/* Remove numerical input arrows */
+input::-webkit-outer-spin-button,
+input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type=number] {
+  -moz-appearance: textfield;
+}
+
 @layer base {
   html {
     height: 100%;

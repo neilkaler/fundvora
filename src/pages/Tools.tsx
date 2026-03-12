@@ -363,9 +363,32 @@ function EmergencyFundTool({ expenses, balance }: { expenses: number, balance: n
 function SavingsOptimizer({ goals, monthlySavings }: { goals: Goal[], monthlySavings: number }) {
   const activeGoal = goals[0]; // Just use the first goal for simplicity in the tool
 
+  const getOptimizationSuggestions = () => {
+    const suggestions = [
+      "Increase savings by $50/mo to save 2 months",
+      "Cut dining out by 20% to reach goal 1 month earlier",
+      "Switch to a high-yield savings account for 4% more growth",
+      "Automate a $10 weekly transfer to boost speed by 15%",
+      "Review subscriptions to find an extra $15/mo for this goal",
+      "Use cashback rewards specifically for this goal"
+    ];
+    return [...suggestions].sort(() => 0.5 - Math.random()).slice(0, 2);
+  };
+
+  const [activeSuggestions, setActiveSuggestions] = useState(getOptimizationSuggestions());
+
   return (
     <div className="glass rounded-3xl p-8">
-      <h4 className="text-lg font-display font-bold mb-6">Savings Speed Optimizer</h4>
+      <div className="flex items-center justify-between mb-6">
+        <h4 className="text-lg font-display font-bold">Savings Speed Optimizer</h4>
+        <button 
+          onClick={() => setActiveSuggestions(getOptimizationSuggestions())}
+          className="p-2 hover:bg-main-text/5 rounded-xl transition-colors text-muted-text hover:text-gold"
+          title="Refresh Suggestions"
+        >
+          <Zap size={16} />
+        </button>
+      </div>
       <div className="space-y-6">
         {!activeGoal ? (
           <p className="text-muted-text/40 text-center py-8">Create a goal first to use this optimizer.</p>
@@ -388,12 +411,14 @@ function SavingsOptimizer({ goals, monthlySavings }: { goals: Goal[], monthlySav
               </div>
             </div>
             <div className="pt-4">
-              <p className="text-xs text-muted-text/40 mb-3 uppercase font-bold">Optimization Suggestion</p>
-              <div className="space-y-2">
-                <div className="flex items-center space-x-2 text-sm text-teal-accent">
-                  <ArrowRight size={14} />
-                  <span>Increase savings by $50/mo to save 2 months</span>
-                </div>
+              <p className="text-xs text-muted-text/40 mb-3 uppercase font-bold">Optimization Suggestions</p>
+              <div className="space-y-3">
+                {activeSuggestions.map((suggestion, idx) => (
+                  <div key={idx} className="flex items-start space-x-2 text-sm text-teal-accent">
+                    <ArrowRight size={14} className="mt-1 shrink-0" />
+                    <span>{suggestion}</span>
+                  </div>
+                ))}
               </div>
             </div>
           </>

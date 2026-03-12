@@ -16,12 +16,12 @@ export default function SocialPage({ user, userStats, onRefresh }: { user: User,
   const [loading, setLoading] = useState(true);
   const [searching, setSearching] = useState(false);
   const [activeQuiz, setActiveQuiz] = useState<{
-    challengeId: number;
+    challengeId: string;
     questions: any[];
     currentIndex: number;
     score: number;
     isSender: boolean;
-    friendId?: number;
+    friendId?: string;
   } | null>(null);
 
   useEffect(() => {
@@ -45,7 +45,11 @@ export default function SocialPage({ user, userStats, onRefresh }: { user: User,
       if (sResult.status === 'fulfilled') setSentRequests(sResult.value);
       if (cResult.status === 'fulfilled') setChallenges(cResult.value);
       
-    } catch (err) {
+    } catch (err: any) {
+      if (err.message?.includes('Lock broken')) {
+        console.warn('Supabase lock issue in fetchSocialData. Ignoring...');
+        return;
+      }
       console.error('Error fetching social data:', err);
     } finally {
       setLoading(false);
@@ -66,7 +70,7 @@ export default function SocialPage({ user, userStats, onRefresh }: { user: User,
     }
   };
 
-  const sendFriendRequest = async (userId: number) => {
+  const sendFriendRequest = async (userId: string) => {
     try {
       await api.social.sendRequest(userId);
       setSearchResults(prev => prev.filter(u => u.id !== userId));
@@ -77,7 +81,7 @@ export default function SocialPage({ user, userStats, onRefresh }: { user: User,
     }
   };
 
-  const respondToRequest = async (requestId: number, status: 'accepted' | 'rejected') => {
+  const respondToRequest = async (requestId: string, status: 'accepted' | 'rejected') => {
     try {
       await api.social.respondToRequest(requestId, status);
       fetchSocialData();
@@ -86,7 +90,7 @@ export default function SocialPage({ user, userStats, onRefresh }: { user: User,
     }
   };
 
-  const cancelRequest = async (requestId: number) => {
+  const cancelRequest = async (requestId: string) => {
     try {
       await api.social.cancelRequest(requestId);
       fetchSocialData();
@@ -95,7 +99,7 @@ export default function SocialPage({ user, userStats, onRefresh }: { user: User,
     }
   };
 
-  const cancelChallenge = async (challengeId: number) => {
+  const cancelChallenge = async (challengeId: string) => {
     try {
       await api.challenges.delete(challengeId);
       fetchSocialData();
@@ -104,7 +108,7 @@ export default function SocialPage({ user, userStats, onRefresh }: { user: User,
     }
   };
 
-  const createChallenge = async (friendId: number) => {
+  const createChallenge = async (friendId: string) => {
     // Check daily duel limit
     const today = new Date().toISOString().split('T')[0];
     const isPremium = userStats?.is_premium === 1;
@@ -144,7 +148,7 @@ export default function SocialPage({ user, userStats, onRefresh }: { user: User,
     }
   };
 
-  const startDuel = async (challengeId: number) => {
+  const startDuel = async (challengeId: string) => {
     const challenge = challenges.find(c => c.id === challengeId);
     if (!challenge) return;
 

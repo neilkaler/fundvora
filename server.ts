@@ -1,6 +1,6 @@
 import express from "express";
 import { createServer as createViteServer } from "vite";
-import Database from "better-sqlite3";
+import { createClient } from "@supabase/supabase-js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import dotenv from "dotenv";
@@ -13,312 +13,40 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const db = new Database("fundvora.db");
-db.pragma('foreign_keys = ON');
+const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "").trim();
+const supabaseKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || "").trim();
 
-// Migration: Add display_name column if it doesn't exist
-try {
-  // First ensure the table exists
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      email TEXT UNIQUE,
-      username TEXT UNIQUE,
-      display_name TEXT,
-      password TEXT,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    );
+let supabase: any = null;
 
-    CREATE TABLE IF NOT EXISTS user_stats (
-      user_id INTEGER PRIMARY KEY,
-      streak_days INTEGER DEFAULT 0,
-      xp INTEGER DEFAULT 0,
-      current_avatar TEXT DEFAULT '🦁',
-      last_login_date TEXT,
-      is_premium INTEGER DEFAULT 0,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY(user_id) REFERENCES users(id)
-    );
-
-    CREATE TABLE IF NOT EXISTS shop_items (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT,
-      price INTEGER,
-      image_url TEXT,
-      category TEXT DEFAULT 'avatar',
-      min_xp_required INTEGER DEFAULT 0
-    );
-  `);
-
-  const tableInfo = db.prepare("PRAGMA table_info(users)").all();
-  const hasDisplayName = tableInfo.some((col: any) => col.name === 'display_name');
-  if (!hasDisplayName) {
-    db.exec("ALTER TABLE users ADD COLUMN display_name TEXT");
-    // Populate display_name with username for existing users
-    db.exec("UPDATE users SET display_name = username WHERE display_name IS NULL");
+if (!supabaseUrl || !supabaseKey) {
+  console.error("CRITICAL: Supabase environment variables are missing!");
+  console.error("Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Settings > Secrets.");
+} else {
+  try {
+    supabase = createClient(supabaseUrl, supabaseKey);
+    console.log("Supabase client initialized successfully.");
+  } catch (err) {
+    console.error("Failed to initialize Supabase client:", err);
   }
-
-  const statsTableInfo = db.prepare("PRAGMA table_info(user_stats)").all();
-  const hasCurrentAvatar = statsTableInfo.some((col: any) => col.name === 'current_avatar');
-  if (!hasCurrentAvatar) {
-    db.exec("ALTER TABLE user_stats ADD COLUMN current_avatar TEXT DEFAULT '🦁'");
-  }
-
-  const hasXp = statsTableInfo.some((col: any) => col.name === 'xp');
-  if (!hasXp) {
-    db.exec("ALTER TABLE user_stats ADD COLUMN xp INTEGER DEFAULT 0");
-    // Give existing users some starter XP
-    db.exec("UPDATE user_stats SET xp = 100 WHERE xp IS NULL OR xp = 0");
-  }
-
-  const hasIsPremium = statsTableInfo.some((col: any) => col.name === 'is_premium');
-  if (!hasIsPremium) {
-    db.exec("ALTER TABLE user_stats ADD COLUMN is_premium INTEGER DEFAULT 0");
-  }
-
-  const hasStreakSaverCount = statsTableInfo.some((col: any) => col.name === 'streak_saver_count');
-  if (!hasStreakSaverCount) {
-    db.exec("ALTER TABLE user_stats ADD COLUMN streak_saver_count INTEGER DEFAULT 0");
-  }
-
-  const hasStreakSaverActive = statsTableInfo.some((col: any) => col.name === 'streak_saver_active');
-  if (!hasStreakSaverActive) {
-    db.exec("ALTER TABLE user_stats ADD COLUMN streak_saver_active INTEGER DEFAULT 0");
-  }
-
-  const hasXpBoostExpiresAt = statsTableInfo.some((col: any) => col.name === 'xp_boost_expires_at');
-  if (!hasXpBoostExpiresAt) {
-    db.exec("ALTER TABLE user_stats ADD COLUMN xp_boost_expires_at TEXT");
-  }
-
-  const hasDailyDuelsCount = statsTableInfo.some((col: any) => col.name === 'daily_duels_count');
-  if (!hasDailyDuelsCount) {
-    db.exec("ALTER TABLE user_stats ADD COLUMN daily_duels_count INTEGER DEFAULT 0");
-  }
-
-  const hasLastDuelDate = statsTableInfo.some((col: any) => col.name === 'last_duel_date');
-  if (!hasLastDuelDate) {
-    db.exec("ALTER TABLE user_stats ADD COLUMN last_duel_date TEXT");
-  }
-
-  const hasDuelWins = statsTableInfo.some((col: any) => col.name === 'duel_wins');
-  if (!hasDuelWins) {
-    db.exec("ALTER TABLE user_stats ADD COLUMN duel_wins INTEGER DEFAULT 0");
-  }
-
-  const hasDuelLosses = statsTableInfo.some((col: any) => col.name === 'duel_losses');
-  if (!hasDuelLosses) {
-    db.exec("ALTER TABLE user_stats ADD COLUMN duel_losses INTEGER DEFAULT 0");
-  }
-
-  const hasDuelStreak = statsTableInfo.some((col: any) => col.name === 'duel_streak');
-  if (!hasDuelStreak) {
-    db.exec("ALTER TABLE user_stats ADD COLUMN duel_streak INTEGER DEFAULT 0");
-  }
-
-  const hasDuelInitiations = statsTableInfo.some((col: any) => col.name === 'duel_initiations');
-  if (!hasDuelInitiations) {
-    db.exec("ALTER TABLE user_stats ADD COLUMN duel_initiations INTEGER DEFAULT 0");
-  }
-
-  const hasToolsUsedCount = statsTableInfo.some((col: any) => col.name === 'tools_used_count');
-  if (!hasToolsUsedCount) {
-    db.exec("ALTER TABLE user_stats ADD COLUMN tools_used_count INTEGER DEFAULT 0");
-  }
-
-  const hasCalculatorsUsedCount = statsTableInfo.some((col: any) => col.name === 'calculators_used_count');
-  if (!hasCalculatorsUsedCount) {
-    db.exec("ALTER TABLE user_stats ADD COLUMN calculators_used_count INTEGER DEFAULT 0");
-  }
-
-  const hasInsightsViewedCount = statsTableInfo.some((col: any) => col.name === 'insights_viewed_count');
-  if (!hasInsightsViewedCount) {
-    db.exec("ALTER TABLE user_stats ADD COLUMN insights_viewed_count INTEGER DEFAULT 0");
-  }
-
-  const hasFriendsCount = statsTableInfo.some((col: any) => col.name === 'friends_count');
-  if (!hasFriendsCount) {
-    db.exec("ALTER TABLE user_stats ADD COLUMN friends_count INTEGER DEFAULT 0");
-  }
-
-  const hasCurrentTheme = statsTableInfo.some((col: any) => col.name === 'current_theme');
-  if (!hasCurrentTheme) {
-    db.exec("ALTER TABLE user_stats ADD COLUMN current_theme TEXT");
-  }
-
-  const hasStatsCreatedAt = statsTableInfo.some((col: any) => col.name === 'created_at');
-  if (!hasStatsCreatedAt) {
-    db.exec("ALTER TABLE user_stats ADD COLUMN created_at DATETIME DEFAULT CURRENT_TIMESTAMP");
-  }
-
-  // Ensure all users have a user_stats entry
-  db.exec(`
-    INSERT OR IGNORE INTO user_stats (user_id, streak_days, xp, current_avatar, last_login_date)
-    SELECT id, 1, 100, '🦁', date('now') FROM users
-  `);
-
-  const shopTableInfo = db.prepare("PRAGMA table_info(shop_items)").all();
-  const hasMinXp = shopTableInfo.some((col: any) => col.name === 'min_xp_required');
-  if (!hasMinXp) {
-    db.exec("ALTER TABLE shop_items ADD COLUMN min_xp_required INTEGER DEFAULT 0");
-  }
-} catch (err) {
-  console.error("Migration error (display_name):", err);
 }
 
 const JWT_SECRET = process.env.JWT_SECRET || "fundvora-secret-key";
-
-// Initialize Database
-function levenshtein(s1: string, s2: string) {
-  if (s1 === s2) return 0;
-  if (s1.length === 0) return s2.length;
-  if (s2.length === 0) return s1.length;
-
-  const matrix = [];
-  for (let i = 0; i <= s2.length; i++) matrix[i] = [i];
-  for (let j = 0; j <= s1.length; j++) matrix[0][j] = j;
-
-  for (let i = 1; i <= s2.length; i++) {
-    for (let j = 1; j <= s1.length; j++) {
-      if (s2.charAt(i - 1) === s1.charAt(j - 1)) {
-        matrix[i][j] = matrix[i - 1][j - 1];
-      } else {
-        matrix[i][j] = Math.min(
-          matrix[i - 1][j - 1] + 1,
-          matrix[i][j - 1] + 1,
-          matrix[i - 1][j] + 1
-        );
-      }
-    }
-  }
-  return matrix[s2.length][s1.length];
-}
-
-db.function('levenshtein', (a: any, b: any) => levenshtein(String(a).toLowerCase(), String(b).toLowerCase()));
-
-db.exec(`
-  CREATE TABLE IF NOT EXISTS transactions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER,
-    type TEXT, -- 'income' or 'expense'
-    amount REAL,
-    category TEXT,
-    date TEXT,
-    note TEXT,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY(user_id) REFERENCES users(id)
-  );
-
-  CREATE TABLE IF NOT EXISTS goals (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER,
-    name TEXT,
-    target_amount REAL,
-    target_date TEXT,
-    current_amount REAL DEFAULT 0,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY(user_id) REFERENCES users(id)
-  );
-
-  CREATE TABLE IF NOT EXISTS friends (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER,
-    friend_username TEXT,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY(user_id) REFERENCES users(id)
-  );
-
-  CREATE TABLE IF NOT EXISTS alerts (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER,
-    type TEXT, -- 'balance', 'category_limit', 'bill_due'
-    threshold REAL,
-    category TEXT,
-    due_date TEXT,
-    is_active INTEGER DEFAULT 1,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY(user_id) REFERENCES users(id)
-  );
-
-  CREATE TABLE IF NOT EXISTS subscriptions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER,
-    name TEXT,
-    amount REAL,
-    category TEXT,
-    billing_day INTEGER, -- 1-31
-    last_processed_date TEXT, -- YYYY-MM-DD
-    is_active INTEGER DEFAULT 1,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY(user_id) REFERENCES users(id)
-  );
-
-  CREATE TABLE IF NOT EXISTS badges (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER,
-    name TEXT,
-    description TEXT,
-    icon TEXT,
-    unlocked_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY(user_id) REFERENCES users(id)
-  );
-
-  CREATE TABLE IF NOT EXISTS friend_requests (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    sender_id INTEGER,
-    receiver_id INTEGER,
-    status TEXT DEFAULT 'pending', -- 'pending', 'accepted', 'rejected'
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY(sender_id) REFERENCES users(id),
-    FOREIGN KEY(receiver_id) REFERENCES users(id)
-  );
-
-  CREATE TABLE IF NOT EXISTS challenges (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    sender_id INTEGER,
-    receiver_id INTEGER,
-    type TEXT, -- 'quiz'
-    status TEXT DEFAULT 'pending', -- 'pending', 'completed'
-    quiz_data TEXT, -- JSON string of questions
-    sender_score REAL,
-    receiver_score REAL,
-    completed_at DATETIME,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY(sender_id) REFERENCES users(id),
-    FOREIGN KEY(receiver_id) REFERENCES users(id)
-  );
-
-  CREATE TABLE IF NOT EXISTS user_inventory (
-    user_id INTEGER,
-    item_id INTEGER,
-    purchased_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY(user_id, item_id),
-    FOREIGN KEY(user_id) REFERENCES users(id),
-    FOREIGN KEY(item_id) REFERENCES shop_items(id)
-  );
-
-  -- Seed Shop Items
-  INSERT OR REPLACE INTO shop_items (id, name, price, image_url, min_xp_required) VALUES 
-  (1, 'Lion (Starter)', 0, '🦁', 0),
-  (2, 'Fox', 250, '🦊', 250),
-  (3, 'Horse', 500, '🐴', 500),
-  (4, 'Unicorn', 1000, '🦄', 1000),
-  (5, 'Dolphin', 2500, '🐬', 2500),
-  (6, 'Crocodile', 5000, '🐊', 5000),
-  (7, 'Butterfly', 7500, '🦋', 7500),
-  (8, 'Bat', 10000, '🦇', 10000),
-  (9, 'Eagle', 15000, '🦅', 15000),
-  (10, 'Rocket', 25000, '🚀', 25000),
-  (11, 'Streak Saver', 1000, '🛡️', 1000),
-  (12, '2x XP Boost (24h)', 500, '⚡', 500);
-
-  UPDATE shop_items SET category = 'consumable' WHERE id IN (11, 12);
-`);
 
 async function startServer() {
   const app = express();
   app.use(cors());
   app.use(express.json());
+
+  // Middleware to check if Supabase is available
+  const checkSupabase = (req: any, res: any, next: any) => {
+    if (!supabase) {
+      console.error("Supabase client is null. Check environment variables.");
+      return res.status(503).json({ 
+        error: "Database connection not configured. Please add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your environment variables in Settings > Secrets." 
+      });
+    }
+    next();
+  };
 
   // API routes FIRST
   app.get("/api/health", (req, res) => {
@@ -326,7 +54,9 @@ async function startServer() {
   });
 
   // Auth Middleware
-  const authenticateToken = (req: any, res: any, next: any) => {
+  const authenticateToken = async (req: any, res: any, next: any) => {
+    if (!supabase) return res.status(503).json({ error: "Database not configured" });
+    
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1];
 
@@ -334,113 +64,250 @@ async function startServer() {
       return res.status(401).json({ error: "Unauthorized: No token provided" });
     }
 
-    jwt.verify(token, JWT_SECRET, (err: any, decoded: any) => {
-      if (err) {
-        const message = err.name === 'TokenExpiredError' ? "Session expired. Please log in again." : "Invalid session. Please log in again.";
-        return res.status(401).json({ error: message });
-      }
+    // Try verifying with custom JWT secret first
+    try {
+      const decoded: any = jwt.verify(token, JWT_SECRET);
       
-      // Verify user still exists in DB (prevents errors with stale tokens after DB reset)
-      const user = db.prepare("SELECT id, email, username, display_name FROM users WHERE id = ?").get(decoded.id);
-      if (!user) {
+      // Verify user still exists in DB
+      const { data: user, error } = await supabase
+        .from("users")
+        .select("id, email, username, display_name")
+        .eq("id", decoded.id)
+        .single();
+
+      if (error || !user) {
         return res.status(401).json({ error: "Your account was not found. Please sign up again." });
       }
       
       req.user = user;
-      next();
-    });
+      return next();
+    } catch (err: any) {
+      // If custom JWT verification fails, try Supabase verification
+      try {
+        const { data: { user: sbUser }, error: sbError } = await supabase.auth.getUser(token);
+        
+        if (sbError || !sbUser) {
+          const message = err.name === 'TokenExpiredError' ? "Session expired. Please log in again." : "Invalid session. Please log in again.";
+          return res.status(401).json({ error: message });
+        }
+
+        // Map Supabase user to our local user record
+        const { data: user, error } = await supabase
+          .from("users")
+          .select("id, email, username, display_name")
+          .eq("email", sbUser.email)
+          .single();
+
+        if (error || !user) {
+          // If user exists in Supabase but not in our 'users' table, they might need to be synced
+          // For now, just return unauthorized
+          return res.status(401).json({ error: "User account not synced. Please log in again." });
+        }
+
+        req.user = user;
+        next();
+      } catch (sbCatchError) {
+        const message = err.name === 'TokenExpiredError' ? "Session expired. Please log in again." : "Invalid session. Please log in again.";
+        return res.status(401).json({ error: message });
+      }
+    }
+  };
+
+  const handleSupabaseError = (res: any, error: any) => {
+    let msg = error.message || "An unknown error occurred";
+    if (msg.includes("Auth session missing") || msg.includes("JWT expired")) {
+      return res.status(401).json({ error: "Session expired. Please log in again." });
+    }
+    return res.status(400).json({ error: msg });
+  };
+
+  // Helper to retry Supabase operations on lock errors
+  const withRetry = async <T>(operation: () => Promise<T>, maxRetries = 3, delay = 500): Promise<T> => {
+    let lastError: any;
+    for (let i = 0; i < maxRetries; i++) {
+      try {
+        return await operation();
+      } catch (error: any) {
+        lastError = error;
+        const isLockError = error.message?.includes('Lock broken') || 
+                          error.details?.includes('Lock broken') ||
+                          error.code === '55P03'; // lock_not_available
+        
+        if (isLockError && i < maxRetries - 1) {
+          console.warn(`Supabase lock error, retrying (${i + 1}/${maxRetries})...`);
+          await new Promise(resolve => setTimeout(resolve, delay * (i + 1)));
+          continue;
+        }
+        throw error;
+      }
+    }
+    throw lastError;
   };
 
   // Helper to award XP with boost check
-  const awardXp = (userId: number, amount: number) => {
-    const stats: any = db.prepare("SELECT xp_boost_expires_at FROM user_stats WHERE user_id = ?").get(userId);
-    let multiplier = 1;
-    if (stats?.xp_boost_expires_at && new Date(stats.xp_boost_expires_at) > new Date()) {
-      multiplier = 2;
+  const awardXp = async (userId: string, amount: number) => {
+    try {
+      await withRetry(async () => {
+        const { data: stats } = await supabase
+          .from("user_stats")
+          .select("xp_boost_expires_at, xp")
+          .eq("user_id", userId)
+          .single();
+
+        let multiplier = 1;
+        if (stats?.xp_boost_expires_at && new Date(stats.xp_boost_expires_at) > new Date()) {
+          multiplier = 2;
+        }
+        
+        const newXp = (stats?.xp || 0) + (amount * multiplier);
+        
+        // Use upsert to avoid duplicate key errors
+        await supabase
+          .from("user_stats")
+          .upsert({ 
+            user_id: userId, 
+            xp: newXp,
+            last_login_date: new Date().toISOString().split('T')[0]
+          }, { onConflict: 'user_id' });
+      });
+    } catch (err) {
+      console.error("Failed to award XP:", err);
     }
-    db.prepare("UPDATE user_stats SET xp = xp + ? WHERE user_id = ?").run(amount * multiplier, userId);
   };
 
-  const processSubscriptions = (userId: number) => {
-    const now = new Date();
-    const currentYear = now.getFullYear();
-    const currentMonth = now.getMonth() + 1; // 1-12
-    const today = now.getDate();
+  const processSubscriptions = async (userId: string) => {
+    try {
+      await withRetry(async () => {
+        const now = new Date();
+        const currentYear = now.getFullYear();
+        const currentMonth = now.getMonth() + 1; // 1-12
+        const today = now.getDate();
 
-    // Helper to get last day of a specific month/year
-    const getLastDayOfMonth = (year: number, month: number) => {
-      return new Date(year, month, 0).getDate();
-    };
+        // Helper to get last day of a specific month/year
+        const getLastDayOfMonth = (year: number, month: number) => {
+          return new Date(year, month, 0).getDate();
+        };
 
-    const lastDayOfCurrentMonth = getLastDayOfMonth(currentYear, currentMonth);
+        const lastDayOfCurrentMonth = getLastDayOfMonth(currentYear, currentMonth);
 
-    const subs = db.prepare("SELECT * FROM subscriptions WHERE user_id = ? AND is_active = 1").all(userId);
+        const { data: subs } = await supabase
+          .from("subscriptions")
+          .select("*")
+          .eq("user_id", userId)
+          .eq("is_active", 1);
 
-    for (const sub of subs as any[]) {
-      // If billing day is 31 but month has 30 days, we charge on the 30th
-      const actualChargeDay = Math.min(sub.billing_day, lastDayOfCurrentMonth);
-      
-      let shouldProcess = false;
-      if (!sub.last_processed_date) {
-        if (today >= actualChargeDay) {
-          shouldProcess = true;
-        }
-      } else {
-        const lastDate = new Date(sub.last_processed_date);
-        const lastYear = lastDate.getFullYear();
-        const lastMonth = lastDate.getMonth() + 1;
+        if (!subs) return;
 
-        // Check if we are in a new month relative to the last processed date
-        if (currentYear > lastYear || (currentYear === lastYear && currentMonth > lastMonth)) {
-          if (today >= actualChargeDay) {
-            shouldProcess = true;
+        for (const sub of subs) {
+          // If billing day is 31 but month has 30 days, we charge on the 30th
+          const actualChargeDay = Math.min(sub.billing_day, lastDayOfCurrentMonth);
+          
+          let shouldProcess = false;
+          if (!sub.last_processed_date) {
+            if (today >= actualChargeDay) {
+              shouldProcess = true;
+            }
+          } else {
+            const lastDate = new Date(sub.last_processed_date);
+            const lastYear = lastDate.getFullYear();
+            const lastMonth = lastDate.getMonth() + 1;
+
+            // Check if we are in a new month relative to the last processed date
+            if (currentYear > lastYear || (currentYear === lastYear && currentMonth > lastMonth)) {
+              if (today >= actualChargeDay) {
+                shouldProcess = true;
+              }
+            }
+          }
+
+          if (shouldProcess) {
+            const dateStr = `${currentYear}-${String(currentMonth).padStart(2, '0')}-${String(actualChargeDay).padStart(2, '0')}`;
+            
+            await supabase
+              .from("transactions")
+              .insert({
+                user_id: userId,
+                type: 'expense',
+                amount: sub.amount,
+                category: sub.category,
+                date: dateStr,
+                note: `Subscription: ${sub.name}`
+              });
+            
+            await supabase
+              .from("subscriptions")
+              .update({ last_processed_date: dateStr })
+              .eq("id", sub.id);
           }
         }
-      }
-
-      if (shouldProcess) {
-        db.transaction(() => {
-          const dateStr = `${currentYear}-${String(currentMonth).padStart(2, '0')}-${String(actualChargeDay).padStart(2, '0')}`;
-          db.prepare("INSERT INTO transactions (user_id, type, amount, category, date, note) VALUES (?, ?, ?, ?, ?, ?)")
-            .run(userId, 'expense', sub.amount, sub.category, dateStr, `Subscription: ${sub.name}`);
-          
-          db.prepare("UPDATE subscriptions SET last_processed_date = ? WHERE id = ?")
-            .run(dateStr, sub.id);
-        })();
-      }
+      });
+    } catch (err) {
+      console.error("Failed to process subscriptions:", err);
     }
   };
 
   // Auth Routes
-  app.post("/api/auth/signup", async (req, res) => {
+  app.post("/api/auth/signup", checkSupabase, async (req, res) => {
     const { email, username, password, display_name } = req.body;
     try {
       const hashedPassword = await bcrypt.hash(password, 10);
-      const stmt = db.prepare("INSERT INTO users (email, username, password, display_name) VALUES (?, ?, ?, ?)");
-      const result = stmt.run(email, username, hashedPassword, display_name || username);
-      const userId = result.lastInsertRowid;
+      
+      const { data: user, error } = await supabase
+        .from("users")
+        .insert({
+          email,
+          username,
+          password: hashedPassword,
+          display_name: display_name || username
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+      
+      const userId = user.id;
       
       // Initialize user stats with some starting XP
-      db.prepare("INSERT INTO user_stats (user_id, last_login_date, streak_days, xp) VALUES (?, ?, ?, ?)")
-        .run(userId, new Date().toISOString().split('T')[0], 1, 100);
+      // Use upsert to prevent duplicate key errors if signup is retried
+      await supabase
+        .from("user_stats")
+        .upsert({
+          user_id: userId,
+          last_login_date: new Date().toISOString().split('T')[0],
+          streak_days: 1,
+          xp: 100
+        }, { onConflict: 'user_id' });
       
       const token = jwt.sign({ id: userId, email, username }, JWT_SECRET);
       res.json({ token, user: { id: userId, email, username, display_name: display_name || username } });
     } catch (error: any) {
-      if (error.message?.includes('UNIQUE constraint failed: users.email')) {
-        return res.status(400).json({ error: "An account with this email already exists." });
+      console.error("Signup error:", error);
+      
+      // Handle Supabase unique constraint errors
+      if (error.code === '23505' || error.message?.includes('unique constraint')) {
+        if (error.message?.includes('email') || error.detail?.includes('email')) {
+          return res.status(400).json({ error: "An account with this email already exists." });
+        }
+        if (error.message?.includes('username') || error.detail?.includes('username')) {
+          return res.status(400).json({ error: "This username is already taken." });
+        }
       }
-      if (error.message?.includes('UNIQUE constraint failed: users.username')) {
-        return res.status(400).json({ error: "This username is already taken." });
-      }
-      res.status(400).json({ error: error.message });
+      
+      // Handle other Supabase errors
+      const msg = error.message || "An error occurred during signup";
+      res.status(400).json({ error: msg });
     }
   });
 
-  app.post("/api/auth/login", async (req, res) => {
+  app.post("/api/auth/login", checkSupabase, async (req, res) => {
     const { email, password } = req.body;
-    const user: any = db.prepare("SELECT * FROM users WHERE email = ?").get(email);
-    if (!user || !(await bcrypt.compare(password, user.password))) {
+    const { data: user, error } = await supabase
+      .from("users")
+      .select("*")
+      .eq("email", email)
+      .single();
+
+    if (error || !user || !(await bcrypt.compare(password, user.password))) {
       return res.status(401).json({ error: "Hmm, that email or password doesn't look right. Please try again." });
     }
     const token = jwt.sign({ id: user.id, email: user.email, username: user.username }, JWT_SECRET);
@@ -451,47 +318,57 @@ async function startServer() {
     res.json({ user: req.user });
   });
 
-  app.patch("/api/user/profile", authenticateToken, (req: any, res) => {
+  app.patch("/api/user/profile", authenticateToken, async (req: any, res) => {
     const { display_name } = req.body;
-    db.prepare("UPDATE users SET display_name = ? WHERE id = ?").run(display_name, req.user.id);
+    await supabase
+      .from("users")
+      .update({ display_name })
+      .eq("id", req.user.id);
     res.json({ success: true, display_name });
   });
 
   app.post("/api/user/change-password", authenticateToken, async (req: any, res) => {
     const { old_password, new_password } = req.body;
-    const user: any = db.prepare("SELECT password FROM users WHERE id = ?").get(req.user.id);
+    const { data: user } = await supabase
+      .from("users")
+      .select("password")
+      .eq("id", req.user.id)
+      .single();
     
-    if (!(await bcrypt.compare(old_password, user.password))) {
+    if (!user || !(await bcrypt.compare(old_password, user.password))) {
       return res.status(400).json({ error: "Current password is incorrect" });
     }
 
     const hashedPassword = await bcrypt.hash(new_password, 10);
-    db.prepare("UPDATE users SET password = ? WHERE id = ?").run(hashedPassword, req.user.id);
+    await supabase
+      .from("users")
+      .update({ password: hashedPassword })
+      .eq("id", req.user.id);
     res.json({ success: true });
   });
 
   app.post("/api/user/delete-account", authenticateToken, async (req: any, res) => {
     const { password } = req.body;
-    const user = db.prepare("SELECT * FROM users WHERE id = ?").get(req.user.id) as any;
+    const { data: user } = await supabase
+      .from("users")
+      .select("*")
+      .eq("id", req.user.id)
+      .single();
 
     if (!user || !(await bcrypt.compare(password, user.password))) {
       return res.status(401).json({ error: "Invalid password" });
     }
 
     try {
-      db.transaction(() => {
-        // Delete all associated data
-        db.prepare("DELETE FROM transactions WHERE user_id = ?").run(req.user.id);
-        db.prepare("DELETE FROM goals WHERE user_id = ?").run(req.user.id);
-        db.prepare("DELETE FROM alerts WHERE user_id = ?").run(req.user.id);
-        db.prepare("DELETE FROM user_stats WHERE user_id = ?").run(req.user.id);
-        db.prepare("DELETE FROM badges WHERE user_id = ?").run(req.user.id);
-        db.prepare("DELETE FROM user_inventory WHERE user_id = ?").run(req.user.id);
-        db.prepare("DELETE FROM friend_requests WHERE sender_id = ? OR receiver_id = ?").run(req.user.id, req.user.id);
-        db.prepare("DELETE FROM friends WHERE user_id = ? OR friend_username = ?").run(req.user.id, user.username);
-        db.prepare("DELETE FROM challenges WHERE sender_id = ? OR receiver_id = ?").run(req.user.id, req.user.id);
-        db.prepare("DELETE FROM users WHERE id = ?").run(req.user.id);
-      })();
+      // Supabase handles cascading deletes if configured in DB, 
+      // but we'll do it manually if needed or just delete the user.
+      // Assuming foreign keys are set to ON DELETE CASCADE in Supabase.
+      const { error } = await supabase
+        .from("users")
+        .delete()
+        .eq("id", req.user.id);
+
+      if (error) throw error;
       res.json({ message: "Account deleted successfully" });
     } catch (err: any) {
       res.status(500).json({ error: "Failed to delete account: " + err.message });
@@ -499,570 +376,931 @@ async function startServer() {
   });
 
   // Transaction Routes
-  app.get("/api/transactions", authenticateToken, (req: any, res) => {
-    processSubscriptions(req.user.id);
-    const transactions = db.prepare("SELECT * FROM transactions WHERE user_id = ? ORDER BY date DESC").all(req.user.id);
-    res.json(transactions);
+  app.get("/api/transactions", authenticateToken, async (req: any, res) => {
+    await processSubscriptions(req.user.id);
+    const { data: transactions } = await supabase
+      .from("transactions")
+      .select("*")
+      .eq("user_id", req.user.id)
+      .order("date", { ascending: false });
+    res.json(transactions || []);
   });
 
-  app.post("/api/transactions", authenticateToken, (req: any, res) => {
-    const { type, amount, category, date, note } = req.body;
-    const stmt = db.prepare("INSERT INTO transactions (user_id, type, amount, category, date, note) VALUES (?, ?, ?, ?, ?, ?)");
-    const result = stmt.run(req.user.id, type, amount, category, date, note);
-    res.json({ id: result.lastInsertRowid, ...req.body });
+  app.post("/api/transactions", authenticateToken, async (req: any, res) => {
+    try {
+      const { type, amount, category, date, note } = req.body;
+      const transaction = await withRetry(async () => {
+        const { data, error } = await supabase
+          .from("transactions")
+          .insert({
+            user_id: req.user.id,
+            type,
+            amount,
+            category,
+            date,
+            note
+          })
+          .select()
+          .single();
+
+        if (error) throw error;
+        return data;
+      });
+
+      res.json(transaction);
+    } catch (err: any) {
+      handleSupabaseError(res, err);
+    }
   });
 
-  app.delete("/api/transactions/:id", authenticateToken, (req: any, res) => {
+  app.delete("/api/transactions/:id", authenticateToken, async (req: any, res) => {
     const id = req.params.id;
     const userId = req.user.id;
-    console.log(`SERVER: DELETE /api/transactions/${id} requested by user ${userId}`);
     
     try {
-      // Direct delete with both ID and user_id for security and simplicity
-      const result = db.prepare("DELETE FROM transactions WHERE id = ? AND user_id = ?")
-        .run(Number(id), Number(userId));
+      const { error, count } = await supabase
+        .from("transactions")
+        .delete({ count: 'exact' })
+        .eq("id", id)
+        .eq("user_id", userId);
       
-      console.log(`SERVER: Delete result: changes=${result.changes}`);
+      if (error) throw error;
       
-      if (result.changes === 0) {
-        // Double check if it exists at all
-        const exists: any = db.prepare("SELECT id, user_id FROM transactions WHERE id = ?").get(id);
-        if (!exists) {
-          console.log(`SERVER: Transaction ${id} not found in DB`);
-          return res.status(404).json({ error: "Transaction not found." });
-        } else {
-          console.log(`SERVER: Transaction ${id} exists but belongs to user ${exists.user_id}, not ${userId}`);
-          return res.status(403).json({ error: "You do not have permission to delete this transaction." });
-        }
+      if (count === 0) {
+        return res.status(404).json({ error: "Transaction not found or unauthorized" });
       }
       
       res.json({ success: true, id });
     } catch (err: any) {
-      console.error("SERVER: Database error during delete:", err);
       res.status(500).json({ error: "Server database error: " + err.message });
     }
   });
 
-  app.put("/api/transactions/:id", authenticateToken, (req: any, res) => {
-    const id = parseInt(req.params.id);
-    if (isNaN(id)) return res.status(400).json({ error: "Invalid ID" });
-    
+  app.put("/api/transactions/:id", authenticateToken, async (req: any, res) => {
+    const id = req.params.id;
     const { type, amount, category, date, note } = req.body;
-    const result = db.prepare("UPDATE transactions SET type = ?, amount = ?, category = ?, date = ?, note = ? WHERE id = ? AND user_id = ?")
-      .run(type, amount, category, date, note, Number(id), Number(req.user.id));
-    if (result.changes === 0) {
-      return res.status(404).json({ error: "Transaction not found or unauthorized" });
-    }
+    
+    const { error, count } = await supabase
+      .from("transactions")
+      .update({ type, amount, category, date, note })
+      .eq("id", id)
+      .eq("user_id", req.user.id);
+
+    if (error) return handleSupabaseError(res, error);
     res.json({ success: true });
   });
 
   // Goal Routes
-  app.get("/api/goals", authenticateToken, (req: any, res) => {
-    const goals = db.prepare("SELECT * FROM goals WHERE user_id = ?").all(req.user.id);
-    res.json(goals);
+  app.get("/api/goals", authenticateToken, async (req: any, res) => {
+    const { data: goals } = await supabase
+      .from("goals")
+      .select("*")
+      .eq("user_id", req.user.id);
+    res.json(goals || []);
   });
 
-  app.post("/api/goals", authenticateToken, (req: any, res) => {
-    const { name, target_amount, target_date } = req.body;
-    const stmt = db.prepare("INSERT INTO goals (user_id, name, target_amount, target_date) VALUES (?, ?, ?, ?)");
-    const result = stmt.run(req.user.id, name, target_amount, target_date);
-    res.json({ id: result.lastInsertRowid, ...req.body });
-  });
-
-  app.delete("/api/goals/:id", authenticateToken, (req: any, res) => {
-    const id = Number(req.params.id);
-    if (isNaN(id)) {
-      return res.status(400).json({ error: `Invalid goal ID: ${req.params.id}` });
-    }
-    
+  app.post("/api/goals", authenticateToken, async (req: any, res) => {
     try {
-      const result = db.prepare("DELETE FROM goals WHERE id = ? AND user_id = ?").run(Number(id), Number(req.user.id));
-      if (result.changes === 0) {
-        return res.status(404).json({ error: "Goal not found or you don't have permission to delete it." });
-      }
-      res.json({ success: true, id });
+      const { name, target_amount, target_date } = req.body;
+      const goal = await withRetry(async () => {
+        const { data, error } = await supabase
+          .from("goals")
+          .insert({
+            user_id: req.user.id,
+            name,
+            target_amount,
+            target_date
+          })
+          .select()
+          .single();
+
+        if (error) throw error;
+        return data;
+      });
+
+      res.json(goal);
     } catch (err: any) {
-      console.error("Error deleting goal:", err);
-      res.status(500).json({ error: "Internal server error while deleting goal." });
+      handleSupabaseError(res, err);
     }
   });
 
-  app.patch("/api/goals/:id/progress", authenticateToken, (req: any, res) => {
-    const id = parseInt(req.params.id);
-    if (isNaN(id)) return res.status(400).json({ error: "Invalid ID" });
-    
-    const { current_amount } = req.body;
-    const result = db.prepare("UPDATE goals SET current_amount = ? WHERE id = ? AND user_id = ?").run(current_amount, id, req.user.id);
-    if (result.changes === 0) {
-      return res.status(404).json({ error: "Goal not found or unauthorized" });
+  app.delete("/api/goals/:id", authenticateToken, async (req: any, res) => {
+    const id = req.params.id;
+    const { error, count } = await supabase
+      .from("goals")
+      .delete({ count: 'exact' })
+      .eq("id", id)
+      .eq("user_id", req.user.id);
+
+    if (error) return handleSupabaseError(res, error);
+    if (count === 0) return res.status(404).json({ error: "Goal not found or unauthorized" });
+    res.json({ success: true, id });
+  });
+
+  app.patch("/api/goals/:id/progress", authenticateToken, async (req: any, res) => {
+    try {
+      const id = req.params.id;
+      const { current_amount } = req.body;
+      const { count } = await withRetry(async () => {
+        const { error, count } = await supabase
+          .from("goals")
+          .update({ current_amount })
+          .eq("id", id)
+          .eq("user_id", req.user.id);
+        
+        if (error) throw error;
+        return { count };
+      });
+
+      if (count === 0) return res.status(404).json({ error: "Goal not found or unauthorized" });
+      res.json({ success: true });
+    } catch (err: any) {
+      handleSupabaseError(res, err);
     }
-    res.json({ success: true });
   });
 
   // Alerts Routes
-  app.get("/api/alerts", authenticateToken, (req: any, res) => {
-    const alerts = db.prepare("SELECT * FROM alerts WHERE user_id = ?").all(req.user.id);
-    res.json(alerts);
+  app.get("/api/alerts", authenticateToken, async (req: any, res) => {
+    const { data: alerts } = await supabase
+      .from("alerts")
+      .select("*")
+      .eq("user_id", req.user.id);
+    res.json(alerts || []);
   });
 
-  app.post("/api/alerts", authenticateToken, (req: any, res) => {
-    const { type, threshold, category, due_date } = req.body;
-    const stmt = db.prepare("INSERT INTO alerts (user_id, type, threshold, category, due_date) VALUES (?, ?, ?, ?, ?)");
-    const result = stmt.run(req.user.id, type, threshold, category, due_date);
-    res.json({ id: result.lastInsertRowid, ...req.body });
-  });
-
-  app.delete("/api/alerts/:id", authenticateToken, (req: any, res) => {
-    const id = Number(req.params.id);
-    if (isNaN(id)) {
-      return res.status(400).json({ error: `Invalid alert ID: ${req.params.id}` });
-    }
-    
+  app.post("/api/alerts", authenticateToken, async (req: any, res) => {
     try {
-      const result = db.prepare("DELETE FROM alerts WHERE id = ? AND user_id = ?").run(Number(id), Number(req.user.id));
-      if (result.changes === 0) {
-        return res.status(404).json({ error: "Alert not found or you don't have permission to delete it." });
-      }
-      res.json({ success: true, id });
+      const { type, threshold, category, due_date } = req.body;
+      const alert = await withRetry(async () => {
+        const { data, error } = await supabase
+          .from("alerts")
+          .insert({
+            user_id: req.user.id,
+            type,
+            threshold,
+            category,
+            due_date
+          })
+          .select()
+          .single();
+
+        if (error) throw error;
+        return data;
+      });
+
+      res.json(alert);
     } catch (err: any) {
-      console.error("Error deleting alert:", err);
-      res.status(500).json({ error: "Internal server error while deleting alert." });
+      handleSupabaseError(res, err);
     }
+  });
+
+  app.delete("/api/alerts/:id", authenticateToken, async (req: any, res) => {
+    const id = req.params.id;
+    const { error, count } = await supabase
+      .from("alerts")
+      .delete({ count: 'exact' })
+      .eq("id", id)
+      .eq("user_id", req.user.id);
+
+    if (error) return handleSupabaseError(res, error);
+    if (count === 0) return res.status(404).json({ error: "Alert not found or unauthorized" });
+    res.json({ success: true, id });
   });
 
   // Badges Routes
-  app.get("/api/badges", authenticateToken, (req: any, res) => {
-    const badges = db.prepare("SELECT * FROM badges WHERE user_id = ?").all(req.user.id);
-    res.json(badges);
+  app.get("/api/badges", authenticateToken, async (req: any, res) => {
+    const { data: badges } = await supabase
+      .from("badges")
+      .select("*")
+      .eq("user_id", req.user.id);
+    res.json(badges || []);
   });
 
-  app.post("/api/badges", authenticateToken, (req: any, res) => {
-    const { name, description, icon } = req.body;
-    
-    db.transaction(() => {
-      const stmt = db.prepare("INSERT INTO badges (user_id, name, description, icon) VALUES (?, ?, ?, ?)");
-      stmt.run(req.user.id, name, description, icon);
-      awardXp(req.user.id, 100);
-    })();
-    
-    res.json({ success: true, ...req.body });
+  app.post("/api/badges", authenticateToken, async (req: any, res) => {
+    try {
+      const { name, description, icon } = req.body;
+      
+      await withRetry(async () => {
+        const { error } = await supabase
+          .from("badges")
+          .insert({
+            user_id: req.user.id,
+            name,
+            description,
+            icon
+          });
+        
+        if (error) throw error;
+      });
+
+      await awardXp(req.user.id, 100);
+      res.json({ success: true, ...req.body });
+    } catch (err: any) {
+      handleSupabaseError(res, err);
+    }
   });
 
   // Subscriptions Routes
-  app.get("/api/subscriptions", authenticateToken, (req: any, res) => {
-    const subs = db.prepare("SELECT * FROM subscriptions WHERE user_id = ?").all(req.user.id);
-    res.json(subs);
+  app.get("/api/subscriptions", authenticateToken, async (req: any, res) => {
+    const { data: subs } = await supabase
+      .from("subscriptions")
+      .select("*")
+      .eq("user_id", req.user.id);
+    res.json(subs || []);
   });
 
-  app.post("/api/subscriptions", authenticateToken, (req: any, res) => {
-    const { name, amount, category, billing_day } = req.body;
-    const stmt = db.prepare("INSERT INTO subscriptions (user_id, name, amount, category, billing_day) VALUES (?, ?, ?, ?, ?)");
-    const result = stmt.run(req.user.id, name, amount, category, billing_day);
-    res.json({ id: result.lastInsertRowid, ...req.body });
+  app.post("/api/subscriptions", authenticateToken, async (req: any, res) => {
+    try {
+      const { name, amount, category, billing_day } = req.body;
+      const sub = await withRetry(async () => {
+        const { data, error } = await supabase
+          .from("subscriptions")
+          .insert({
+            user_id: req.user.id,
+            name,
+            amount,
+            category,
+            billing_day
+          })
+          .select()
+          .single();
+
+        if (error) throw error;
+        return data;
+      });
+
+      res.json(sub);
+    } catch (err: any) {
+      handleSupabaseError(res, err);
+    }
   });
 
-  app.delete("/api/subscriptions/:id", authenticateToken, (req: any, res) => {
-    db.prepare("DELETE FROM subscriptions WHERE id = ? AND user_id = ?").run(req.params.id, req.user.id);
+  app.delete("/api/subscriptions/:id", authenticateToken, async (req: any, res) => {
+    const { error } = await supabase
+      .from("subscriptions")
+      .delete()
+      .eq("id", req.params.id)
+      .eq("user_id", req.user.id);
+
+    if (error) return handleSupabaseError(res, error);
     res.json({ success: true });
   });
 
   // Friends & Social Routes
-  app.get("/api/users/search", authenticateToken, (req: any, res) => {
+  app.get("/api/users/search", authenticateToken, async (req: any, res) => {
     const query = req.query.q;
     if (!query || query.length < 1) return res.json([]);
     
-    // First try exact or LIKE match on username OR email
-    const exactMatches = db.prepare(`
-      SELECT u.id, u.username, us.current_avatar 
-      FROM users u
-      LEFT JOIN user_stats us ON u.id = us.user_id
-      WHERE (u.username LIKE ? OR u.email LIKE ?) COLLATE NOCASE 
-      AND u.id != ? 
-      AND u.id NOT IN (
-        SELECT sender_id FROM friend_requests WHERE receiver_id = ?
-        UNION
-        SELECT receiver_id FROM friend_requests WHERE sender_id = ?
-      )
-      LIMIT 10
-    `).all(`%${query}%`, `%${query}%`, req.user.id, req.user.id, req.user.id);
+    // Search by username or email
+    const { data: users, error } = await supabase
+      .from("users")
+      .select("id, username, user_stats(current_avatar)")
+      .or(`username.ilike.%${query}%,email.ilike.%${query}%`)
+      .neq("id", req.user.id)
+      .limit(10);
+
+    if (error) return handleSupabaseError(res, error);
+
+    // Filter out existing friends/requests (could be done in SQL but simpler here for now)
+    const { data: existingRequests } = await supabase
+      .from("friend_requests")
+      .select("sender_id, receiver_id")
+      .or(`sender_id.eq.${req.user.id},receiver_id.eq.${req.user.id}`);
+
+    const excludedIds = new Set(existingRequests?.flatMap(r => [r.sender_id, r.receiver_id]) || []);
     
-    if (exactMatches.length > 0) {
-      return res.json(exactMatches);
-    }
+    const filteredUsers = (users || [])
+      .filter(u => !excludedIds.has(u.id))
+      .map((u: any) => ({
+        id: u.id,
+        username: u.username,
+        current_avatar: u.user_stats?.[0]?.current_avatar || '🦁'
+      }));
 
-    // If no exact matches, try fuzzy search on username
-    const allUsers = db.prepare(`
-      SELECT u.id, u.username, us.current_avatar 
-      FROM users u
-      LEFT JOIN user_stats us ON u.id = us.user_id
-      WHERE u.id != ?
-      AND u.id NOT IN (
-        SELECT sender_id FROM friend_requests WHERE receiver_id = ?
-        UNION
-        SELECT receiver_id FROM friend_requests WHERE sender_id = ?
-      )
-    `).all(req.user.id, req.user.id, req.user.id);
-    const fuzzyMatches = allUsers
-      .map((u: any) => ({ ...u, distance: levenshtein(u.username.toLowerCase(), String(query).toLowerCase()) }))
-      .filter((u: any) => u.distance <= 3) // Only suggest if relatively close
-      .sort((a: any, b: any) => a.distance - b.distance)
-      .slice(0, 5);
-
-    res.json(fuzzyMatches);
+    res.json(filteredUsers);
   });
 
-  app.get("/api/friends", authenticateToken, (req: any, res) => {
-    const friends = db.prepare(`
-      SELECT u.id, u.username, us.current_avatar 
-      FROM users u
-      LEFT JOIN user_stats us ON u.id = us.user_id
-      WHERE u.id IN (
-        SELECT receiver_id FROM friend_requests WHERE sender_id = ? AND status = 'accepted'
-        UNION
-        SELECT sender_id FROM friend_requests WHERE receiver_id = ? AND status = 'accepted'
-      )
-    `).all(req.user.id, req.user.id);
+  app.get("/api/friends", authenticateToken, async (req: any, res) => {
+    const { data: requests, error } = await supabase
+      .from("friend_requests")
+      .select(`
+        sender_id,
+        receiver_id,
+        sender:users!friend_requests_sender_id_fkey(id, username, user_stats(current_avatar)),
+        receiver:users!friend_requests_receiver_id_fkey(id, username, user_stats(current_avatar))
+      `)
+      .eq("status", "accepted")
+      .or(`sender_id.eq.${req.user.id},receiver_id.eq.${req.user.id}`);
+
+    if (error) return handleSupabaseError(res, error);
+
+    const friends = (requests || []).map((r: any) => {
+      const friend = r.sender_id === req.user.id ? r.receiver : r.sender;
+      return {
+        id: friend.id,
+        username: friend.username,
+        current_avatar: friend.user_stats?.[0]?.current_avatar || '🦁'
+      };
+    });
+
     res.json(friends);
   });
 
-  app.get("/api/friends/requests", authenticateToken, (req: any, res) => {
-    console.log(`Fetching requests for user ${req.user.id}`);
-    const requests = db.prepare(`
-      SELECT fr.*, u.username as sender_username 
-      FROM friend_requests fr
-      JOIN users u ON fr.sender_id = u.id
-      WHERE fr.receiver_id = ? AND fr.status = 'pending'
-    `).all(req.user.id);
-    res.json(requests);
+  app.get("/api/friends/requests", authenticateToken, async (req: any, res) => {
+    const { data: requests, error } = await supabase
+      .from("friend_requests")
+      .select(`
+        *,
+        sender:users!friend_requests_sender_id_fkey(username)
+      `)
+      .eq("receiver_id", req.user.id)
+      .eq("status", "pending");
+
+    if (error) return handleSupabaseError(res, error);
+
+    const formattedRequests = (requests || []).map((r: any) => ({
+      ...r,
+      sender_username: r.sender.username
+    }));
+
+    res.json(formattedRequests);
   });
 
-  app.get("/api/friends/requests/sent", authenticateToken, (req: any, res) => {
-    const requests = db.prepare(`
-      SELECT fr.*, u.username as receiver_username 
-      FROM friend_requests fr
-      JOIN users u ON fr.receiver_id = u.id
-      WHERE fr.sender_id = ? AND fr.status = 'pending'
-    `).all(req.user.id);
-    res.json(requests);
+  app.get("/api/friends/requests/sent", authenticateToken, async (req: any, res) => {
+    const { data: requests, error } = await supabase
+      .from("friend_requests")
+      .select(`
+        *,
+        receiver:users!friend_requests_receiver_id_fkey(username)
+      `)
+      .eq("sender_id", req.user.id)
+      .eq("status", "pending");
+
+    if (error) return handleSupabaseError(res, error);
+
+    const formattedRequests = (requests || []).map((r: any) => ({
+      ...r,
+      receiver_username: r.receiver.username
+    }));
+
+    res.json(formattedRequests);
   });
 
-  app.post("/api/friends/request", authenticateToken, (req: any, res) => {
-    const { receiver_id } = req.body;
-    console.log(`Friend request from ${req.user.id} to ${receiver_id}`);
-    // Check if already friends or request exists
-    const existing = db.prepare("SELECT * FROM friend_requests WHERE (sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?)")
-      .get(req.user.id, receiver_id, receiver_id, req.user.id);
-    
-    if (existing) return res.status(400).json({ error: "Request already exists or already friends" });
+  app.post("/api/friends/request", authenticateToken, async (req: any, res) => {
+    try {
+      const { receiver_id } = req.body;
+      
+      const existing = await withRetry(async () => {
+        const { data } = await supabase
+          .from("friend_requests")
+          .select("*")
+          .or(`and(sender_id.eq.${req.user.id},receiver_id.eq.${receiver_id}),and(sender_id.eq.${receiver_id},receiver_id.eq.${req.user.id})`)
+          .single();
+        return data;
+      });
+      
+      if (existing) return res.status(400).json({ error: "Request already exists or already friends" });
 
-    db.prepare("INSERT INTO friend_requests (sender_id, receiver_id) VALUES (?, ?)").run(req.user.id, receiver_id);
-    res.json({ success: true });
+      await withRetry(async () => {
+        const { error } = await supabase
+          .from("friend_requests")
+          .insert({ sender_id: req.user.id, receiver_id });
+        if (error) throw error;
+      });
+
+      res.json({ success: true });
+    } catch (err: any) {
+      handleSupabaseError(res, err);
+    }
   });
 
-  app.patch("/api/friends/requests/:id", authenticateToken, (req: any, res) => {
-    const id = parseInt(req.params.id);
-    if (isNaN(id)) return res.status(400).json({ error: "Invalid ID" });
-    
-    const { status } = req.body; // 'accepted' or 'rejected'
-    
-    db.transaction(() => {
-      const request: any = db.prepare("SELECT * FROM friend_requests WHERE id = ? AND receiver_id = ?").get(id, req.user.id);
-      if (!request) throw new Error("Request not found");
+  app.patch("/api/friends/requests/:id", authenticateToken, async (req: any, res) => {
+    try {
+      const id = req.params.id;
+      const { status } = req.body; // 'accepted' or 'rejected'
+      
+      const request = await withRetry(async () => {
+        const { data, error } = await supabase
+          .from("friend_requests")
+          .select("*")
+          .eq("id", id)
+          .eq("receiver_id", req.user.id)
+          .single();
+        if (error) throw error;
+        return data;
+      });
 
-      db.prepare("UPDATE friend_requests SET status = ? WHERE id = ? AND receiver_id = ?")
-        .run(status, id, req.user.id);
+      await withRetry(async () => {
+        const { error: updateError } = await supabase
+          .from("friend_requests")
+          .update({ status })
+          .eq("id", id);
+        if (updateError) throw updateError;
+      });
 
       if (status === 'accepted') {
-        db.prepare("UPDATE user_stats SET friends_count = friends_count + 1 WHERE user_id = ?").run(request.sender_id);
-        db.prepare("UPDATE user_stats SET friends_count = friends_count + 1 WHERE user_id = ?").run(request.receiver_id);
-        awardXp(request.sender_id, 50);
-        awardXp(request.receiver_id, 50);
+        // Update friend counts and award XP
+        await withRetry(async () => {
+          await supabase.rpc('increment_friends_count', { user_id_param: request.sender_id });
+          await supabase.rpc('increment_friends_count', { user_id_param: request.receiver_id });
+        });
+        await awardXp(request.sender_id, 50);
+        await awardXp(request.receiver_id, 50);
       }
-    })();
 
-    res.json({ success: true });
+      res.json({ success: true });
+    } catch (err: any) {
+      handleSupabaseError(res, err);
+    }
   });
 
-  app.delete("/api/friends/requests/:id", authenticateToken, (req: any, res) => {
-    const id = Number(req.params.id);
-    if (isNaN(id)) {
-      return res.status(400).json({ error: `Invalid request ID: ${req.params.id}` });
-    }
-    
-    try {
-      // Allow sender to cancel pending request or receiver to reject (delete)
-      const result = db.prepare("DELETE FROM friend_requests WHERE id = ? AND (sender_id = ? OR receiver_id = ?)")
-        .run(id, req.user.id, req.user.id);
-      
-      if (result.changes === 0) {
-        return res.status(404).json({ error: "Friend request not found or you don't have permission to delete it." });
-      }
-      res.json({ success: true, id });
-    } catch (err: any) {
-      console.error("Error deleting friend request:", err);
-      res.status(500).json({ error: "Internal server error while deleting friend request." });
-    }
+  app.delete("/api/friends/requests/:id", authenticateToken, async (req: any, res) => {
+    const id = req.params.id;
+    const { error, count } = await supabase
+      .from("friend_requests")
+      .delete({ count: 'exact' })
+      .eq("id", id)
+      .or(`sender_id.eq.${req.user.id},receiver_id.eq.${req.user.id}`);
+
+    if (error) return handleSupabaseError(res, error);
+    if (count === 0) return res.status(404).json({ error: "Friend request not found or unauthorized" });
+    res.json({ success: true, id });
   });
 
   // Shop & XP Routes
-  app.get("/api/shop/items", authenticateToken, (req: any, res) => {
-    const items = db.prepare("SELECT * FROM shop_items").all();
-    res.json(items);
+  app.get("/api/shop/items", authenticateToken, async (req: any, res) => {
+    const { data: items } = await supabase
+      .from("shop_items")
+      .select("*");
+    res.json(items || []);
   });
 
-  app.get("/api/user/inventory", authenticateToken, (req: any, res) => {
-    const inventory = db.prepare(`
-      SELECT * FROM shop_items 
-      WHERE id IN (SELECT item_id FROM user_inventory WHERE user_id = ?)
-      OR name = 'Lion (Starter)'
-    `).all(req.user.id);
-    res.json(inventory);
-  });
-
-  app.post("/api/shop/purchase", authenticateToken, (req: any, res) => {
-    const { item_id } = req.body;
-    const item: any = db.prepare("SELECT * FROM shop_items WHERE id = ?").get(item_id);
-    const stats: any = db.prepare("SELECT * FROM user_stats WHERE user_id = ?").get(req.user.id);
-
-    if (!item) return res.status(404).json({ error: "Item not found" });
-    if (item.name === 'Lion (Starter)') return res.status(400).json({ error: "This item is already owned" });
-    if (stats.xp < item.price) return res.status(400).json({ error: "Not enough XP" });
-    if (stats.xp < item.min_xp_required) return res.status(400).json({ error: "Minimum XP requirement not met" });
-
+  app.get("/api/user/inventory", authenticateToken, async (req: any, res) => {
     try {
-      console.log(`Processing purchase for user ${req.user.id}, item ${item_id}`);
-      const purchaseTx = db.transaction((userId, itemId, price, category, name) => {
-        if (category === 'consumable') {
-          if (name === 'Streak Saver') {
-            const currentStats: any = db.prepare("SELECT streak_saver_count FROM user_stats WHERE user_id = ?").get(userId);
-            if (currentStats.streak_saver_count >= 1) {
-              throw new Error("You can only hold 1 Streak Saver at a time.");
-            }
-            db.prepare("UPDATE user_stats SET streak_saver_count = streak_saver_count + 1, xp = xp - ? WHERE user_id = ?").run(price, userId);
-          } else if (name === '2x XP Boost (24h)') {
-            const expiresAt = new Date();
-            expiresAt.setHours(expiresAt.getHours() + 24);
-            db.prepare("UPDATE user_stats SET xp_boost_expires_at = ?, xp = xp - ? WHERE user_id = ?").run(expiresAt.toISOString(), price, userId);
-          }
-        } else {
-          db.prepare("INSERT INTO user_inventory (user_id, item_id) VALUES (?, ?)").run(userId, itemId);
-          db.prepare("UPDATE user_stats SET xp = xp - ? WHERE user_id = ?").run(price, userId);
-        }
-      });
+      const { data: userItems } = await supabase
+        .from("user_inventory")
+        .select("item_id")
+        .eq("user_id", req.user.id);
       
-      purchaseTx(req.user.id, item_id, item.price, item.category, item.name);
-      console.log(`Purchase successful for user ${req.user.id}, item ${item_id}`);
-      res.json({ success: true });
-    } catch (error: any) {
-      console.error(`Purchase failed for user ${req.user.id}, item ${item_id}:`, error.message);
-      if (error.message?.includes('UNIQUE constraint failed')) {
-        return res.status(400).json({ error: "You already own this item" });
-      }
-      res.status(500).json({ error: error.message });
+      const itemIds = userItems?.map(i => i.item_id) || [];
+      
+      // Fetch owned items plus the starter avatar
+      const { data: items, error } = await supabase
+        .from("shop_items")
+        .select("*")
+        .or(`id.in.(${itemIds.length > 0 ? itemIds.join(',') : '-1'}),name.eq.Lion King,name.eq.Lion (Starter)`);
+
+      if (error) throw error;
+      res.json(items || []);
+    } catch (err: any) {
+      console.error("Error fetching inventory:", err);
+      res.status(500).json({ error: err.message });
     }
   });
 
-  app.post("/api/user/set-avatar", authenticateToken, (req: any, res) => {
+  app.post("/api/shop/purchase", authenticateToken, async (req: any, res) => {
+    try {
+      const { item_id } = req.body;
+      
+      const { item, stats } = await withRetry(async () => {
+        const { data: itemData, error: itemError } = await supabase
+          .from("shop_items")
+          .select("*")
+          .eq("id", item_id)
+          .single();
+        if (itemError) throw itemError;
+
+        const { data: statsData, error: statsError } = await supabase
+          .from("user_stats")
+          .select("*")
+          .eq("user_id", req.user.id)
+          .single();
+        if (statsError) throw statsError;
+
+        return { item: itemData, stats: statsData };
+      });
+
+      if (item.name === 'Lion (Starter)') return res.status(400).json({ error: "This item is already owned" });
+      if (stats.xp < item.price) return res.status(400).json({ error: "Not enough XP" });
+      if (stats.xp < item.min_xp_required) return res.status(400).json({ error: "Minimum XP requirement not met" });
+
+      await withRetry(async () => {
+        if (item.category === 'consumable') {
+          if (item.name === 'Streak Saver') {
+            if ((stats.streak_saver_count || 0) >= 1) {
+              throw new Error("You can only hold 1 Streak Saver at a time.");
+            }
+            await supabase
+              .from("user_stats")
+              .update({ 
+                streak_saver_count: (stats.streak_saver_count || 0) + 1,
+                xp: stats.xp - item.price 
+              })
+              .eq("user_id", req.user.id);
+          } else if (item.name === '2x XP Boost (24h)') {
+            const expiresAt = new Date();
+            expiresAt.setHours(expiresAt.getHours() + 24);
+            await supabase
+              .from("user_stats")
+              .update({ 
+                xp_boost_expires_at: expiresAt.toISOString(),
+                xp: stats.xp - item.price 
+              })
+              .eq("user_id", req.user.id);
+          }
+        } else {
+          await supabase
+            .from("user_inventory")
+            .insert({ user_id: req.user.id, item_id });
+          await supabase
+            .from("user_stats")
+            .update({ xp: stats.xp - item.price })
+            .eq("user_id", req.user.id);
+        }
+      });
+      
+      res.json({ success: true });
+    } catch (error: any) {
+      if (error.message?.includes('duplicate key value')) {
+        return res.status(400).json({ error: "You already own this item" });
+      }
+      if (error.message === "You can only hold 1 Streak Saver at a time.") {
+        return res.status(400).json({ error: error.message });
+      }
+      handleSupabaseError(res, error);
+    }
+  });
+
+  app.post("/api/user/set-avatar", authenticateToken, async (req: any, res) => {
     const { avatar_url } = req.body;
-    db.prepare("UPDATE user_stats SET current_avatar = ? WHERE user_id = ?").run(avatar_url, req.user.id);
+    await supabase
+      .from("user_stats")
+      .update({ current_avatar: avatar_url })
+      .eq("user_id", req.user.id);
     res.json({ success: true });
   });
 
-  app.post("/api/user/activate-streak-saver", authenticateToken, (req: any, res) => {
-    const stats: any = db.prepare("SELECT streak_saver_count, streak_saver_active FROM user_stats WHERE user_id = ?").get(req.user.id);
-    if (stats.streak_saver_count <= 0) {
+  app.post("/api/user/activate-streak-saver", authenticateToken, async (req: any, res) => {
+    const { data: stats } = await supabase
+      .from("user_stats")
+      .select("streak_saver_count, streak_saver_active")
+      .eq("user_id", req.user.id)
+      .single();
+
+    if (!stats || (stats.streak_saver_count || 0) <= 0) {
       return res.status(400).json({ error: "No Streak Savers available. Purchase one in the shop!" });
     }
     if (stats.streak_saver_active) {
       return res.status(400).json({ error: "Streak Saver is already active!" });
     }
-    db.prepare("UPDATE user_stats SET streak_saver_count = streak_saver_count - 1, streak_saver_active = 1 WHERE user_id = ?").run(req.user.id);
+    await supabase
+      .from("user_stats")
+      .update({ 
+        streak_saver_count: stats.streak_saver_count - 1, 
+        streak_saver_active: 1 
+      })
+      .eq("user_id", req.user.id);
     res.json({ success: true });
   });
 
   // Challenges Routes
-  app.get("/api/challenges", authenticateToken, (req: any, res) => {
-    const challenges = db.prepare(`
-      SELECT c.*, u1.username as sender_username, u2.username as receiver_username
-      FROM challenges c
-      JOIN users u1 ON c.sender_id = u1.id
-      JOIN users u2 ON c.receiver_id = u2.id
-      WHERE c.sender_id = ? OR c.receiver_id = ?
-      ORDER BY c.created_at DESC
-    `).all(req.user.id, req.user.id);
-    res.json(challenges);
+  app.get("/api/challenges", authenticateToken, async (req: any, res) => {
+    const { data: challenges, error } = await supabase
+      .from("challenges")
+      .select(`
+        *,
+        sender:users!challenges_sender_id_fkey(username),
+        receiver:users!challenges_receiver_id_fkey(username)
+      `)
+      .or(`sender_id.eq.${req.user.id},receiver_id.eq.${req.user.id}`)
+      .order("created_at", { ascending: false });
+
+    if (error) return handleSupabaseError(res, error);
+
+    const formattedChallenges = (challenges || []).map((c: any) => ({
+      ...c,
+      sender_username: c.sender.username,
+      receiver_username: c.receiver.username
+    }));
+
+    res.json(formattedChallenges);
   });
 
-  app.post("/api/challenges", authenticateToken, (req: any, res) => {
-    const { receiver_id, type, quiz_data, sender_score } = req.body;
-    
-    // Check daily duel limit
-    const today = new Date().toISOString().split('T')[0];
-    const stats: any = db.prepare("SELECT daily_duels_count, last_duel_date, is_premium FROM user_stats WHERE user_id = ?").get(req.user.id);
-    
-    const limit = stats.is_premium ? 20 : 5;
-    let currentCount = stats.daily_duels_count || 0;
-    
-    if (stats.last_duel_date !== today) {
-      currentCount = 0;
-    }
-    
-    if (currentCount >= limit) {
-      return res.status(403).json({ 
-        error: `Daily duel limit reached (${limit} duels). ${stats.is_premium ? 'You have used all your premium duels for today.' : 'Upgrade to Premium for 20 duels a day!'}` 
-      });
-    }
-
-    const stmt = db.prepare("INSERT INTO challenges (sender_id, receiver_id, type, quiz_data, sender_score) VALUES (?, ?, ?, ?, ?)");
-    const result = stmt.run(req.user.id, receiver_id, type, JSON.stringify(quiz_data), sender_score);
-    
-    // Update duel count
-    db.prepare("UPDATE user_stats SET daily_duels_count = ?, last_duel_date = ?, duel_initiations = duel_initiations + 1 WHERE user_id = ?")
-      .run(currentCount + 1, today, req.user.id);
-
-    res.json({ success: true, daily_duels_count: currentCount + 1 });
-  });
-
-  app.delete("/api/challenges/:id", authenticateToken, (req: any, res) => {
-    const id = Number(req.params.id);
-    if (isNaN(id)) {
-      return res.status(400).json({ error: `Invalid challenge ID: ${req.params.id}` });
-    }
-    
+  app.post("/api/challenges", authenticateToken, async (req: any, res) => {
     try {
-      // Only the sender can cancel a pending challenge
-      const result = db.prepare("DELETE FROM challenges WHERE id = ? AND sender_id = ? AND status = 'pending'")
-        .run(id, req.user.id);
+      const { receiver_id, type, quiz_data, sender_score } = req.body;
       
-      if (result.changes === 0) {
-        return res.status(404).json({ error: "Challenge not found, already completed, or you don't have permission to cancel it." });
+      const { stats, today, currentCount, limit } = await withRetry(async () => {
+        const todayStr = new Date().toISOString().split('T')[0];
+        const { data, error } = await supabase
+          .from("user_stats")
+          .select("daily_duels_count, last_duel_date, is_premium, duel_initiations")
+          .eq("user_id", req.user.id)
+          .single();
+        
+        if (error) throw error;
+        if (!data) throw new Error("Stats not found");
+
+        const duelLimit = data.is_premium ? 20 : 5;
+        let count = data.daily_duels_count || 0;
+        if (data.last_duel_date !== todayStr) {
+          count = 0;
+        }
+        return { stats: data, today: todayStr, currentCount: count, limit: duelLimit };
+      });
+      
+      if (currentCount >= limit) {
+        return res.status(403).json({ 
+          error: `Daily duel limit reached (${limit} duels). ${stats.is_premium ? 'You have used all your premium duels for today.' : 'Upgrade to Premium for 20 duels a day!'}` 
+        });
       }
-      res.json({ success: true, id });
+
+      const challenge = await withRetry(async () => {
+        const { data, error } = await supabase
+          .from("challenges")
+          .insert({
+            sender_id: req.user.id,
+            receiver_id,
+            type,
+            quiz_data: JSON.stringify(quiz_data),
+            sender_score
+          })
+          .select()
+          .single();
+        
+        if (error) throw error;
+
+        // Update duel count
+        await supabase
+          .from("user_stats")
+          .update({
+            daily_duels_count: currentCount + 1,
+            last_duel_date: today,
+            duel_initiations: (stats.duel_initiations || 0) + 1
+          })
+          .eq("user_id", req.user.id);
+        
+        return data;
+      });
+
+      res.json({ success: true, daily_duels_count: currentCount + 1, challenge });
     } catch (err: any) {
-      console.error("Error deleting challenge:", err);
-      res.status(500).json({ error: "Internal server error while deleting challenge." });
+      handleSupabaseError(res, err);
     }
+  });
+
+  app.delete("/api/challenges/:id", authenticateToken, async (req: any, res) => {
+    const id = req.params.id;
+    const { error, count } = await supabase
+      .from("challenges")
+      .delete({ count: 'exact' })
+      .eq("id", id)
+      .eq("sender_id", req.user.id)
+      .eq("status", "pending");
+
+    if (error) return handleSupabaseError(res, error);
+    if (count === 0) return res.status(404).json({ error: "Challenge not found or unauthorized" });
+    res.json({ success: true, id });
   });
 
   // Challenges Routes - Award XP on completion
-  app.patch("/api/challenges/:id/complete", authenticateToken, (req: any, res) => {
-    const id = parseInt(req.params.id);
-    if (isNaN(id)) return res.status(400).json({ error: "Invalid ID" });
-    
-    const { score } = req.body;
-    const challenge: any = db.prepare("SELECT * FROM challenges WHERE id = ?").get(id);
-    
-    if (!challenge) return res.status(404).json({ error: "Challenge not found" });
+  app.patch("/api/challenges/:id/complete", authenticateToken, async (req: any, res) => {
+    try {
+      const id = req.params.id;
+      const { score } = req.body;
+      
+      const updatedChallenge = await withRetry(async () => {
+        const { data: challenge, error: fetchError } = await supabase
+          .from("challenges")
+          .select("*")
+          .eq("id", id)
+          .single();
+        
+        if (fetchError) throw fetchError;
+        if (!challenge) throw new Error("Challenge not found");
 
-    db.transaction(() => {
-      if (challenge.sender_id === req.user.id) {
-        db.prepare("UPDATE challenges SET sender_score = ? WHERE id = ?").run(score, id);
-      } else if (challenge.receiver_id === req.user.id) {
-        db.prepare("UPDATE challenges SET receiver_score = ? WHERE id = ?").run(score, id);
-      }
+        const updateData: any = {};
+        if (challenge.sender_id === req.user.id) {
+          updateData.sender_score = score;
+        } else if (challenge.receiver_id === req.user.id) {
+          updateData.receiver_score = score;
+        }
+
+        const { data, error: updateError } = await supabase
+          .from("challenges")
+          .update(updateData)
+          .eq("id", id)
+          .select()
+          .single();
+
+        if (updateError) throw updateError;
+        return data;
+      });
 
       // Check if both have finished
-      const updatedChallenge: any = db.prepare("SELECT * FROM challenges WHERE id = ?").get(id);
       if (updatedChallenge.sender_score !== null && updatedChallenge.receiver_score !== null) {
-        db.prepare("UPDATE challenges SET status = 'completed', completed_at = CURRENT_TIMESTAMP WHERE id = ?")
-          .run(id);
+        await withRetry(async () => {
+          await supabase
+            .from("challenges")
+            .update({ status: 'completed', completed_at: new Date().toISOString() })
+            .eq("id", id);
+        });
         
         // Award XP to both participants
         const sScore = updatedChallenge.sender_score;
         const rScore = updatedChallenge.receiver_score;
 
         if (sScore > rScore) {
-          awardXp(updatedChallenge.sender_id, 100);
-          awardXp(updatedChallenge.receiver_id, 25);
+          await awardXp(updatedChallenge.sender_id, 100);
+          await awardXp(updatedChallenge.receiver_id, 25);
           
-          db.prepare("UPDATE user_stats SET duel_wins = duel_wins + 1, duel_streak = duel_streak + 1 WHERE user_id = ?").run(updatedChallenge.sender_id);
-          db.prepare("UPDATE user_stats SET duel_losses = duel_losses + 1, duel_streak = 0 WHERE user_id = ?").run(updatedChallenge.receiver_id);
+          await withRetry(async () => {
+            await supabase.rpc('update_duel_stats', { user_id_param: updatedChallenge.sender_id, win: true });
+            await supabase.rpc('update_duel_stats', { user_id_param: updatedChallenge.receiver_id, win: false });
+          });
         } else if (rScore > sScore) {
-          awardXp(updatedChallenge.receiver_id, 100);
-          awardXp(updatedChallenge.sender_id, 25);
+          await awardXp(updatedChallenge.receiver_id, 100);
+          await awardXp(updatedChallenge.sender_id, 25);
           
-          db.prepare("UPDATE user_stats SET duel_wins = duel_wins + 1, duel_streak = duel_streak + 1 WHERE user_id = ?").run(updatedChallenge.receiver_id);
-          db.prepare("UPDATE user_stats SET duel_losses = duel_losses + 1, duel_streak = 0 WHERE user_id = ?").run(updatedChallenge.sender_id);
+          await withRetry(async () => {
+            await supabase.rpc('update_duel_stats', { user_id_param: updatedChallenge.receiver_id, win: true });
+            await supabase.rpc('update_duel_stats', { user_id_param: updatedChallenge.sender_id, win: false });
+          });
         } else {
-          awardXp(updatedChallenge.sender_id, 50);
-          awardXp(updatedChallenge.receiver_id, 50);
+          await awardXp(updatedChallenge.sender_id, 50);
+          await awardXp(updatedChallenge.receiver_id, 50);
         }
       }
-    })();
 
+      res.json({ success: true });
+    } catch (err: any) {
+      handleSupabaseError(res, err);
+    }
+  });
+
+   // User Stats Routes
+  app.get("/api/user-stats", authenticateToken, async (req: any, res) => {
+    try {
+      const clientDate = req.query.date as string;
+      const today = clientDate || new Date().toISOString().split('T')[0];
+      
+      const stats = await withRetry(async () => {
+        let { data: stats, error } = await supabase
+          .from("user_stats")
+          .select("*")
+          .eq("user_id", req.user.id)
+          .single();
+        
+        if (error || !stats) {
+          // Create stats if they don't exist using upsert for safety
+          const { data: newStats, error: insertError } = await supabase
+            .from("user_stats")
+            .upsert({ 
+              user_id: req.user.id, 
+              last_login_date: today, 
+              streak_days: 1, 
+              xp: 10 
+            }, { onConflict: 'user_id' })
+            .select()
+            .single();
+          
+          if (insertError) throw insertError;
+          return newStats;
+        } else {
+          const lastLogin = stats.last_login_date;
+          if (lastLogin !== today) {
+            // Calculate yesterday relative to today
+            const todayDate = new Date(today);
+            const yesterday = new Date(todayDate);
+            yesterday.setDate(yesterday.getDate() - 1);
+            const yesterdayStr = yesterday.toISOString().split('T')[0];
+            
+            const updateData: any = { last_login_date: today };
+            
+            if (lastLogin === yesterdayStr) {
+              // Increment streak if last login was yesterday
+              updateData.streak_days = (stats.streak_days || 0) + 1;
+            } else if (stats.streak_saver_active) {
+              // Save streak!
+              updateData.streak_saver_active = 0;
+            } else {
+              // Reset streak
+              updateData.streak_days = 1;
+            }
+            
+            await awardXp(req.user.id, 10);
+            const { data: updatedStats, error: updateError } = await supabase
+              .from("user_stats")
+              .update(updateData)
+              .eq("user_id", req.user.id)
+              .select()
+              .single();
+            
+            if (updateError) throw updateError;
+            return updatedStats;
+          }
+          return stats;
+        }
+      });
+
+      res.json(stats);
+    } catch (err: any) {
+      console.error("Error in /api/user-stats:", err);
+      handleSupabaseError(res, err);
+    }
+  });
+
+  app.patch("/api/user-stats/premium", authenticateToken, async (req: any, res) => {
+    await supabase
+      .from("user_stats")
+      .update({ is_premium: 1 })
+      .eq("user_id", req.user.id);
     res.json({ success: true });
   });
 
-  // User Stats Routes
-  app.get("/api/user-stats", authenticateToken, (req: any, res) => {
-    const clientDate = req.query.date as string;
-    const today = clientDate || new Date().toISOString().split('T')[0];
-    let stats = db.prepare("SELECT * FROM user_stats WHERE user_id = ?").get(req.user.id);
-    
-    if (!stats) {
-      // Create stats if they don't exist
-      db.prepare("INSERT INTO user_stats (user_id, last_login_date, streak_days, xp) VALUES (?, ?, ?, ?)")
-        .run(req.user.id, today, 1, 10);
-      stats = db.prepare("SELECT * FROM user_stats WHERE user_id = ?").get(req.user.id);
-    } else {
-      const lastLogin = stats.last_login_date;
-      if (lastLogin !== today) {
-        // Calculate yesterday relative to today
-        const todayDate = new Date(today);
-        const yesterday = new Date(todayDate);
-        yesterday.setDate(yesterday.getDate() - 1);
-        const yesterdayStr = yesterday.toISOString().split('T')[0];
-        
-        if (lastLogin === yesterdayStr) {
-          // Increment streak if last login was yesterday
-          awardXp(req.user.id, 10);
-          db.prepare("UPDATE user_stats SET streak_days = streak_days + 1, last_login_date = ? WHERE user_id = ?")
-            .run(today, req.user.id);
-        } else {
-          // Check for streak saver
-          if (stats.streak_saver_active) {
-            // Save streak!
-            awardXp(req.user.id, 10);
-            db.prepare("UPDATE user_stats SET streak_saver_active = 0, last_login_date = ? WHERE user_id = ?")
-              .run(today, req.user.id);
-          } else {
-            // Reset streak
-            awardXp(req.user.id, 10);
-            db.prepare("UPDATE user_stats SET streak_days = 1, last_login_date = ? WHERE user_id = ?")
-              .run(today, req.user.id);
-          }
+  app.patch("/api/user-stats/theme", authenticateToken, async (req: any, res) => {
+    const { theme } = req.body;
+    await supabase
+      .from("user_stats")
+      .update({ current_theme: theme })
+      .eq("user_id", req.user.id);
+    res.json({ success: true });
+  });
+
+  app.post("/api/user-stats/track-tool", authenticateToken, async (req: any, res) => {
+    try {
+      await supabase.rpc('increment_tools_used', { user_id_param: req.user.id });
+    } catch (err: any) {
+      console.warn("Failed to increment tools_used via RPC, trying direct update:", err.message);
+      try {
+        const { data: stats } = await supabase.from("user_stats").select("tools_used_count").eq("user_id", req.user.id).single();
+        if (stats && 'tools_used_count' in stats) {
+          await supabase.from("user_stats").update({ tools_used_count: (stats.tools_used_count || 0) + 1 }).eq("user_id", req.user.id);
         }
-        // Refresh stats after update
-        stats = db.prepare("SELECT * FROM user_stats WHERE user_id = ?").get(req.user.id);
+      } catch (innerErr: any) {
+        console.warn("Direct update for tools_used_count failed (likely missing column):", innerErr.message);
       }
     }
-    res.json(stats);
-  });
-
-  app.patch("/api/user-stats/premium", authenticateToken, (req: any, res) => {
-    db.prepare("UPDATE user_stats SET is_premium = 1 WHERE user_id = ?").run(req.user.id);
     res.json({ success: true });
   });
 
-  app.patch("/api/user-stats/theme", authenticateToken, (req: any, res) => {
-    const { theme } = req.body;
-    db.prepare("UPDATE user_stats SET current_theme = ? WHERE user_id = ?").run(theme, req.user.id);
+  app.post("/api/user-stats/track-calculator", authenticateToken, async (req: any, res) => {
+    try {
+      await supabase.rpc('increment_calculators_used', { user_id_param: req.user.id });
+    } catch (err: any) {
+      console.warn("Failed to increment calculators_used via RPC, trying direct update:", err.message);
+      try {
+        const { data: stats } = await supabase.from("user_stats").select("calculators_used_count").eq("user_id", req.user.id).single();
+        if (stats && 'calculators_used_count' in stats) {
+          await supabase.from("user_stats").update({ calculators_used_count: (stats.calculators_used_count || 0) + 1 }).eq("user_id", req.user.id);
+        }
+      } catch (innerErr: any) {
+        console.warn("Direct update for calculators_used_count failed (likely missing column):", innerErr.message);
+      }
+    }
     res.json({ success: true });
   });
 
-  app.post("/api/user-stats/track-tool", authenticateToken, (req: any, res) => {
-    db.prepare("UPDATE user_stats SET tools_used_count = tools_used_count + 1 WHERE user_id = ?").run(req.user.id);
+  app.post("/api/user-stats/track-insights", authenticateToken, async (req: any, res) => {
+    try {
+      await supabase.rpc('increment_insights_viewed', { user_id_param: req.user.id });
+    } catch (err: any) {
+      console.warn("Failed to increment insights_viewed via RPC, trying direct update:", err.message);
+      try {
+        const { data: stats } = await supabase.from("user_stats").select("insights_viewed_count").eq("user_id", req.user.id).single();
+        if (stats && 'insights_viewed_count' in stats) {
+          await supabase.from("user_stats").update({ insights_viewed_count: (stats.insights_viewed_count || 0) + 1 }).eq("user_id", req.user.id);
+        }
+      } catch (innerErr: any) {
+        console.warn("Direct update for insights_viewed_count failed (likely missing column):", innerErr.message);
+      }
+    }
     res.json({ success: true });
   });
 
-  app.post("/api/user-stats/track-calculator", authenticateToken, (req: any, res) => {
-    db.prepare("UPDATE user_stats SET calculators_used_count = calculators_used_count + 1 WHERE user_id = ?").run(req.user.id);
-    res.json({ success: true });
-  });
+  // Admin / Seed Routes
+  app.post("/api/admin/seed-shop", checkSupabase, async (req, res) => {
+    const items = [
+      { name: 'Lion King', price: 0, image_url: '🦁', category: 'avatar', min_xp_required: 0 },
+      { name: 'Wise Owl', price: 50, image_url: '🦉', category: 'avatar', min_xp_required: 100 },
+      { name: 'Wealthy Whale', price: 200, image_url: '🐋', category: 'avatar', min_xp_required: 500 },
+      { name: 'Golden Eagle', price: 500, image_url: '🦅', category: 'avatar', min_xp_required: 1000 },
+      { name: 'Phoenix', price: 1000, image_url: '🔥', category: 'avatar', min_xp_required: 2500 },
+      { name: 'Dragon', price: 2500, image_url: '🐉', category: 'avatar', min_xp_required: 5000 },
+      { name: 'Unicorn', price: 5000, image_url: '🦄', category: 'avatar', min_xp_required: 10000 },
+      { name: 'Streak Saver', price: 150, image_url: '🛡️', category: 'consumable', min_xp_required: 0 },
+      { name: '2x XP Boost (24h)', price: 300, image_url: '⚡', category: 'consumable', min_xp_required: 0 }
+    ];
 
-  app.post("/api/user-stats/track-insights", authenticateToken, (req: any, res) => {
-    db.prepare("UPDATE user_stats SET insights_viewed_count = insights_viewed_count + 1 WHERE user_id = ?").run(req.user.id);
-    res.json({ success: true });
+    try {
+      // Upsert items to ensure they exist and have correct names
+      const { error } = await supabase.from("shop_items").upsert(items, { onConflict: 'name' });
+      if (error) throw error;
+      res.json({ message: "Shop seeded/updated successfully", count: items.length });
+    } catch (err: any) {
+      console.error("Seed error:", err);
+      res.status(500).json({ error: err.message });
+    }
   });
 
   // Vite middleware for development
@@ -1080,8 +1318,35 @@ async function startServer() {
   }
 
   const PORT = 3000;
-  app.listen(PORT, "0.0.0.0", () => {
+  app.listen(PORT, "0.0.0.0", async () => {
     console.log(`Server running on http://localhost:${PORT}`);
+    
+    // Seed shop items on startup if empty
+    if (supabase) {
+      try {
+        const { data: existing } = await supabase.from("shop_items").select("name").limit(1);
+        if (!existing || existing.length === 0) {
+          console.log("Seeding shop items...");
+          const items = [
+            { name: 'Lion King', price: 0, image_url: '🦁', category: 'avatar', min_xp_required: 0 },
+            { name: 'Wise Owl', price: 50, image_url: '🦉', category: 'avatar', min_xp_required: 100 },
+            { name: 'Wealthy Whale', price: 200, image_url: '🐋', category: 'avatar', min_xp_required: 500 },
+            { name: 'Golden Eagle', price: 500, image_url: '🦅', category: 'avatar', min_xp_required: 1000 },
+            { name: 'Phoenix', price: 1000, image_url: '🔥', category: 'avatar', min_xp_required: 2500 },
+            { name: 'Dragon', price: 2500, image_url: '🐉', category: 'avatar', min_xp_required: 5000 },
+            { name: 'Unicorn', price: 5000, image_url: '🦄', category: 'avatar', min_xp_required: 10000 },
+            { name: 'Streak Saver', price: 150, image_url: '🛡️', category: 'consumable', min_xp_required: 0 },
+            { name: '2x XP Boost (24h)', price: 300, image_url: '⚡', category: 'consumable', min_xp_required: 0 }
+          ];
+          await supabase.from("shop_items").insert(items);
+          console.log("Shop items seeded.");
+        }
+      } catch (err) {
+        console.error("Failed to seed shop items:", err);
+      }
+    } else {
+      console.warn("Supabase not configured, skipping shop seeding.");
+    }
   });
 }
 

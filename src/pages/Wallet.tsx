@@ -18,22 +18,24 @@ import {
   CreditCard,
   RefreshCw
 } from 'lucide-react';
-import { Transaction } from '../types';
+import { Transaction, UserStats } from '../types';
 import { format } from 'date-fns';
 import { api } from '../services/api';
 import ConfirmationModal from '../components/ConfirmationModal';
+import { formatCurrency } from '../utils/format';
 
 interface WalletProps {
   transactions: Transaction[];
+  userStats: UserStats | null;
   onRefresh: () => void;
 }
 
 const categories = {
   income: ['Allowance', 'Job', 'Gift', 'Side Hustle', 'Other'],
-  expense: ['Food', 'Entertainment', 'Transport', 'Shopping', 'Subscriptions', 'Education', 'Other']
+  expense: ['Food', 'Entertainment', 'Transport', 'Shopping', 'Education', 'Other']
 };
 
-export default function Wallet({ transactions, onRefresh }: WalletProps) {
+export default function Wallet({ transactions, userStats, onRefresh }: WalletProps) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -41,11 +43,11 @@ export default function Wallet({ transactions, onRefresh }: WalletProps) {
   const [subscriptions, setSubscriptions] = useState<any[]>([]);
   const [loadingSubs, setLoadingSubs] = useState(false);
 
-  const [deletingId, setDeletingId] = useState<number | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<string | number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | number | null>(null);
 
-  const [deletingSubId, setDeletingSubId] = useState<number | null>(null);
-  const [confirmDeleteSubId, setConfirmDeleteSubId] = useState<number | null>(null);
+  const [deletingSubId, setDeletingSubId] = useState<string | number | null>(null);
+  const [confirmDeleteSubId, setConfirmDeleteSubId] = useState<string | number | null>(null);
 
   const fetchSubscriptions = async () => {
     setLoadingSubs(true);
@@ -63,7 +65,7 @@ export default function Wallet({ transactions, onRefresh }: WalletProps) {
     fetchSubscriptions();
   }, []);
 
-  const handleDeleteSub = (id: number) => {
+  const handleDeleteSub = (id: string | number) => {
     setConfirmDeleteSubId(id);
   };
 
@@ -73,7 +75,7 @@ export default function Wallet({ transactions, onRefresh }: WalletProps) {
     setConfirmDeleteSubId(null);
     setDeletingSubId(id);
     try {
-      await api.subscriptions.delete(id);
+      await api.subscriptions.delete(id as any);
       await fetchSubscriptions();
     } catch (err) {
       console.error(err);
@@ -94,7 +96,7 @@ export default function Wallet({ transactions, onRefresh }: WalletProps) {
     return matchesSearch && matchesType;
   });
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: string | number) => {
     if (!id && id !== 0) {
       alert('Error: Transaction ID is missing.');
       return;
@@ -111,7 +113,7 @@ export default function Wallet({ transactions, onRefresh }: WalletProps) {
     
     try {
       console.log('Wallet.tsx: Attempting to delete transaction ID:', id);
-      await api.transactions.delete(id);
+      await api.transactions.delete(id as any);
       console.log('Wallet.tsx: Delete successful, refreshing data...');
       await onRefresh();
     } catch (err: any) {
@@ -212,7 +214,7 @@ export default function Wallet({ transactions, onRefresh }: WalletProps) {
                     <td className={`px-6 py-4 whitespace-nowrap text-right font-bold ${
                       t.type === 'income' ? 'text-teal-accent' : 'text-main-text'
                     }`}>
-                      {t.type === 'income' ? '+' : '-'}${t.amount.toLocaleString()}
+                      {t.type === 'income' ? '+' : '-'}{formatCurrency(t.amount, userStats)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-right">
                       <div className="flex items-center justify-end space-x-2 transition-opacity">
@@ -269,7 +271,7 @@ export default function Wallet({ transactions, onRefresh }: WalletProps) {
                       <p className="font-bold text-main-text">{sub.name}</p>
                       <p className="text-xs text-muted-text">Day {sub.billing_day} of month</p>
                     </div>
-                    <p className="font-bold text-orange-accent">-${sub.amount.toLocaleString()}</p>
+                    <p className="font-bold text-orange-accent">-{formatCurrency(sub.amount, userStats)}</p>
                   </div>
                   <div className="flex items-center justify-between mt-4">
                     <span className="text-[10px] uppercase font-bold tracking-wider text-muted-text/60 bg-main-text/5 px-2 py-1 rounded">
@@ -308,6 +310,7 @@ export default function Wallet({ transactions, onRefresh }: WalletProps) {
             onClose={() => setIsModalOpen(false)} 
             onSave={handleRefreshAll}
             editingTransaction={editingTransaction}
+            userStats={userStats}
           />
         )}
       </AnimatePresence>
@@ -335,7 +338,7 @@ export default function Wallet({ transactions, onRefresh }: WalletProps) {
   );
 }
 
-export function TransactionModal({ onClose, onSave, editingTransaction }: any) {
+export function TransactionModal({ onClose, onSave, editingTransaction, userStats }: any) {
   const [formData, setFormData] = useState({
     type: editingTransaction?.type || 'expense',
     amount: editingTransaction?.amount || '',
@@ -357,16 +360,20 @@ export function TransactionModal({ onClose, onSave, editingTransaction }: any) {
           category: formData.category,
           billing_day: Number(formData.billing_day)
         });
-      } else if (editingTransaction) {
-        await api.transactions.update(editingTransaction.id, {
-          ...formData,
-          amount: Number(formData.amount)
-        });
       } else {
-        await api.transactions.create({
-          ...formData,
-          amount: Number(formData.amount)
-        });
+        const transactionData = {
+          type: formData.type as 'income' | 'expense',
+          amount: Number(formData.amount),
+          category: formData.category,
+          date: formData.date,
+          note: formData.note
+        };
+
+        if (editingTransaction) {
+          await api.transactions.update(editingTransaction.id as any, transactionData);
+        } else {
+          await api.transactions.create(transactionData);
+        }
       }
       await onSave();
       onClose();
@@ -423,7 +430,7 @@ export function TransactionModal({ onClose, onSave, editingTransaction }: any) {
             <div className="space-y-2">
               <label className="text-sm font-medium text-muted-text ml-1">Amount</label>
               <div className="relative">
-                <DollarSign className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={18} />
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text font-bold">{userStats?.currency || '$'}</span>
                 <input
                   type="number"
                   required

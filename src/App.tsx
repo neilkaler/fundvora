@@ -15,8 +15,10 @@ import XPShop from './pages/XPShop';
 import PrivacyPage from './pages/PrivacyPage';
 import TermsPage from './pages/TermsPage';
 import { api } from './services/api';
-import { Transaction, Goal, User, UserStats } from './types';
+import { Transaction, Goal, User, UserStats, Subscription } from './types';
 import { Loader2 } from 'lucide-react';
+import { Toaster } from 'sonner';
+import { useAchievements } from './hooks/useAchievements';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(() => {
@@ -34,6 +36,7 @@ export default function App() {
   const [showAuth, setShowAuth] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
+  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [userStats, setUserStats] = useState<UserStats | null>(() => {
     const saved = localStorage.getItem('fundvora_user_stats');
     try {
@@ -45,18 +48,65 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
-  useEffect(() => {
-    localStorage.setItem('fundvora_active_page', activePage);
-  }, [activePage]);
+  useAchievements(transactions, goals, userStats, subscriptions, () => fetchData());
 
   useEffect(() => {
+    localStorage.setItem('fundvora_active_page', activePage);
+    window.scrollTo(0, 0);
+  }, [activePage]);
+
+  const isSupabaseConfigured = !!(import.meta as any).env?.VITE_SUPABASE_URL && 
+                                 !!(import.meta as any).env?.VITE_SUPABASE_ANON_KEY &&
+                                 (import.meta as any).env?.VITE_SUPABASE_URL.startsWith('http');
+
+  useEffect(() => {
+    if (isSupabaseConfigured) {
+      api.shop.seedShop().catch(console.error);
+    }
+  }, [isSupabaseConfigured]);
+
+  useEffect(() => {
+    let isMounted = true;
     const checkSession = async () => {
-      if (token && !user) {
+      if (!isSupabaseConfigured && !token) {
+        setFetchError("Supabase configuration missing. Please add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Settings > Secrets.");
+      }
+
+      if (isSupabaseConfigured) {
         try {
           const res = await api.auth.me();
+          if (!isMounted) return;
           setUser(res.user);
           localStorage.setItem('fundvora_user', JSON.stringify(res.user));
         } catch (err) {
+          if (!isMounted) return;
+          const msg = (err as Error).message;
+          
+          if (msg.includes('Lock broken')) {
+            console.warn('Supabase lock issue in checkSession. Ignoring...');
+            return;
+          }
+
+          console.log('Supabase session check failed:', msg);
+          
+          const isNetworkError = msg.includes('Failed to fetch') || 
+                                msg.includes('net::ERR') || 
+                                msg.includes('Disconnected') ||
+                                msg.includes('Network error');
+          
+          if (!isNetworkError) {
+            console.log('Auth error detected in Supabase check, logging out...');
+            handleLogout();
+          }
+        }
+      } else if (token && !user) {
+        try {
+          const res = await api.auth.me();
+          if (!isMounted) return;
+          setUser(res.user);
+          localStorage.setItem('fundvora_user', JSON.stringify(res.user));
+        } catch (err) {
+          if (!isMounted) return;
           const msg = (err as Error).message;
           console.error('Session check failed:', msg);
           const isAuthError = msg.toLowerCase().includes('401') || 
@@ -72,9 +122,10 @@ export default function App() {
           }
         }
       }
-      setLoading(false);
+      if (isMounted) setLoading(false);
     };
     checkSession();
+    return () => { isMounted = false; };
   }, []);
 
   useEffect(() => {
@@ -96,30 +147,49 @@ export default function App() {
   }, [userStats?.current_theme, user, activePage, showAuth]);
 
   const fetchData = async () => {
+    const currentToken = localStorage.getItem('fundvora_token');
+    if (!currentToken && !isSupabaseConfigured) return;
+
     setFetchError(null);
     try {
-      const [tData, gData, sData, uData] = await Promise.all([
+      const [tData, gData, sData, uData, subData] = await Promise.all([
         api.transactions.list(),
         api.goals.list(),
         api.userStats.get(),
-        api.auth.me()
+        api.auth.me(),
+        api.subscriptions.list()
       ]);
+      
+      // Check if we are still logged in with the same session
+      if (localStorage.getItem('fundvora_token') !== currentToken && !isSupabaseConfigured) return;
+
       setTransactions(tData);
       setGoals(gData);
+      setSubscriptions(subData);
       setUserStats(sData);
       localStorage.setItem('fundvora_user_stats', JSON.stringify(sData));
       setUser(uData.user);
       localStorage.setItem('fundvora_user', JSON.stringify(uData.user));
     } catch (err) {
       const msg = (err as Error).message;
+      
+      const isLockError = msg.includes('Lock broken');
+      if (isLockError) {
+        console.warn('Supabase lock issue in fetchData (likely cross-tab sync). Ignoring...');
+        return;
+      }
+
       console.error('Error fetching data:', msg);
       
       const isNetworkError = msg.includes('Failed to fetch') || 
                             msg.includes('net::ERR') || 
-                            msg.includes('Disconnected');
+                            msg.includes('Disconnected') ||
+                            msg.includes('Network error');
       
-      if (isNetworkError) {
-        setFetchError("Connection lost. Please check your internet and try again.");
+      if (!isSupabaseConfigured) {
+        setFetchError("Could not connect to the server. Please ensure the backend is running.");
+      } else {
+        setFetchError("Could not connect to Supabase. Please check your network connection.");
       }
 
       // Only logout if it's a definitive authentication error from our API
@@ -127,7 +197,8 @@ export default function App() {
                          msg.toLowerCase().includes('403') || 
                          msg.toLowerCase().includes('unauthorized') || 
                          msg.toLowerCase().includes('forbidden') ||
-                         msg.toLowerCase().includes('expired');
+                         msg.toLowerCase().includes('expired') ||
+                         msg.toLowerCase().includes('login again');
       
       // If it looks like a proxy error (HTML response) or a network error, don't logout
       const isProxyError = msg.includes('<html>') || msg.includes('nginx') || msg.includes('Failed to fetch');
@@ -147,16 +218,25 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    // Clear state
     setUser(null);
     setToken(null);
     setTransactions([]);
     setGoals([]);
     setUserStats(null);
+    setShowAuth(false);
+    
+    // Clear localStorage
     localStorage.removeItem('fundvora_token');
     localStorage.removeItem('fundvora_user');
     localStorage.removeItem('fundvora_user_stats');
     localStorage.removeItem('fundvora_active_page');
+    
+    // Reset page
     setActivePage('dashboard');
+    
+    // Clear body class
+    document.body.className = '';
   };
 
   if (loading) {
@@ -198,9 +278,9 @@ export default function App() {
           />
         );
       case 'wallet':
-        return <Wallet transactions={transactions} onRefresh={fetchData} />;
+        return <Wallet transactions={transactions} userStats={userStats} onRefresh={fetchData} />;
       case 'goals':
-        return <Goals goals={goals} transactions={transactions} onRefresh={fetchData} />;
+        return <Goals goals={goals} transactions={transactions} userStats={userStats} onRefresh={fetchData} />;
       case 'tools':
         return (
           <Tools 
@@ -231,6 +311,7 @@ export default function App() {
             transactions={transactions} 
             goals={goals} 
             userStats={userStats} 
+            onRefresh={fetchData}
           />
         );
       case 'premium':
@@ -284,6 +365,7 @@ export default function App() {
           </div>
         </div>
       )}
+      <Toaster position="top-center" richColors />
       {renderPage()}
     </Layout>
   );

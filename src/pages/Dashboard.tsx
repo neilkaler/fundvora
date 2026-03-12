@@ -14,7 +14,8 @@ import {
   Lock,
   Crown,
   Flame,
-  Zap
+  Zap,
+  Info
 } from 'lucide-react';
 import { 
   AreaChart, 
@@ -30,6 +31,7 @@ import { format } from 'date-fns';
 import CalendarView from '../components/CalendarView';
 import PremiumReport from '../components/PremiumReport';
 import { TransactionModal } from './Wallet';
+import { formatCurrency } from '../utils/format';
 
 interface DashboardProps {
   transactions: Transaction[];
@@ -115,7 +117,7 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatCard 
           title="Total Balance" 
-          value={`$${balance.toLocaleString()}`} 
+          value={formatCurrency(balance, userStats)} 
           icon={Wallet} 
           trend="+2.5%" 
           isPositive={true}
@@ -123,7 +125,7 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
         />
         <StatCard 
           title="Monthly Income" 
-          value={`$${totalIncome.toLocaleString()}`} 
+          value={formatCurrency(totalIncome, userStats)} 
           icon={TrendingUp} 
           trend="+12%" 
           isPositive={true}
@@ -131,7 +133,7 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
         />
         <StatCard 
           title="Monthly Expenses" 
-          value={`$${totalExpenses.toLocaleString()}`} 
+          value={formatCurrency(totalExpenses, userStats)} 
           icon={TrendingDown} 
           trend="-5%" 
           isPositive={false}
@@ -274,6 +276,21 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
              healthIndex > 50 ? "Good progress. Focus on increasing your savings rate." : 
              "Time to review your spending habits."}
           </p>
+
+          <div className="mt-8 pt-8 border-t border-gold/10 w-full text-left">
+            <div className="flex items-start space-x-3">
+              <div className="p-2 bg-gold/10 rounded-lg text-gold shrink-0">
+                <Info size={16} />
+              </div>
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-gold mb-1">How it's calculated</h4>
+                <p className="text-[11px] text-muted-text leading-relaxed">
+                  Based on your <strong>savings rate</strong>, <strong>consistency</strong>, 
+                  <strong>goal progress</strong>, and <strong>emergency buffer</strong>.
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -303,7 +320,7 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
                   "font-bold",
                   t.type === 'income' ? "text-teal-accent" : "text-main-text"
                 )}>
-                  {t.type === 'income' ? '+' : '-'}${t.amount.toLocaleString()}
+                  {t.type === 'income' ? '+' : '-'}{formatCurrency(t.amount, userStats)}
                 </p>
                 <p className="text-xs text-muted-text">{t.note || 'No note'}</p>
               </div>
@@ -331,6 +348,7 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
           <TransactionModal 
             onClose={() => setIsTransactionModalOpen(false)} 
             onSave={onAddTransaction} 
+            userStats={userStats}
           />
         )}
       </AnimatePresence>

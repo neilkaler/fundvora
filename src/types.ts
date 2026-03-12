@@ -1,13 +1,13 @@
 export interface User {
-  id: number;
+  id: string | number;
   email: string;
   username: string;
   display_name?: string;
 }
 
 export interface Transaction {
-  id: number;
-  user_id: number;
+  id: string | number;
+  user_id: string | number;
   type: 'income' | 'expense';
   amount: number;
   category: string;
@@ -17,18 +17,18 @@ export interface Transaction {
 }
 
 export interface Goal {
-  id: number;
-  user_id: number;
+  id: string | number;
+  user_id: string | number;
   name: string;
   target_amount: number;
-  target_date: string;
+  target_date?: string | null;
   current_amount: number;
   created_at: string;
 }
 
 export interface Alert {
-  id: number;
-  user_id: number;
+  id: string | number;
+  user_id: string | number;
   type: 'balance' | 'category_limit' | 'bill_due';
   threshold?: number;
   category?: string;
@@ -38,8 +38,8 @@ export interface Alert {
 }
 
 export interface Badge {
-  id: number;
-  user_id: number;
+  id: string | number;
+  user_id: string | number;
   name: string;
   description: string;
   icon: string;
@@ -47,7 +47,7 @@ export interface Badge {
 }
 
 export interface UserStats {
-  user_id: number;
+  user_id: string | number;
   streak_days: number;
   xp: number;
   current_avatar: string;
@@ -67,11 +67,12 @@ export interface UserStats {
   calculators_used_count?: number;
   insights_viewed_count?: number;
   friends_count?: number;
+  currency?: string;
   created_at?: string;
 }
 
 export interface ShopItem {
-  id: number;
+  id: string | number;
   name: string;
   price: number;
   image_url: string;
@@ -80,9 +81,9 @@ export interface ShopItem {
 }
 
 export interface FriendRequest {
-  id: number;
-  sender_id: number;
-  receiver_id: number;
+  id: string | number;
+  sender_id: string | number;
+  receiver_id: string | number;
   status: 'pending' | 'accepted' | 'rejected';
   sender_username?: string;
   receiver_username?: string;
@@ -90,9 +91,9 @@ export interface FriendRequest {
 }
 
 export interface Challenge {
-  id: number;
-  sender_id: number;
-  receiver_id: number;
+  id: string | number;
+  sender_id: string | number;
+  receiver_id: string | number;
   type: 'quiz';
   status: 'pending' | 'completed';
   quiz_data: string;
@@ -101,6 +102,17 @@ export interface Challenge {
   sender_username?: string;
   receiver_username?: string;
   completed_at?: string;
+  created_at: string;
+}
+
+export interface Subscription {
+  id: string | number;
+  user_id: string | number;
+  name: string;
+  amount: number;
+  category: string;
+  billing_day: number;
+  last_processed_date?: string;
   created_at: string;
 }
 

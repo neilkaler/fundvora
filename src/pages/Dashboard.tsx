@@ -27,7 +27,7 @@ import {
   ResponsiveContainer
 } from 'recharts';
 import { Transaction, Goal, UserStats } from '../types';
-import { format } from 'date-fns';
+import { format, startOfMonth, endOfMonth, subMonths, isWithinInterval } from 'date-fns';
 import CalendarView from '../components/CalendarView';
 import PremiumReport from '../components/PremiumReport';
 import { TransactionModal } from './Wallet';
@@ -46,6 +46,49 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
   const [viewMode, setViewMode] = useState<'chart' | 'calendar'>('chart');
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
 
+  // Time periods
+  const now = new Date();
+  const currentMonthStart = startOfMonth(now);
+  const currentMonthEnd = endOfMonth(now);
+  const lastMonthStart = startOfMonth(subMonths(now, 1));
+  const lastMonthEnd = endOfMonth(subMonths(now, 1));
+
+  // Filter transactions
+  const currentMonthTransactions = transactions.filter(t => {
+    const d = new Date(t.date);
+    return d >= currentMonthStart && d <= currentMonthEnd;
+  });
+
+  const lastMonthTransactions = transactions.filter(t => {
+    const d = new Date(t.date);
+    return d >= lastMonthStart && d <= lastMonthEnd;
+  });
+
+  // Current Month Stats
+  const monthlyIncome = currentMonthTransactions
+    .filter(t => t.type === 'income')
+    .reduce((acc, t) => acc + t.amount, 0);
+  
+  const monthlyExpenses = currentMonthTransactions
+    .filter(t => t.type === 'expense')
+    .reduce((acc, t) => acc + t.amount, 0);
+
+  const monthlySavings = monthlyIncome - monthlyExpenses;
+  const monthlySavingsRate = monthlyIncome > 0 ? (monthlySavings / monthlyIncome) * 100 : 0;
+
+  // Last Month Stats for Trends
+  const lastMonthlyIncome = lastMonthTransactions
+    .filter(t => t.type === 'income')
+    .reduce((acc, t) => acc + t.amount, 0);
+  
+  const lastMonthlyExpenses = lastMonthTransactions
+    .filter(t => t.type === 'expense')
+    .reduce((acc, t) => acc + t.amount, 0);
+
+  const lastMonthlySavings = lastMonthlyIncome - lastMonthlyExpenses;
+  const lastMonthlySavingsRate = lastMonthlyIncome > 0 ? (lastMonthlySavings / lastMonthlyIncome) * 100 : 0;
+
+  // Overall Stats
   const totalIncome = transactions
     .filter(t => t.type === 'income')
     .reduce((acc, t) => acc + t.amount, 0);
@@ -55,14 +98,31 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
     .reduce((acc, t) => acc + t.amount, 0);
 
   const balance = totalIncome - totalExpenses;
-  const savings = totalIncome - totalExpenses;
-  const savingsRate = totalIncome > 0 ? (savings / totalIncome) * 100 : 0;
+
+  // Calculate Trends
+  const calculateTrend = (current: number, previous: number) => {
+    if (previous === 0) {
+      return current > 0 ? 'New' : '0%';
+    }
+    const diff = ((current - previous) / previous) * 100;
+    return `${diff >= 0 ? '+' : ''}${diff.toFixed(1)}%`;
+  };
+
+  const incomeTrend = calculateTrend(monthlyIncome, lastMonthlyIncome);
+  const expenseTrend = calculateTrend(monthlyExpenses, lastMonthlyExpenses);
+  const savingsRateTrend = calculateTrend(monthlySavingsRate, lastMonthlySavingsRate);
+  
+  // Balance trend (current balance vs balance at end of last month)
+  const lastMonthEndBalance = transactions
+    .filter(t => new Date(t.date) <= lastMonthEnd)
+    .reduce((acc, t) => acc + (t.type === 'income' ? t.amount : -t.amount), 0);
+  const balanceTrend = calculateTrend(balance, lastMonthEndBalance);
 
   // Calculate Health Index
   const goalProgress = goals.length > 0 
     ? (goals.reduce((acc, g) => acc + (g.current_amount / g.target_amount), 0) / goals.length) * 100 
     : 0;
-  const healthIndex = Math.min(100, Math.max(0, (savingsRate * 0.6) + (goalProgress * 0.4)));
+  const healthIndex = Math.min(100, Math.max(0, (monthlySavingsRate * 0.6) + (goalProgress * 0.4)));
 
   // Prepare chart data (last 7 days)
   const chartData = Array.from({ length: 7 }).map((_, i) => {
@@ -119,32 +179,32 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
           title="Total Balance" 
           value={formatCurrency(balance, userStats)} 
           icon={Wallet} 
-          trend="+2.5%" 
-          isPositive={true}
+          trend={balanceTrend} 
+          isPositive={!balanceTrend.startsWith('-')}
           color="gold"
         />
         <StatCard 
           title="Monthly Income" 
-          value={formatCurrency(totalIncome, userStats)} 
+          value={formatCurrency(monthlyIncome, userStats)} 
           icon={TrendingUp} 
-          trend="+12%" 
-          isPositive={true}
+          trend={incomeTrend} 
+          isPositive={!incomeTrend.startsWith('-')}
           color="teal"
         />
         <StatCard 
           title="Monthly Expenses" 
-          value={formatCurrency(totalExpenses, userStats)} 
+          value={formatCurrency(monthlyExpenses, userStats)} 
           icon={TrendingDown} 
-          trend="-5%" 
-          isPositive={false}
+          trend={expenseTrend} 
+          isPositive={parseFloat(expenseTrend) <= 0}
           color="orange"
         />
         <StatCard 
           title="Savings Rate" 
-          value={`${savingsRate.toFixed(1)}%` } 
+          value={`${monthlySavingsRate.toFixed(1)}%` } 
           icon={PiggyBank} 
-          trend="+1.2%" 
-          isPositive={true}
+          trend={savingsRateTrend} 
+          isPositive={!savingsRateTrend.startsWith('-')}
           color="teal"
         />
       </div>
@@ -334,7 +394,7 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
         </div>
       </div>
 
-      {/* Premium Report Section */}
+      {/* Financial Health Report Section */}
       <PremiumReport 
         transactions={transactions} 
         goals={goals} 

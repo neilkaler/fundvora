@@ -76,7 +76,7 @@ export default function PremiumPage({ isPremium, onUpgrade }: PremiumPageProps) 
               <ComparisonRow title="Financial Trend Charts" free={true} premium={true} />
               <ComparisonRow title="Financial Health Index" free={true} premium={true} />
               <ComparisonRow title="Money Calendar" free={false} premium={true} />
-              <ComparisonRow title="Financial Health Report" free={false} premium={true} />
+              <ComparisonRow title="Financial Health Report" free={true} premium={true} />
               
               <ComparisonSection title="Insights & AI" />
               <ComparisonRow title="Spending Breakdown" free={true} premium={true} />

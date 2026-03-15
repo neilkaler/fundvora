@@ -23,13 +23,24 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
   });
 
   const currencies = [
-    { label: 'US Dollar ($)', value: '$' },
+    { label: 'Dollar ($)', value: '$' },
     { label: 'Euro (€)', value: '€' },
     { label: 'Pound (£)', value: '£' },
     { label: 'Yen (¥)', value: '¥' },
+    { label: 'Riyal (SAR)', value: 'SAR' },
     { label: 'Rupee (₹)', value: '₹' },
+    { label: 'AED', value: 'AED' },
+    { label: 'QAR', value: 'QAR' },
+    { label: 'KD', value: 'KD' },
+    { label: 'BD', value: 'BD' },
+    { label: 'OMR', value: 'OMR' },
+    { label: 'Lira (₺)', value: '₺' },
     { label: 'Won (₩)', value: '₩' },
-    { label: 'Bitcoin (₿)', value: '₿' }
+    { label: 'Dong (₫)', value: '₫' },
+    { label: 'Baht (฿)', value: '฿' },
+    { label: 'Peso (₱)', value: '₱' },
+    { label: 'Rand (R)', value: 'R' },
+    { label: 'Ruble (₽)', value: '₽' }
   ];
 
   const handleSubmit = async (e: React.FormEvent) => {

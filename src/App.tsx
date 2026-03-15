@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Layout from './components/Layout';
 import Auth from './components/Auth';
 import LandingPage from './pages/LandingPage';
@@ -15,6 +15,7 @@ import XPShop from './pages/XPShop';
 import PrivacyPage from './pages/PrivacyPage';
 import TermsPage from './pages/TermsPage';
 import { api } from './services/api';
+import { supabase } from './lib/supabase';
 import { Transaction, Goal, User, UserStats, Subscription } from './types';
 import { Loader2 } from 'lucide-react';
 import { Toaster } from 'sonner';
@@ -34,9 +35,30 @@ export default function App() {
     return localStorage.getItem('fundvora_active_page') || 'dashboard';
   });
   const [showAuth, setShowAuth] = useState(false);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [goals, setGoals] = useState<Goal[]>([]);
-  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  const [transactions, setTransactions] = useState<Transaction[]>(() => {
+    const saved = localStorage.getItem('fundvora_transactions');
+    try {
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [goals, setGoals] = useState<Goal[]>(() => {
+    const saved = localStorage.getItem('fundvora_goals');
+    try {
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [subscriptions, setSubscriptions] = useState<Subscription[]>(() => {
+    const saved = localStorage.getItem('fundvora_subscriptions');
+    try {
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
   const [userStats, setUserStats] = useState<UserStats | null>(() => {
     const saved = localStorage.getItem('fundvora_user_stats');
     try {
@@ -47,6 +69,8 @@ export default function App() {
   });
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [isFetching, setIsFetching] = useState(false);
+  const lastFetchedRef = useRef<number>(0);
 
   useAchievements(transactions, goals, userStats, subscriptions, () => fetchData());
 
@@ -68,12 +92,28 @@ export default function App() {
   useEffect(() => {
     let isMounted = true;
     const checkSession = async () => {
+      const today = new Date().toISOString().split('T')[0];
+      const explicitLogoutDate = localStorage.getItem('fundvora_explicit_logout');
+      
+      if (explicitLogoutDate === today) {
+        console.log('Explicit logout detected for today. Skipping auto-login.');
+        setLoading(false);
+        return;
+      }
+
       if (!isSupabaseConfigured && !token) {
         setFetchError("Supabase configuration missing. Please add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Settings > Secrets.");
       }
 
       if (isSupabaseConfigured) {
         try {
+          // Use getSession first as it's faster and more resilient to network blips
+          const { data: { session } } = await supabase.auth.getSession();
+          if (!session) {
+            if (isMounted) setLoading(false);
+            return;
+          }
+
           const res = await api.auth.me();
           if (!isMounted) return;
           setUser(res.user);
@@ -92,9 +132,22 @@ export default function App() {
           const isNetworkError = msg.includes('Failed to fetch') || 
                                 msg.includes('net::ERR') || 
                                 msg.includes('Disconnected') ||
-                                msg.includes('Network error');
+                                msg.includes('Network error') ||
+                                msg.includes('Load failed') ||
+                                msg.includes('Aborted') ||
+                                msg.includes('connection') ||
+                                msg.includes('timeout') ||
+                                msg.includes('unreachable');
           
-          if (!isNetworkError) {
+          // Only logout if it's a definitive auth error, not a network error
+          const isAuthError = msg.toLowerCase().includes('401') || 
+                             msg.toLowerCase().includes('403') || 
+                             msg.toLowerCase().includes('unauthorized') || 
+                             msg.toLowerCase().includes('forbidden') ||
+                             msg.toLowerCase().includes('expired') ||
+                             msg.toLowerCase().includes('login again');
+
+          if (isAuthError && !isNetworkError) {
             console.log('Auth error detected in Supabase check, logging out...');
             handleLogout();
           }
@@ -129,10 +182,24 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (user && token) {
+    const handleGlobalError = (event: PromiseRejectionEvent) => {
+      const msg = event.reason?.message || String(event.reason);
+      if (msg.includes('Failed to fetch') || msg.includes('Network error') || msg.includes('Load failed')) {
+        console.warn('Caught global network error:', msg);
+        setFetchError("Connection unstable. Retrying...");
+        fetchData();
+      }
+    };
+
+    window.addEventListener('unhandledrejection', handleGlobalError);
+    return () => window.removeEventListener('unhandledrejection', handleGlobalError);
+  }, []);
+
+  useEffect(() => {
+    if (user && (token || isSupabaseConfigured)) {
       fetchData();
     }
-  }, [user, token]);
+  }, [user, token, isSupabaseConfigured]);
 
   useEffect(() => {
     const isPublicPage = !user || activePage === 'privacy' || activePage === 'terms' || showAuth;
@@ -146,10 +213,19 @@ export default function App() {
     }
   }, [userStats?.current_theme, user, activePage, showAuth]);
 
-  const fetchData = async () => {
+  const fetchData = async (retryCount = 0, force = false) => {
     const currentToken = localStorage.getItem('fundvora_token');
     if (!currentToken && !isSupabaseConfigured) return;
+    
+    // Throttle fetches to once every 10 seconds unless forced
+    const now = Date.now();
+    if (!force && now - lastFetchedRef.current < 10000 && retryCount === 0) {
+      return;
+    }
 
+    if (isFetching && retryCount === 0) return;
+
+    setIsFetching(true);
     setFetchError(null);
     try {
       const [tData, gData, sData, uData, subData] = await Promise.all([
@@ -161,52 +237,87 @@ export default function App() {
       ]);
       
       // Check if we are still logged in with the same session
-      if (localStorage.getItem('fundvora_token') !== currentToken && !isSupabaseConfigured) return;
+      if (localStorage.getItem('fundvora_token') !== currentToken && !isSupabaseConfigured) {
+        setIsFetching(false);
+        return;
+      }
 
       setTransactions(tData);
       setGoals(gData);
       setSubscriptions(subData);
       setUserStats(sData);
+      
+      // Update cache
+      localStorage.setItem('fundvora_transactions', JSON.stringify(tData));
+      localStorage.setItem('fundvora_goals', JSON.stringify(gData));
+      localStorage.setItem('fundvora_subscriptions', JSON.stringify(subData));
       localStorage.setItem('fundvora_user_stats', JSON.stringify(sData));
       setUser(uData.user);
       localStorage.setItem('fundvora_user', JSON.stringify(uData.user));
+      
+      lastFetchedRef.current = Date.now();
+      setIsFetching(false);
+      setLoading(false);
     } catch (err) {
       const msg = (err as Error).message;
       
       const isLockError = msg.includes('Lock broken');
       if (isLockError) {
         console.warn('Supabase lock issue in fetchData (likely cross-tab sync). Ignoring...');
+        setIsFetching(false);
+        return;
+      }
+
+      const isNetworkError = msg.includes('Failed to fetch') || 
+                            msg.includes('net::ERR') || 
+                            msg.includes('Disconnected') ||
+                            msg.includes('Network error') ||
+                            msg.includes('Load failed') ||
+                            msg.includes('Aborted') ||
+                            msg.includes('connection') ||
+                            msg.includes('timeout') ||
+                            msg.includes('unreachable');
+
+      // Auto-retry network errors up to 5 times with exponential backoff
+      if (isNetworkError && retryCount < 5) {
+        const delay = Math.min(1000 * Math.pow(1.5, retryCount), 8000);
+        console.warn(`Network error in fetchData, retrying in ${delay}ms (${retryCount + 1}/5)...`);
+        setTimeout(() => fetchData(retryCount + 1), delay);
         return;
       }
 
       console.error('Error fetching data:', msg);
+      setIsFetching(false);
       
-      const isNetworkError = msg.includes('Failed to fetch') || 
-                            msg.includes('net::ERR') || 
-                            msg.includes('Disconnected') ||
-                            msg.includes('Network error');
-      
-      if (!isSupabaseConfigured) {
-        setFetchError("Could not connect to the server. Please ensure the backend is running.");
-      } else {
-        setFetchError("Could not connect to Supabase. Please check your network connection.");
-      }
-
       // Only logout if it's a definitive authentication error from our API
       const isAuthError = msg.toLowerCase().includes('401') || 
                          msg.toLowerCase().includes('403') || 
                          msg.toLowerCase().includes('unauthorized') || 
                          msg.toLowerCase().includes('forbidden') ||
                          msg.toLowerCase().includes('expired') ||
-                         msg.toLowerCase().includes('login again');
+                         msg.toLowerCase().includes('login again') ||
+                         msg.toLowerCase().includes('session_not_found') ||
+                         msg.toLowerCase().includes('invalid refresh token');
       
       // If it looks like a proxy error (HTML response) or a network error, don't logout
-      const isProxyError = msg.includes('<html>') || msg.includes('nginx') || msg.includes('Failed to fetch');
+      const isProxyError = msg.includes('<html>') || msg.includes('nginx') || msg.includes('Cloudflare') || 
+                          msg.includes('Failed to fetch') || msg.includes('Network error') || 
+                          msg.includes('Load failed') || msg.includes('unreachable') || 
+                          msg.includes('connection');
 
       if (isAuthError && !isProxyError) {
         console.log('Auth error in fetchData, logging out...');
+        setFetchError("Session expired. Please log in again.");
         handleLogout();
+      } else if (msg.includes('currency')) {
+        setFetchError("Database schema mismatch detected (missing 'currency' column). Please refresh the page.");
+      } else if (isNetworkError || isProxyError) {
+        setFetchError("Connection unstable. Please check your internet connection.");
+      } else {
+        setFetchError(msg);
       }
+
+      setLoading(false);
     }
   };
 
@@ -217,7 +328,18 @@ export default function App() {
     localStorage.setItem('fundvora_user', JSON.stringify(user));
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    // Call API logout if needed
+    try {
+      await api.auth.logout();
+    } catch (err) {
+      console.error('Error during API logout:', err);
+    }
+
+    // Set explicit logout flag for today
+    const today = new Date().toISOString().split('T')[0];
+    localStorage.setItem('fundvora_explicit_logout', today);
+
     // Clear state
     setUser(null);
     setToken(null);
@@ -366,6 +488,17 @@ export default function App() {
         </div>
       )}
       <Toaster position="top-center" richColors />
+      
+      {/* Background Sync Indicator */}
+      {isFetching && !loading && !fetchError && (
+        <div className="fixed bottom-24 right-6 z-40">
+          <div className="bg-main-bg/80 backdrop-blur-md border border-main-text/10 px-4 py-2 rounded-full shadow-lg flex items-center gap-2">
+            <Loader2 className="animate-spin text-gold" size={14} />
+            <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest">Syncing</span>
+          </div>
+        </div>
+      )}
+
       {renderPage()}
     </Layout>
   );

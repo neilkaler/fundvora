@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import { Transaction, Goal, User, UserStats, AuthResponse } from '../types';
+import { Transaction, Goal, User, UserStats, AuthResponse, ShopItem } from '../types';
 
 const mapSupabaseUser = (sbUser: any): User => ({
   id: sbUser.id,
@@ -13,12 +13,26 @@ const handleSupabaseError = (error: any) => {
   let msg = error.message || String(error);
   
   // Handle network errors
-  if (msg.includes("Failed to fetch") || msg.includes("Load failed") || msg.includes("TypeError: fetch") || msg.includes("net::ERR")) {
-    msg = "Network error. Could not connect to the server.";
+  if (msg.includes("Failed to fetch") || 
+      msg.includes("Load failed") || 
+      msg.includes("TypeError: fetch") || 
+      msg.includes("net::ERR") ||
+      msg.includes("NetworkError") ||
+      msg.includes("Aborted") ||
+      msg.includes("connection") ||
+      msg.includes("timeout") ||
+      msg.includes("unreachable") ||
+      msg.includes("dns") ||
+      msg.includes("proxy")) {
+    msg = "Network error. Could not connect to the server. Please check your internet connection.";
   }
   
   // Handle specific Supabase/Auth errors
-  if (msg.includes("Auth session missing") || msg.includes("JWT expired") || msg.includes("invalid claim") || msg.includes("session_not_found")) {
+  if (msg.includes("Auth session missing") || 
+      msg.includes("JWT expired") || 
+      msg.includes("invalid claim") || 
+      msg.includes("session_not_found") ||
+      msg.includes("Invalid Refresh Token")) {
     msg = "Session expired. Please log in again.";
   }
   
@@ -32,7 +46,7 @@ const handleSupabaseError = (error: any) => {
   throw new Error(msg);
 };
 
-// Helper for retrying operations that might fail due to lock issues
+// Helper for retrying operations that might fail due to lock issues or network blips
 const withRetry = async <T>(fn: () => Promise<T>, maxRetries = 3, delay = 500): Promise<T> => {
   let lastError: any;
   for (let i = 0; i < maxRetries; i++) {
@@ -40,9 +54,23 @@ const withRetry = async <T>(fn: () => Promise<T>, maxRetries = 3, delay = 500): 
       return await fn();
     } catch (err: any) {
       lastError = err;
-      if (err.isLockError || (err.message && err.message.includes("Lock broken"))) {
-        console.warn(`Supabase lock issue detected, retrying (${i + 1}/${maxRetries})...`);
-        await new Promise(resolve => setTimeout(resolve, delay * (i + 1)));
+      const msg = err.message || String(err);
+      const isLockError = err.isLockError || msg.includes("Lock broken") || msg.includes("lock");
+      const isNetworkError = msg.includes("Failed to fetch") || 
+                            msg.includes("Network error") || 
+                            msg.includes("net::ERR") || 
+                            msg.includes("TypeError: fetch") ||
+                            msg.includes("Load failed") ||
+                            msg.includes("Aborted") ||
+                            msg.includes("connection") ||
+                            msg.includes("timeout") ||
+                            msg.includes("unreachable");
+      
+      if (isLockError || isNetworkError) {
+        // Faster backoff for better perceived performance
+        const backoffDelay = Math.min(delay * Math.pow(1.5, i), 5000);
+        console.warn(`Supabase ${isLockError ? 'lock' : 'network'} issue detected, retrying in ${backoffDelay}ms (${i + 1}/${maxRetries})...`);
+        await new Promise(resolve => setTimeout(resolve, backoffDelay));
         continue;
       }
       throw err;
@@ -95,6 +123,12 @@ export const supabaseService = {
         if (error) handleSupabaseError(error);
         if (!authData.user) throw new Error("Login failed: No user returned");
         
+        // Sync currency to localStorage on login
+        const currency = authData.user.user_metadata?.currency;
+        if (currency) {
+          localStorage.setItem('fundvora_currency', currency);
+        }
+
         return {
           token: authData.session?.access_token || '',
           user: mapSupabaseUser(authData.user),
@@ -103,8 +137,29 @@ export const supabaseService = {
     },
     me: async (): Promise<{ user: User }> => {
       return withRetry(async () => {
+        // First check if we even have a session locally
+        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+        
+        if (sessionError) {
+          handleSupabaseError(sessionError);
+        }
+
+        if (!session) {
+          // Check if we have a token in localStorage as a fallback
+          const hasLocalToken = !!localStorage.getItem('fundvora-supabase-auth');
+          if (hasLocalToken) {
+            // If we have a local token but no session, it might be a transient loading issue
+            console.warn("Local auth token found but no session in getSession. Retrying...");
+            throw new Error("Network error. Session temporarily unavailable.");
+          }
+          throw new Error("Session expired. Please log in again.");
+        }
+
         const { data: { user }, error } = await supabase.auth.getUser();
-        if (error) handleSupabaseError(error);
+        if (error) {
+          handleSupabaseError(error);
+        }
+        
         if (!user) throw new Error("Session expired. Please log in again.");
         return { user: mapSupabaseUser(user) };
       });
@@ -138,6 +193,12 @@ export const supabaseService = {
         const { error } = await supabase.auth.updateUser({ password: data.new_password });
         if (error) handleSupabaseError(error);
       });
+    },
+    logout: async (): Promise<void> => {
+      return withRetry(async () => {
+        const { error } = await supabase.auth.signOut();
+        if (error) handleSupabaseError(error);
+      });
     }
   },
   transactions: {
@@ -149,6 +210,7 @@ export const supabaseService = {
         const { data, error } = await supabase
           .from('transactions')
           .select('*')
+          .eq('user_id', user.id)
           .order('date', { ascending: false });
         if (error) handleSupabaseError(error);
 
@@ -224,6 +286,92 @@ export const supabaseService = {
           .select()
           .single();
         if (error) handleSupabaseError(error);
+
+        // Update streak and XP
+        try {
+          const stats = await supabaseService.userStats.get();
+          const today = new Date().toISOString().split('T')[0];
+          const lastActive = stats.last_active_date;
+          
+          let newStreak = stats.streak_days || 0;
+          let newXP = (stats.xp || 0) + 10; // 10 XP per transaction
+
+          if (!lastActive) {
+            newStreak = 1;
+          } else {
+            const lastDate = new Date(lastActive);
+            const todayDate = new Date(today);
+            const diffTime = Math.abs(todayDate.getTime() - lastDate.getTime());
+            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+            if (diffDays === 1) {
+              newStreak += 1;
+            } else if (diffDays > 1) {
+              if (stats.streak_saver_active === 1) {
+                // Streak saver protects the streak
+                await supabaseService.userStats.update({ streak_saver_active: 0 });
+                console.log('Streak Saver used! Your streak was protected.');
+              } else {
+                newStreak = 1;
+              }
+            }
+            // If diffDays === 0, streak stays the same
+          }
+
+          await supabaseService.userStats.update({ 
+            streak_days: newStreak, 
+            xp: newXP,
+            last_active_date: today
+          });
+
+          // Check for referral reward
+          const { data: transactions } = await supabase
+            .from('transactions')
+            .select('id')
+            .eq('user_id', user.id);
+          
+          if (transactions && transactions.length === 1) {
+            // This is the first transaction! Check if this user was referred
+            const { data: referral } = await supabase
+              .from('referrals')
+              .select('referrer_id')
+              .eq('invitee_id', user.id)
+              .eq('rewarded', false)
+              .single();
+            
+            if (referral) {
+              // Reward the referrer
+              const { data: referrerStats } = await supabase
+                .from('user_stats')
+                .select('xp')
+                .eq('user_id', referral.referrer_id)
+                .single();
+              
+              if (referrerStats) {
+                await supabase
+                  .from('user_stats')
+                  .update({ xp: (referrerStats.xp || 0) + 200 })
+                  .eq('user_id', referral.referrer_id);
+                
+                await supabase
+                  .from('referrals')
+                  .update({ rewarded: true })
+                  .eq('invitee_id', user.id);
+                
+                // Add an alert for the referrer
+                await supabase.from('alerts').insert([{
+                  user_id: referral.referrer_id,
+                  title: 'Referral Reward!',
+                  message: 'Your friend logged their first transaction. You earned 200 XP!',
+                  type: 'achievement'
+                }]);
+              }
+            }
+          }
+        } catch (streakErr) {
+          console.error('Failed to update streak/XP:', streakErr);
+        }
+
         return data as Transaction;
       });
     },
@@ -248,7 +396,8 @@ export const supabaseService = {
         
         const { data, error } = await supabase
           .from('goals')
-          .select('*');
+          .select('*')
+          .eq('user_id', user.id);
         if (error) handleSupabaseError(error);
         return data as Goal[];
       });
@@ -304,6 +453,7 @@ export const supabaseService = {
         const { data, error } = await supabase
           .from('subscriptions')
           .select('*')
+          .eq('user_id', user.id)
           .order('created_at', { ascending: false });
         if (error) handleSupabaseError(error);
         return data || [];
@@ -352,24 +502,54 @@ export const supabaseService = {
           // Create stats if they don't exist
           const today = new Date().toISOString().split('T')[0];
           const currency = user.user_metadata?.currency || '$';
+          
+          const payload: any = { 
+            user_id: user.id, 
+            last_login_date: today, 
+            streak_days: 1, 
+            xp: 10
+          };
+
+          // Only add currency if we haven't detected it's missing
+          if (!localStorage.getItem('fundvora_missing_currency')) {
+            payload.currency = currency;
+          }
+
           const { data: newStats, error: insertError } = await supabase
             .from('user_stats')
-            .upsert({ 
-              user_id: user.id, 
-              last_login_date: today, 
-              streak_days: 1, 
-              xp: 10,
-              currency
-            }, { onConflict: 'user_id' })
+            .upsert(payload, { onConflict: 'user_id' })
             .select()
             .single();
           
-          if (insertError) throw insertError;
+          if (insertError) {
+            if (insertError.message?.includes('currency')) {
+              localStorage.setItem('fundvora_missing_currency', 'true');
+              delete payload.currency;
+              const { data: retryStats, error: retryError } = await supabase
+                .from('user_stats')
+                .upsert(payload, { onConflict: 'user_id' })
+                .select()
+                .single();
+              if (retryError) throw retryError;
+              return retryStats as UserStats;
+            }
+            throw insertError;
+          }
           return newStats as UserStats;
         }
         
         if (error) throw error;
-        return data as UserStats;
+        
+        // Merge currency from localStorage or user_metadata if missing in DB
+        const stats = data as UserStats;
+        if (!stats.currency) {
+          stats.currency = localStorage.getItem('fundvora_currency') || user.user_metadata?.currency || '$';
+        } else {
+          // Sync localStorage if DB has it
+          localStorage.setItem('fundvora_currency', stats.currency);
+        }
+        
+        return stats;
       });
     },
     update: async (stats: Partial<UserStats>): Promise<UserStats> => {
@@ -398,8 +578,11 @@ export const supabaseService = {
           // If it's a missing column error, filter out the problematic fields and retry
           if (error.message?.includes('column') || error.message?.includes('not found') || error.code === '42703') {
             const safeStats = { ...stats };
-            const problematicFields = ['insights_viewed_count', 'tools_used_count', 'calculators_used_count', 'duel_initiations', 'daily_duels_count'];
+            const problematicFields = ['insights_viewed_count', 'tools_used_count', 'calculators_used_count', 'duel_initiations', 'daily_duels_count', 'currency'];
             
+            if (error.message?.includes('currency')) {
+              localStorage.setItem('fundvora_missing_currency', 'true');
+            }
             // If we know which column failed from the error message, we could be more surgical,
             // but for now let's just try a minimal set if it keeps failing.
             problematicFields.forEach(field => {
@@ -469,14 +652,32 @@ export const supabaseService = {
     },
     updateCurrency: async (currency: string): Promise<void> => {
       return withRetry(async () => {
-        await supabaseService.userStats.update({ currency });
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) throw new Error("Session expired");
+
+        // 1. Save to localStorage immediately for instant feedback
+        localStorage.setItem('fundvora_currency', currency);
+
+        // 2. Try to update user_metadata (usually always works)
+        await supabase.auth.updateUser({
+          data: { currency }
+        });
+
+        // 3. Try to update user_stats table (might fail if column missing)
+        try {
+          await supabaseService.userStats.update({ currency });
+        } catch (err) {
+          console.warn("Could not update currency in user_stats table, using metadata/localStorage instead.");
+        }
       });
     }
   },
   alerts: {
     list: async (): Promise<any[]> => {
       return withRetry(async () => {
-        const { data, error } = await supabase.from('alerts').select('*').order('created_at', { ascending: false });
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return [];
+        const { data, error } = await supabase.from('alerts').select('*').eq('user_id', user.id).order('created_at', { ascending: false });
         if (error) handleSupabaseError(error);
         return data || [];
       });
@@ -499,7 +700,9 @@ export const supabaseService = {
   badges: {
     list: async (): Promise<any[]> => {
       return withRetry(async () => {
-        const { data, error } = await supabase.from('badges').select('*').order('unlocked_at', { ascending: false });
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return [];
+        const { data, error } = await supabase.from('badges').select('*').eq('user_id', user.id).order('unlocked_at', { ascending: false });
         if (error) handleSupabaseError(error);
         return data || [];
       });
@@ -596,6 +799,115 @@ export const supabaseService = {
         const { error } = await supabase.from('friend_requests').delete().eq('id', id);
         if (error) handleSupabaseError(error);
       });
+    },
+    getReferralCode: async (): Promise<string> => {
+      return withRetry(async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) throw new Error("Session expired");
+        return user.id.substring(0, 8).toUpperCase();
+      });
+    },
+    getWeeklyRecap: async (): Promise<any> => {
+      return withRetry(async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return null;
+        
+        const now = new Date();
+        const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
+        
+        const [transactions, duels, stats] = await Promise.all([
+          supabase.from('transactions').select('*').eq('user_id', user.id).gte('date', oneWeekAgo.split('T')[0]),
+          supabase.from('challenges').select('*').or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`).eq('status', 'completed').gte('updated_at', oneWeekAgo),
+          supabaseService.userStats.get()
+        ]);
+        
+        const savings = (transactions.data || [])
+          .filter(t => t.type === 'income')
+          .reduce((acc, t) => acc + t.amount, 0) - 
+          (transactions.data || [])
+          .filter(t => t.type === 'expense')
+          .reduce((acc, t) => acc + t.amount, 0);
+          
+        const duelsWon = (duels.data || []).filter(d => {
+          const isSender = d.sender_id === user.id;
+          return isSender ? (d.sender_score > d.receiver_score) : (d.receiver_score > d.sender_score);
+        }).length;
+        
+        return {
+          savings,
+          duelsWon,
+          xpEarned: 150, // Mocked for now
+          rank: 2, // Mocked for now
+          weekEnding: now.toLocaleDateString()
+        };
+      });
+    },
+    getPartnerships: async (): Promise<any[]> => {
+      return withRetry(async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return [];
+        const { data, error } = await supabase
+          .from('accountability_partnerships')
+          .select('*, partner:users!partner_id(id, username, current_avatar)')
+          .or(`user_id.eq.${user.id},partner_id.eq.${user.id}`);
+        if (error) {
+          if (error.code === 'PGRST204') return [];
+          handleSupabaseError(error);
+        }
+        return data || [];
+      });
+    },
+    createPartnership: async (partnerId: string, goalAmount: number): Promise<void> => {
+      return withRetry(async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) throw new Error("Session expired");
+        const { error } = await supabase.from('accountability_partnerships').insert([{
+          user_id: user.id,
+          partner_id: partnerId,
+          goal_amount: goalAmount,
+          status: 'active'
+        }]);
+        if (error) handleSupabaseError(error);
+      });
+    },
+    getCrews: async (): Promise<any[]> => {
+      return withRetry(async () => {
+        const { data, error } = await supabase
+          .from('crews')
+          .select('*, members:crew_members(user_id)');
+        if (error) {
+          if (error.code === 'PGRST204') return [];
+          handleSupabaseError(error);
+        }
+        return data || [];
+      });
+    },
+    createCrew: async (name: string): Promise<void> => {
+      return withRetry(async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) throw new Error("Session expired");
+        const { data: crew, error: crewError } = await supabase
+          .from('crews')
+          .insert([{ name, creator_id: user.id }])
+          .select()
+          .single();
+        if (crewError) handleSupabaseError(crewError);
+        
+        const { error: memberError } = await supabase
+          .from('crew_members')
+          .insert([{ crew_id: crew.id, user_id: user.id, role: 'leader' }]);
+        if (memberError) handleSupabaseError(memberError);
+      });
+    },
+    joinCrew: async (crewId: string): Promise<void> => {
+      return withRetry(async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) throw new Error("Session expired");
+        const { error } = await supabase
+          .from('crew_members')
+          .insert([{ crew_id: crewId, user_id: user.id, role: 'member' }]);
+        if (error) handleSupabaseError(error);
+      });
     }
   },
   challenges: {
@@ -645,8 +957,17 @@ export const supabaseService = {
   shop: {
     listItems: async (): Promise<any[]> => {
       return withRetry(async () => {
-        const { data, error } = await supabase.from('shop_items').select('*');
-        if (error) handleSupabaseError(error);
+        const { data, error } = await supabase
+          .from('shop_items')
+          .select('*')
+          .order('price', { ascending: true });
+        if (error) {
+          if (error.code === 'PGRST204' || error.message?.includes('not found')) {
+            console.warn("Shop table not found. Returning empty list.");
+            return [];
+          }
+          handleSupabaseError(error);
+        }
         return data || [];
       });
     },
@@ -661,6 +982,10 @@ export const supabaseService = {
           .eq('user_id', user.id);
         
         if (error) {
+          if (error.code === 'PGRST204' || error.message?.includes('not found')) {
+            console.warn("Inventory or Shop table not found.");
+            return [];
+          }
           handleSupabaseError(error);
           return [];
         }
@@ -668,16 +993,28 @@ export const supabaseService = {
         const inventory = (data || []).map(i => i.item).filter(Boolean);
         
         // Always include the starter avatar if it's not in inventory
-        const hasStarter = inventory.some(i => i.name === 'Lion King' || i.name === 'Lion (Starter)');
+        const hasStarter = inventory.some(i => i.name === 'Lion' || i.name === 'Lion King' || i.name === 'Lion (Starter)');
         if (!hasStarter) {
           const { data: starterItem } = await supabase
             .from('shop_items')
             .select('*')
-            .or('name.eq.Lion King,name.eq.Lion (Starter)')
-            .single();
+            .or('name.eq.Lion,name.eq."Lion King",name.eq."Lion (Starter)"')
+            .limit(1)
+            .maybeSingle();
           
           if (starterItem) {
             inventory.unshift(starterItem);
+          } else {
+            // Fallback if not even in shop_items yet
+            inventory.unshift({
+              id: 1,
+              name: 'Lion',
+              price: 0,
+              image_url: '🦁',
+              type: 'avatar',
+              min_xp_required: 0,
+              description: 'The king of the financial jungle. Everyone starts here.'
+            } as any);
           }
         }
 
@@ -687,32 +1024,110 @@ export const supabaseService = {
     purchase: async (item_id: string | number): Promise<void> => {
       return withRetry(async () => {
         const { data: { user } } = await supabase.auth.getUser();
-        const { error } = await supabase.from('user_inventory').insert([{ user_id: user?.id, item_id }]);
-        if (error) handleSupabaseError(error);
+        if (!user) throw new Error("User not authenticated");
+
+        // Check if already owned
+        const { data: existing } = await supabase
+          .from('user_inventory')
+          .select('id')
+          .eq('user_id', user.id)
+          .eq('item_id', item_id)
+          .maybeSingle();
+
+        if (existing) throw new Error("You already own this item");
+
+        // Get item price
+        const { data: item } = await supabase
+          .from('shop_items')
+          .select('price, min_xp_required')
+          .eq('id', item_id)
+          .single();
+
+        if (!item) throw new Error("Item not found");
+
+        // Get user XP
+        const { data: stats } = await supabase
+          .from('user_stats')
+          .select('xp')
+          .eq('user_id', user.id)
+          .single();
+
+        if (!stats || stats.xp < item.price) throw new Error("Not enough XP");
+        if (stats.xp < (item.min_xp_required || 0)) throw new Error(`Requires ${item.min_xp_required} XP`);
+
+        // Deduct XP and add to inventory
+        const { error: updateError } = await supabase
+          .from('user_stats')
+          .update({ xp: stats.xp - item.price })
+          .eq('user_id', user.id);
+
+        if (updateError) throw updateError;
+
+        const { error: insertError } = await supabase
+          .from('user_inventory')
+          .insert([{ user_id: user.id, item_id }]);
+
+        if (insertError) {
+          // Rollback XP if inventory insert fails
+          await supabase.from('user_stats').update({ xp: stats.xp }).eq('user_id', user.id);
+          throw insertError;
+        }
       });
     },
     setAvatar: async (avatar_url: string): Promise<void> => {
       return withRetry(async () => {
-        await supabaseService.userStats.update({ current_avatar: avatar_url });
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+        await supabase.from('user_stats').update({ current_avatar: avatar_url }).eq('user_id', user.id);
       });
     },
     seedShop: async (): Promise<void> => {
       return withRetry(async () => {
-        const { data: existingItems } = await supabase.from('shop_items').select('id').limit(1);
-        if (existingItems && existingItems.length > 0) return;
-
         const items = [
-          { name: 'Lion King', description: 'The king of the financial jungle.', price: 0, image_url: '🦁', category: 'avatar', min_xp_required: 0 },
-          { name: 'Fox', description: 'Clever and quick with your savings.', price: 500, image_url: '🦊', category: 'avatar', min_xp_required: 100 },
-          { name: 'Unicorn', description: 'Rare and magical financial growth.', price: 1000, image_url: '🦄', category: 'avatar', min_xp_required: 500 },
-          { name: 'Dragon', description: 'Guard your hoard of gold.', price: 2500, image_url: '🐲', category: 'avatar', min_xp_required: 1000 },
-          { name: 'Phoenix', description: 'Rise from the ashes of debt.', price: 5000, image_url: '🔥', category: 'avatar', min_xp_required: 2000 },
-          { name: 'Streak Saver', description: 'Protects your daily streak if you miss a day.', price: 200, image_url: '🛡️', category: 'consumable', min_xp_required: 50 },
-          { name: 'XP Doubler', description: 'Double XP earned for the next 24 hours.', price: 500, image_url: '⚡', category: 'consumable', min_xp_required: 200 }
+          { id: 1, name: 'Lion', price: 0, image_url: '🦁', type: 'avatar', min_xp_required: 0, description: 'The king of the financial jungle. Everyone starts here.' },
+          { id: 2, name: 'Fox', price: 100, image_url: '🦊', type: 'avatar', min_xp_required: 100, description: 'Clever and quick. Perfect for those who spot opportunities.' },
+          { id: 18, name: 'Streak Saver', price: 150, image_url: '🛡️', type: 'consumable', min_xp_required: 0, description: 'Protects your daily streak if you miss a day.' },
+          { id: 3, name: 'Owl', price: 250, image_url: '🦉', type: 'avatar', min_xp_required: 250, description: 'Knowledge is power. For the strategic savers.' },
+          { id: 19, name: 'XP Boost', price: 300, image_url: '⚡', type: 'consumable', min_xp_required: 0, description: 'Earn double XP for all activities for 24 hours.' },
+          { id: 4, name: 'Whale', price: 500, image_url: '🐋', type: 'avatar', min_xp_required: 500, description: 'Making big splashes in the market.' },
+          { id: 5, name: 'Eagle', price: 1000, image_url: '🦅', type: 'avatar', min_xp_required: 1000, description: 'Sharp vision for long-term growth.' },
+          { id: 13, name: 'Squirrel', price: 1500, image_url: '🐿️', type: 'avatar', min_xp_required: 1500, description: 'Always preparing for the winter.' },
+          { id: 20, name: 'XP Mega Boost', price: 1500, image_url: '🚀', type: 'consumable', min_xp_required: 0, description: 'Earn double XP for a whole week!' },
+          { id: 14, name: 'Bear', price: 2000, image_url: '🐻', type: 'avatar', min_xp_required: 2000, description: 'Strong and steady budgeting power.' },
+          { id: 6, name: 'Unicorn', price: 2500, image_url: '🦄', type: 'avatar', min_xp_required: 2500, description: 'Rare and magical financial success.' },
+          { id: 16, name: 'Koala', price: 3000, image_url: '🐨', type: 'avatar', min_xp_required: 3000, description: 'Slow and steady wins the race.' },
+          { id: 12, name: 'Monkey', price: 3500, image_url: '🐒', type: 'avatar', min_xp_required: 3500, description: 'Playful but serious about savings.' },
+          { id: 15, name: 'Panda', price: 4000, image_url: '🐼', type: 'avatar', min_xp_required: 4000, description: 'Zen-like focus on your financial goals.' },
+          { id: 7, name: 'Dragon', price: 5000, image_url: '🐲', type: 'avatar', min_xp_required: 5000, description: 'Hoarding wealth with fire and passion.' },
+          { id: 11, name: 'Cat', price: 7500, image_url: '🐱‍💻', type: 'avatar', min_xp_required: 7500, description: 'Tech-savvy and future-ready.' },
+          { id: 17, name: 'Tiger', price: 8000, image_url: '🐯', type: 'avatar', min_xp_required: 8000, description: 'Fierce and aggressive wealth building.' },
+          { id: 8, name: 'Phoenix', price: 10000, image_url: '🔥', type: 'avatar', min_xp_required: 10000, description: 'Rising from financial challenges stronger than ever.' },
+          { id: 10, name: 'Dog', price: 15000, image_url: '💎', type: 'avatar', min_xp_required: 15000, description: 'Diamond hands only. Pure luxury.' },
+          { id: 9, name: 'Rocket', price: 25000, image_url: '🚀', type: 'avatar', min_xp_required: 25000, description: 'To the moon! For the ultimate high-flyers.' }
         ];
 
-        const { error } = await supabase.from('shop_items').insert(items);
-        if (error) console.error('Error seeding shop:', error);
+        try {
+          const { data: existing, error: fetchError } = await supabase.from('shop_items').select('name');
+          
+          if (fetchError) {
+            if (fetchError.code === 'PGRST204' || fetchError.message?.includes('not found')) {
+              console.warn("Shop table not found in Supabase.");
+              throw new Error("Shop table not found. Please run the SQL setup.");
+            }
+            throw fetchError;
+          }
+
+          const existingNames = new Set(existing?.map(i => i.name) || []);
+          const newItems = items.filter(i => !existingNames.has(i.name));
+
+          if (newItems.length > 0) {
+            const { error: insertError } = await supabase.from('shop_items').insert(newItems);
+            if (insertError) throw insertError;
+          }
+        } catch (err: any) {
+          console.error('Error seeding shop:', err);
+          throw err;
+        }
       });
     }
   }

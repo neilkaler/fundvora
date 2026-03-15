@@ -69,10 +69,19 @@ interface GamificationPageProps {
 export default function GamificationPage({ transactions, goals, userStats, onRefresh }: GamificationPageProps) {
   const [unlockedBadges, setUnlockedBadges] = useState<Badge[]>([]);
   const [loading, setLoading] = useState(true);
+  const currency = userStats?.currency || '$';
 
   useEffect(() => {
     fetchBadges();
   }, []);
+
+  const getBadgesWithCurrency = () => {
+    return ALL_BADGES.map(badge => ({
+      ...badge,
+      name: badge.name.replace('$', currency),
+      description: badge.description.replace('$', currency)
+    }));
+  };
 
   const fetchBadges = async () => {
     try {
@@ -80,7 +89,10 @@ export default function GamificationPage({ transactions, goals, userStats, onRef
       const data = await api.badges.list();
       setUnlockedBadges(data);
     } catch (err: any) {
-      if (!err.message?.includes('Lock broken')) {
+      const msg = err.message || String(err);
+      const isNetwork = msg.includes('Network') || msg.includes('fetch') || msg.includes('connection');
+      
+      if (!err.message?.includes('Lock broken') && !isNetwork) {
         console.error('Error fetching badges:', err);
       }
     } finally {
@@ -93,6 +105,8 @@ export default function GamificationPage({ transactions, goals, userStats, onRef
     const expense = transactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
     return income - expense;
   };
+
+  const badgesWithCurrency = getBadgesWithCurrency();
 
   return (
     <div className="space-y-12">
@@ -126,11 +140,13 @@ export default function GamificationPage({ transactions, goals, userStats, onRef
           <span>Badges ({unlockedBadges.length} / {ALL_BADGES.length})</span>
         </h3>
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
-          {ALL_BADGES.map((badgeDef) => {
+          {badgesWithCurrency.filter((badge, index, self) => 
+            index === self.findIndex((b) => b.name === badge.name)
+          ).map((badgeDef, index) => {
             const isUnlocked = unlockedBadges.some(b => b.name === badgeDef.name);
             return (
               <div 
-                key={badgeDef.name}
+                key={`${badgeDef.name}-${index}`}
                 className={`glass rounded-3xl p-6 flex flex-col items-center text-center transition-all ${
                   isUnlocked ? 'border-gold/30 bg-gold/5' : 'opacity-40 grayscale'
                 }`}

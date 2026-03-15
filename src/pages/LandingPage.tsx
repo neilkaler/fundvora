@@ -27,7 +27,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
         <div className="vortex-layer pointer-events-none" />
         
         {/* Interactive Globe in Background */}
-        <div className="absolute top-[40%] left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-40">
+        <div className="absolute top-[40%] left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-70">
           <Globe size={1000} autoRotateSpeed={0.0005} />
         </div>
 

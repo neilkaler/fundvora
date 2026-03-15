@@ -16,7 +16,8 @@ import {
   Loader2,
   Trash2,
   Sparkles,
-  Palette
+  Palette,
+  Coins
 } from 'lucide-react';
 import { api } from '../services/api';
 import { motion, AnimatePresence } from 'motion/react';
@@ -37,7 +38,7 @@ export default function Profile({ user, userStats, onRefresh, onLogout, onNaviga
   const settingsItems = [
     { id: 'personal', icon: User, label: "Personal Information", value: "Manage your details", group: 'Account' },
     { id: 'security', icon: Shield, label: "Security", value: "Update your password", group: 'Account' },
-    { id: 'supabase', icon: Smartphone, label: "Supabase Connection", value: isSupabaseConfigured ? "Connected & Persistent" : "Not connected (Local only)", group: 'Account' },
+    { id: 'currency', icon: Coins, label: "Currency", value: userStats?.currency || '$', group: 'Account' },
     { id: 'themes', icon: Sparkles, label: "Custom Themes", value: userStats?.is_premium ? "Personalize your experience" : "Premium feature", group: 'App' },
     { id: 'mobile', icon: Smartphone, label: "Mobile App", value: "Get Fundvora on your phone", group: 'App' },
     { id: 'privacy', icon: FileText, label: "Privacy Policy", value: "How we handle your data", group: 'Legal' },
@@ -284,10 +285,54 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
     }
   };
 
+  const handleUpdateCurrency = async (currency: string) => {
+    // Optimistic update
+    const previousCurrency = userStats?.currency;
+    if (userStats) {
+      userStats.currency = currency;
+    }
+    
+    setLoading(true);
+    try {
+      await api.userStats.updateCurrency(currency);
+      onRefresh();
+    } catch (err: any) {
+      // Rollback on error
+      if (userStats) {
+        userStats.currency = previousCurrency;
+      }
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const currencies = [
+    { label: 'Dollar ($)', value: '$' },
+    { label: 'Euro (€)', value: '€' },
+    { label: 'Pound (£)', value: '£' },
+    { label: 'Yen (¥)', value: '¥' },
+    { label: 'Riyal (SAR)', value: 'SAR' },
+    { label: 'Rupee (₹)', value: '₹' },
+    { label: 'AED', value: 'AED' },
+    { label: 'QAR', value: 'QAR' },
+    { label: 'KD', value: 'KD' },
+    { label: 'BD', value: 'BD' },
+    { label: 'OMR', value: 'OMR' },
+    { label: 'Lira (₺)', value: '₺' },
+    { label: 'Won (₩)', value: '₩' },
+    { label: 'Dong (₫)', value: '₫' },
+    { label: 'Baht (฿)', value: '฿' },
+    { label: 'Peso (₱)', value: '₱' },
+    { label: 'Rand (R)', value: 'R' },
+    { label: 'Ruble (₽)', value: '₽' }
+  ];
+
   const themes = [
-    { id: null, name: 'Original' },
-    { id: 'theme-dark', name: 'Dark' },
-    { id: 'theme-light', name: 'Light' },
+    { id: null, name: 'Default (Dark)' },
+    { id: 'light', name: 'Light Mode' },
+    { id: 'midnight', name: 'Midnight' },
+    { id: 'forest', name: 'Forest' }
   ];
 
   return (
@@ -295,304 +340,288 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
       <motion.div 
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="glass w-full max-w-md rounded-3xl p-8 relative overflow-hidden"
+        className="glass w-full max-w-md rounded-3xl p-8 relative overflow-hidden max-h-[90vh] flex flex-col"
       >
         <button 
           onClick={onClose}
-          className="absolute top-6 right-6 text-muted-text hover:text-main-text transition-colors"
+          className="absolute top-6 right-6 text-muted-text hover:text-main-text transition-colors z-10"
         >
           <X size={24} />
         </button>
         
         <h3 className="text-2xl font-display font-bold text-main-text mb-6">{type}</h3>
 
-        {type === 'Personal Information' && (
-          <div className="space-y-6">
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-muted-text ml-1">Display Name</label>
-              <input
-                type="text"
-                className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 px-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="How should we call you?"
-              />
-              <p className="text-[10px] text-muted-text ml-1 italic">This name is only for display on your profile.</p>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex justify-between items-center ml-1">
-                <label className="text-sm font-medium text-muted-text">Username</label>
-                <span className="text-[10px] text-muted-text uppercase font-bold">Read Only</span>
-              </div>
-              <input
-                type="text"
-                disabled
-                className="w-full bg-main-text/5 border border-main-text/5 rounded-2xl py-4 px-4 text-muted-text/30 cursor-not-allowed"
-                value={user?.username}
-              />
-              <p className="text-[10px] text-muted-text ml-1 italic">Used for adding friends and system identification.</p>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex justify-between items-center ml-1">
-                <label className="text-sm font-medium text-muted-text">Email Address</label>
-                <span className="text-[10px] text-muted-text uppercase font-bold">Read Only</span>
-              </div>
-              <input
-                type="email"
-                disabled
-                className="w-full bg-main-text/5 border border-main-text/5 rounded-2xl py-4 px-4 text-muted-text/30 cursor-not-allowed"
-                value={user?.email}
-              />
-            </div>
-
-            <button
-              onClick={handleUpdateProfile}
-              disabled={loading || success}
-              className="w-full bg-gold text-navy-900 font-bold py-4 rounded-2xl hover:opacity-90 transition-all flex items-center justify-center space-x-2"
-            >
-              {loading ? <Loader2 className="animate-spin" size={20} /> : success ? <Check size={20} /> : <span>Save Changes</span>}
-            </button>
-          </div>
-        )}
-
-        {type === 'Change Avatar' && (
-          <div className="space-y-6">
-            <div className="space-y-4">
-              <label className="text-sm font-medium text-muted-text ml-1">Your Avatars</label>
-              <div className="grid grid-cols-5 gap-3">
-                {inventory.map((item) => (
-                  <button
-                    key={item.id}
-                    onClick={() => handleSetAvatar(item.image_url)}
-                    className={clsx(
-                      "aspect-square rounded-xl flex items-center justify-center text-2xl transition-all",
-                      userStats?.current_avatar === item.image_url 
-                        ? "bg-gold/20 border-2 border-gold shadow-[0_0_15px_rgba(212,175,55,0.3)]" 
-                        : "bg-main-text/5 border border-main-text/10 hover:bg-main-text/10"
-                    )}
-                  >
-                    {item.image_url}
-                  </button>
-                ))}
-                {inventory.length === 0 && (
-                  <div className="col-span-5 p-4 bg-main-text/5 rounded-2xl text-center">
-                    <p className="text-xs text-muted-text italic">No avatars owned yet. Visit the XP Shop!</p>
-                  </div>
-                )}
-              </div>
-            </div>
-            <button 
-              onClick={onClose}
-              className="w-full glass rounded-2xl py-4 font-bold text-muted-text hover:text-main-text transition-all"
-            >
-              Done
-            </button>
-          </div>
-        )}
-
-        {type === 'Security' && (
-          <div className="space-y-6">
-            <div className="space-y-4">
+        <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar">
+          {type === 'Personal Information' && (
+            <div className="space-y-6">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-muted-text ml-1">Current Password</label>
-                <input
-                  type="password"
-                  onPaste={(e) => e.preventDefault()}
-                  className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 px-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
-                  placeholder="••••••••"
-                  value={passwords.old}
-                  onChange={(e) => setPasswords({ ...passwords, old: e.target.value })}
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-muted-text ml-1">New Password</label>
-                <input
-                  type="password"
-                  onPaste={(e) => e.preventDefault()}
-                  className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 px-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
-                  placeholder="••••••••"
-                  value={passwords.new}
-                  onChange={(e) => setPasswords({ ...passwords, new: e.target.value })}
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-muted-text ml-1">Confirm New Password</label>
-                <input
-                  type="password"
-                  onPaste={(e) => e.preventDefault()}
-                  className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 px-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
-                  placeholder="••••••••"
-                  value={passwords.confirm}
-                  onChange={(e) => setPasswords({ ...passwords, confirm: e.target.value })}
-                />
-              </div>
-            </div>
-
-            {error && <p className="text-red-400 text-xs text-center">{error}</p>}
-
-            <button
-              onClick={handleChangePassword}
-              disabled={loading || success}
-              className="w-full bg-gold text-navy-900 font-bold py-4 rounded-2xl hover:opacity-90 transition-all flex items-center justify-center space-x-2"
-            >
-              {loading ? <Loader2 className="animate-spin" size={20} /> : success ? <Check size={20} /> : <span>Update Password</span>}
-            </button>
-          </div>
-        )}
-
-        {type === 'Delete Account' && (
-          <div className="space-y-6">
-            <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-2xl">
-              <p className="text-sm text-red-400 font-bold">Warning: This action is permanent and cannot be undone. All your data will be erased.</p>
-            </div>
-
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-muted-text ml-1">Confirm Password</label>
-                <input
-                  type="password"
-                  className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 px-4 focus:outline-none focus:border-red-500/50 transition-all text-main-text"
-                  placeholder="••••••••"
-                  value={deleteConfirm.password}
-                  onChange={(e) => setDeleteConfirm({ ...deleteConfirm, password: e.target.value })}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-muted-text ml-1">Type "CONFIRM" to proceed</label>
+                <label className="text-sm font-medium text-muted-text ml-1">Display Name</label>
                 <input
                   type="text"
-                  className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 px-4 focus:outline-none focus:border-red-500/50 transition-all text-main-text"
-                  placeholder="CONFIRM"
-                  value={deleteConfirm.text}
-                  onChange={(e) => setDeleteConfirm({ ...deleteConfirm, text: e.target.value })}
+                  className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 px-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="How should we call you?"
+                />
+                <p className="text-[10px] text-muted-text ml-1 italic">This name is only for display on your profile.</p>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex justify-between items-center ml-1">
+                  <label className="text-sm font-medium text-muted-text">Username</label>
+                  <span className="text-[10px] text-muted-text uppercase font-bold">Read Only</span>
+                </div>
+                <input
+                  type="text"
+                  disabled
+                  className="w-full bg-main-text/5 border border-main-text/5 rounded-2xl py-4 px-4 text-muted-text/30 cursor-not-allowed"
+                  value={user?.username}
+                />
+                <p className="text-[10px] text-muted-text ml-1 italic">Used for adding friends and system identification.</p>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex justify-between items-center ml-1">
+                  <label className="text-sm font-medium text-muted-text">Email Address</label>
+                  <span className="text-[10px] text-muted-text uppercase font-bold">Read Only</span>
+                </div>
+                <input
+                  type="email"
+                  disabled
+                  className="w-full bg-main-text/5 border border-main-text/5 rounded-2xl py-4 px-4 text-muted-text/30 cursor-not-allowed"
+                  value={user?.email}
                 />
               </div>
+
+              <button
+                onClick={handleUpdateProfile}
+                disabled={loading || success}
+                className="w-full bg-gold text-navy-900 font-bold py-4 rounded-2xl hover:opacity-90 transition-all flex items-center justify-center space-x-2"
+              >
+                {loading ? <Loader2 className="animate-spin" size={20} /> : success ? <Check size={20} /> : <span>Save Changes</span>}
+              </button>
             </div>
+          )}
 
-            {error && <p className="text-red-400 text-xs text-center">{error}</p>}
-
-            <button
-              onClick={handleDeleteAccount}
-              disabled={loading || deleteConfirm.text !== 'CONFIRM' || !deleteConfirm.password}
-              className="w-full bg-red-600 text-white font-bold py-4 rounded-2xl hover:bg-red-700 transition-all flex items-center justify-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {loading ? <Loader2 className="animate-spin" size={20} /> : <span>Delete My Account</span>}
-            </button>
-          </div>
-        )}
-
-        {type === 'Supabase Connection' && (
-          <div className="space-y-6">
-            <div className={clsx(
-              "p-4 rounded-2xl border flex items-start gap-3",
-              isSupabaseConfigured ? "bg-teal-accent/10 border-teal-accent/20" : "bg-orange-accent/10 border-orange-accent/20"
-            )}>
-              <div className={clsx(
-                "w-2 h-2 rounded-full mt-1.5 shrink-0",
-                isSupabaseConfigured ? "bg-teal-accent animate-pulse" : "bg-orange-accent"
-              )} />
-              <div>
-                <p className={clsx(
-                  "text-sm font-bold",
-                  isSupabaseConfigured ? "text-teal-accent" : "text-orange-accent"
-                )}>
-                  {isSupabaseConfigured ? "Connected to Supabase" : "Using Local Storage"}
-                </p>
-                <p className="text-xs text-muted-text mt-1">
-                  {isSupabaseConfigured 
-                    ? "Your data is now being stored in your Supabase database and will persist across all sessions and updates."
-                    : "Your data is currently stored locally. To persist it, you need to add your Supabase credentials to the environment variables."}
-                </p>
-              </div>
-            </div>
-
-            {!isSupabaseConfigured && (
+          {type === 'Change Avatar' && (
+            <div className="space-y-6">
               <div className="space-y-4">
-                <h4 className="text-sm font-bold text-main-text">How to connect:</h4>
-                <ol className="text-xs text-muted-text space-y-2 list-decimal ml-4">
-                  <li>Create a project at <a href="https://supabase.com" target="_blank" className="text-gold hover:underline">supabase.com</a></li>
-                  <li>Go to Project Settings {'>'} API</li>
-                  <li>Copy the <span className="text-main-text font-mono">Project URL</span> and <span className="text-main-text font-mono">anon public</span> key</li>
-                  <li>Add them as <span className="text-main-text font-mono">VITE_SUPABASE_URL</span> and <span className="text-main-text font-mono">VITE_SUPABASE_ANON_KEY</span> in the app settings</li>
-                </ol>
-              </div>
-            )}
-
-            <button 
-              onClick={onClose}
-              className="w-full bg-gold text-navy-900 font-bold py-4 rounded-2xl hover:opacity-90 transition-all"
-            >
-              {isSupabaseConfigured ? "Great!" : "I'll do it later"}
-            </button>
-          </div>
-        )}
-
-        {type === 'Custom Themes' && (
-          <div className="space-y-6">
-            {!userStats?.is_premium && (
-              <div className="p-4 bg-premium-purple/10 border border-premium-purple/20 rounded-2xl flex items-start gap-3">
-                <Sparkles className="text-premium-purple shrink-0" size={18} />
-                <p className="text-xs text-muted-text">
-                  Custom themes are exclusive to <span className="text-premium-purple font-bold">Premium</span> members. 
-                  Upgrade to unlock Dark and Light themes!
-                </p>
-              </div>
-            )}
-            
-            <div className="space-y-4">
-              {themes.map((theme) => (
-                <button
-                  key={theme.id || 'default'}
-                  onClick={() => {
-                    if (userStats?.is_premium) {
-                      handleSetTheme(theme.id);
-                    }
-                  }}
-                  className={clsx(
-                    "w-full flex items-center justify-between p-4 rounded-2xl border transition-all group",
-                    (userStats?.current_theme === theme.id || (!userStats?.current_theme && theme.id === null))
-                      ? "bg-main-text/10 border-gold shadow-[0_0_15px_rgba(212,175,55,0.2)]"
-                      : "bg-main-text/5 border-main-text/10 hover:bg-main-text/10",
-                    !userStats?.is_premium && theme.id !== null && "opacity-50 cursor-not-allowed"
+                <label className="text-sm font-medium text-muted-text ml-1">Your Avatars</label>
+                <div className="grid grid-cols-5 gap-3">
+                  {inventory.map((item) => (
+                    <button
+                      key={item.id}
+                      onClick={() => handleSetAvatar(item.image_url)}
+                      className={clsx(
+                        "aspect-square rounded-xl flex items-center justify-center text-2xl transition-all",
+                        userStats?.current_avatar === item.image_url 
+                          ? "bg-gold/20 border-2 border-gold shadow-[0_0_15px_rgba(212,175,55,0.3)]" 
+                          : "bg-main-text/5 border border-main-text/10 hover:bg-main-text/10"
+                      )}
+                    >
+                      {item.image_url}
+                    </button>
+                  ))}
+                  {inventory.length === 0 && (
+                    <div className="col-span-5 p-4 bg-main-text/5 rounded-2xl text-center">
+                      <p className="text-xs text-muted-text italic">No avatars owned yet. Visit the XP Shop!</p>
+                    </div>
                   )}
-                >
-                  <div className="flex items-center gap-4">
-                    <span className="font-bold text-main-text/90">{theme.name}</span>
-                  </div>
-                  {(userStats?.current_theme === theme.id || (!userStats?.current_theme && theme.id === null)) ? (
-                    <Check className="text-gold" size={20} />
-                  ) : (
-                    (!userStats?.is_premium && theme.id !== null) ? <Sparkles size={16} className="text-premium-purple" /> : <Palette size={20} className="text-muted-text group-hover:text-main-text" />
-                  )}
-                </button>
-              ))}
+                </div>
+              </div>
+              <button 
+                onClick={onClose}
+                className="w-full glass rounded-2xl py-4 font-bold text-muted-text hover:text-main-text transition-all"
+              >
+                Done
+              </button>
             </div>
+          )}
 
-            {error && <p className="text-red-400 text-xs text-center">{error}</p>}
+          {type === 'Security' && (
+            <div className="space-y-6">
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-muted-text ml-1">Current Password</label>
+                  <input
+                    type="password"
+                    onPaste={(e) => e.preventDefault()}
+                    className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 px-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                    placeholder="••••••••"
+                    value={passwords.old}
+                    onChange={(e) => setPasswords({ ...passwords, old: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-muted-text ml-1">New Password</label>
+                  <input
+                    type="password"
+                    onPaste={(e) => e.preventDefault()}
+                    className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 px-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                    placeholder="••••••••"
+                    value={passwords.new}
+                    onChange={(e) => setPasswords({ ...passwords, new: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-muted-text ml-1">Confirm New Password</label>
+                  <input
+                    type="password"
+                    onPaste={(e) => e.preventDefault()}
+                    className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 px-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                    placeholder="••••••••"
+                    value={passwords.confirm}
+                    onChange={(e) => setPasswords({ ...passwords, confirm: e.target.value })}
+                  />
+                </div>
+              </div>
 
-            <button 
-              onClick={onClose}
-              className="w-full glass rounded-2xl py-4 font-bold text-muted-text hover:text-main-text transition-all"
-            >
-              Close
-            </button>
-          </div>
-        )}
+              {error && <p className="text-red-400 text-xs text-center">{error}</p>}
 
-        {type !== 'Personal Information' && type !== 'Security' && type !== 'Change Avatar' && type !== 'Delete Account' && type !== 'Custom Themes' && (
-          <div className="space-y-4">
-            <p className="text-muted-text">This feature is coming soon in the next major update!</p>
-            <button 
-              onClick={onClose}
-              className="w-full bg-gold text-navy-900 font-bold py-4 rounded-2xl hover:opacity-90 transition-all"
-            >
-              Got it
-            </button>
-          </div>
-        )}
+              <button
+                onClick={handleChangePassword}
+                disabled={loading || success}
+                className="w-full bg-gold text-navy-900 font-bold py-4 rounded-2xl hover:opacity-90 transition-all flex items-center justify-center space-x-2"
+              >
+                {loading ? <Loader2 className="animate-spin" size={20} /> : success ? <Check size={20} /> : <span>Update Password</span>}
+              </button>
+            </div>
+          )}
+
+          {type === 'Delete Account' && (
+            <div className="space-y-6">
+              <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-2xl">
+                <p className="text-sm text-red-400 font-bold">Warning: This action is permanent and cannot be undone. All your data will be erased.</p>
+              </div>
+
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-muted-text ml-1">Confirm Password</label>
+                  <input
+                    type="password"
+                    className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 px-4 focus:outline-none focus:border-red-500/50 transition-all text-main-text"
+                    placeholder="••••••••"
+                    value={deleteConfirm.password}
+                    onChange={(e) => setDeleteConfirm({ ...deleteConfirm, password: e.target.value })}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-muted-text ml-1">Type "CONFIRM" to proceed</label>
+                  <input
+                    type="text"
+                    className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 px-4 focus:outline-none focus:border-red-500/50 transition-all text-main-text"
+                    placeholder="CONFIRM"
+                    value={deleteConfirm.text}
+                    onChange={(e) => setDeleteConfirm({ ...deleteConfirm, text: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              {error && <p className="text-red-400 text-xs text-center">{error}</p>}
+
+              <button
+                onClick={handleDeleteAccount}
+                disabled={loading || deleteConfirm.text !== 'CONFIRM' || !deleteConfirm.password}
+                className="w-full bg-red-600 text-white font-bold py-4 rounded-2xl hover:bg-red-700 transition-all flex items-center justify-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {loading ? <Loader2 className="animate-spin" size={20} /> : <span>Delete My Account</span>}
+              </button>
+            </div>
+          )}
+
+          {type === 'Currency' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-2 gap-4">
+                {currencies.map((curr) => (
+                  <button
+                    key={curr.value}
+                    onClick={() => handleUpdateCurrency(curr.value)}
+                    className={clsx(
+                      "p-4 rounded-2xl border transition-all flex items-center justify-between",
+                      (userStats?.currency === curr.value || (!userStats?.currency && curr.value === '$'))
+                        ? "bg-gold/10 border-gold"
+                        : "bg-main-text/5 border-main-text/10 hover:bg-main-text/10"
+                    )}
+                  >
+                    <span className="font-bold text-main-text">{curr.label}</span>
+                    {(userStats?.currency === curr.value || (!userStats?.currency && curr.value === '$')) && <Check size={16} className="text-gold" />}
+                  </button>
+                ))}
+              </div>
+              <button 
+                onClick={onClose}
+                className="w-full glass rounded-2xl py-4 font-bold text-muted-text hover:text-main-text transition-all"
+              >
+                Close
+              </button>
+            </div>
+          )}
+
+          {type === 'Custom Themes' && (
+            <div className="space-y-6">
+              {!userStats?.is_premium && (
+                <div className="p-4 bg-premium-purple/10 border border-premium-purple/20 rounded-2xl flex items-start gap-3">
+                  <Sparkles className="text-premium-purple shrink-0" size={18} />
+                  <p className="text-xs text-muted-text">
+                    Custom themes are exclusive to <span className="text-premium-purple font-bold">Premium</span> members. 
+                    Upgrade to unlock Dark and Light themes!
+                  </p>
+                </div>
+              )}
+              
+              <div className="space-y-4">
+                {themes.map((theme) => (
+                  <button
+                    key={theme.id || 'default'}
+                    onClick={() => {
+                      if (userStats?.is_premium) {
+                        handleSetTheme(theme.id);
+                      }
+                    }}
+                    className={clsx(
+                      "w-full flex items-center justify-between p-4 rounded-2xl border transition-all group",
+                      (userStats?.current_theme === theme.id || (!userStats?.current_theme && theme.id === null))
+                        ? "bg-main-text/10 border-gold shadow-[0_0_15px_rgba(212,175,55,0.2)]"
+                        : "bg-main-text/5 border-main-text/10 hover:bg-main-text/10",
+                      !userStats?.is_premium && theme.id !== null && "opacity-50 cursor-not-allowed"
+                    )}
+                  >
+                    <div className="flex items-center gap-4">
+                      <span className="font-bold text-main-text/90">{theme.name}</span>
+                    </div>
+                    {(userStats?.current_theme === theme.id || (!userStats?.current_theme && theme.id === null)) ? (
+                      <Check className="text-gold" size={20} />
+                    ) : (
+                      (!userStats?.is_premium && theme.id !== null) ? <Sparkles size={16} className="text-premium-purple" /> : <Palette size={20} className="text-muted-text group-hover:text-main-text" />
+                    )}
+                  </button>
+                ))}
+              </div>
+
+              {error && <p className="text-red-400 text-xs text-center">{error}</p>}
+
+              <button 
+                onClick={onClose}
+                className="w-full glass rounded-2xl py-4 font-bold text-muted-text hover:text-main-text transition-all"
+              >
+                Close
+              </button>
+            </div>
+          )}
+
+          {type !== 'Personal Information' && type !== 'Security' && type !== 'Change Avatar' && type !== 'Delete Account' && type !== 'Custom Themes' && type !== 'Currency' && (
+            <div className="space-y-4">
+              <p className="text-muted-text">This feature is coming soon in the next major update!</p>
+              <button 
+                onClick={onClose}
+                className="w-full bg-gold text-navy-900 font-bold py-4 rounded-2xl hover:opacity-90 transition-all"
+              >
+                Got it
+              </button>
+            </div>
+          )}
+        </div>
       </motion.div>
     </div>
   );

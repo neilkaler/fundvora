@@ -1,4 +1,4 @@
-import { AuthResponse, Goal, Transaction, User, Alert, Badge, UserStats, FriendRequest, Challenge } from "../types";
+import { AuthResponse, Goal, Transaction, User, Alert, Badge, UserStats, FriendRequest, Challenge, ShopItem } from "../types";
 import { supabaseService } from "./supabaseService";
 
 const API_BASE = "/api";
@@ -15,28 +15,57 @@ const getHeaders = (isPost = false) => {
   };
 };
 
-const safeFetch = async (url: string, options?: RequestInit) => {
+const safeFetch = async (url: string, options?: RequestInit, retryCount = 0) => {
   try {
     return await fetch(url, options);
   } catch (err: any) {
     const msg = err.message || String(err);
-    if (msg.includes("Failed to fetch") || msg.includes("Load failed") || msg.includes("TypeError: fetch") || msg.includes("net::ERR")) {
-      throw new Error("Network error. Could not connect to the server.");
+    const isNetworkError = msg.includes("Failed to fetch") || 
+                          msg.includes("Load failed") || 
+                          msg.includes("TypeError: fetch") || 
+                          msg.includes("net::ERR") ||
+                          msg.includes("NetworkError") ||
+                          msg.includes("Aborted") ||
+                          msg.includes("connection") ||
+                          msg.includes("timeout") ||
+                          msg.includes("unreachable") ||
+                          msg.includes("dns") ||
+                          msg.includes("proxy");
+    
+    if (isNetworkError && retryCount < 5) {
+      const delay = Math.min(1000 * Math.pow(2, retryCount), 10000); // Exponential backoff
+      console.warn(`Network error in safeFetch, retrying in ${delay}ms (${retryCount + 1}/5)...`);
+      await new Promise(resolve => setTimeout(resolve, delay));
+      return safeFetch(url, options, retryCount + 1);
+    }
+    
+    if (isNetworkError) {
+      throw new Error("Network error. Could not connect to the server. Please check your internet connection.");
     }
     throw err;
   }
 };
 
 const handleResponse = async (res: Response) => {
-  if (res.status === 401) {
+  if (res.status === 401 || res.status === 403) {
     const isAuthPath = res.url.includes('/auth/login') || res.url.includes('/auth/signup');
-    if (!isAuthPath) {
-      console.warn("401 Unauthorized detected on protected route. Clearing session...");
+    const hasToken = !!localStorage.getItem("fundvora_token");
+    
+    // If it's a 403, it might be a temporary proxy issue or a real forbidden error
+    const text = await res.clone().text();
+    const isProxyError = text.includes('<html>') || text.includes('nginx') || text.includes('Cloudflare');
+
+    if (!isAuthPath && hasToken && !isProxyError) {
+      console.warn(`${res.status} Unauthorized/Forbidden detected on protected route. Clearing session...`);
       localStorage.removeItem("fundvora_token");
       localStorage.removeItem("fundvora_user");
       localStorage.removeItem("fundvora_user_stats");
       localStorage.removeItem("fundvora_active_page");
       throw new Error("Session expired. Please log in again.");
+    }
+    
+    if (isProxyError) {
+      throw new Error("Connection unstable. The server is temporarily unreachable.");
     }
   }
 
@@ -136,6 +165,10 @@ export const api = {
     verifyOtp: async (email: string, token: string, type: 'signup' | 'login' = 'signup'): Promise<AuthResponse> => {
       if (isSupabaseConfigured) return supabaseService.auth.verifyOtp(email, token, type);
       throw new Error("OTP verification is only supported with Supabase.");
+    },
+    logout: async (): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.auth.logout();
+      // For legacy auth, we just clear local storage which is handled in handleLogout
     },
   },
   transactions: {
@@ -273,6 +306,15 @@ export const api = {
       });
       return handleResponse(res);
     },
+    updateCurrency: async (currency: string): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.userStats.updateCurrency(currency);
+      const res = await safeFetch(`${API_BASE}/user-stats/currency`, {
+        method: "PATCH",
+        headers: getHeaders(true),
+        body: JSON.stringify({ currency }),
+      });
+      return handleResponse(res);
+    },
     trackTool: async (): Promise<void> => {
       if (isSupabaseConfigured) {
         const stats = await supabaseService.userStats.get();
@@ -357,6 +399,34 @@ export const api = {
       });
       return handleResponse(res);
     },
+    getReferralCode: async (): Promise<string> => {
+      if (isSupabaseConfigured) return supabaseService.social.getReferralCode();
+      return "REF123";
+    },
+    getWeeklyRecap: async (): Promise<any> => {
+      if (isSupabaseConfigured) return supabaseService.social.getWeeklyRecap();
+      return null;
+    },
+    getPartnerships: async (): Promise<any[]> => {
+      if (isSupabaseConfigured) return supabaseService.social.getPartnerships();
+      return [];
+    },
+    createPartnership: async (partnerId: string, goalAmount: number): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.social.createPartnership(partnerId, goalAmount);
+      return Promise.resolve();
+    },
+    getCrews: async (): Promise<any[]> => {
+      if (isSupabaseConfigured) return supabaseService.social.getCrews();
+      return [];
+    },
+    createCrew: async (name: string): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.social.createCrew(name);
+      return Promise.resolve();
+    },
+    joinCrew: async (crewId: string): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.social.joinCrew(crewId);
+      return Promise.resolve();
+    }
   },
   challenges: {
     list: async (): Promise<Challenge[]> => {

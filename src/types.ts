@@ -52,6 +52,7 @@ export interface UserStats {
   xp: number;
   current_avatar: string;
   last_login_date: string;
+  last_active_date?: string;
   is_premium: number;
   current_theme?: string;
   streak_saver_count: number;
@@ -75,9 +76,10 @@ export interface ShopItem {
   id: string | number;
   name: string;
   price: number;
-  image_url: string;
-  category: string;
-  min_xp_required: number;
+  image_url?: string;
+  type: string;
+  description?: string;
+  min_xp_required?: number;
 }
 
 export interface FriendRequest {
@@ -94,7 +96,7 @@ export interface Challenge {
   id: string | number;
   sender_id: string | number;
   receiver_id: string | number;
-  type: 'quiz';
+  type: 'quiz' | 'spending_audit' | 'budget_showdown' | 'survivor';
   status: 'pending' | 'completed';
   quiz_data: string;
   sender_score?: number;

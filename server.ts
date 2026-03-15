@@ -848,7 +848,7 @@ async function startServer() {
       const { data: items, error } = await supabase
         .from("shop_items")
         .select("*")
-        .or(`id.in.(${itemIds.length > 0 ? itemIds.join(',') : '-1'}),name.eq.Lion King,name.eq.Lion (Starter)`);
+        .or(`id.in.(${itemIds.length > 0 ? itemIds.join(',') : '-1'}),name.eq."Lion King",name.eq."Lion (Starter)"`);
 
       if (error) throw error;
       res.json(items || []);
@@ -1281,21 +1281,29 @@ async function startServer() {
   // Admin / Seed Routes
   app.post("/api/admin/seed-shop", checkSupabase, async (req, res) => {
     const items = [
-      { name: 'Lion King', price: 0, image_url: '🦁', category: 'avatar', min_xp_required: 0 },
-      { name: 'Wise Owl', price: 50, image_url: '🦉', category: 'avatar', min_xp_required: 100 },
-      { name: 'Wealthy Whale', price: 200, image_url: '🐋', category: 'avatar', min_xp_required: 500 },
-      { name: 'Golden Eagle', price: 500, image_url: '🦅', category: 'avatar', min_xp_required: 1000 },
-      { name: 'Phoenix', price: 1000, image_url: '🔥', category: 'avatar', min_xp_required: 2500 },
-      { name: 'Dragon', price: 2500, image_url: '🐉', category: 'avatar', min_xp_required: 5000 },
-      { name: 'Unicorn', price: 5000, image_url: '🦄', category: 'avatar', min_xp_required: 10000 },
+      { name: 'Lion (Starter)', price: 0, image_url: '🦁', category: 'avatar', min_xp_required: 0 },
+      { name: 'Fox', price: 100, image_url: '🦊', category: 'avatar', min_xp_required: 100 },
+      { name: 'Wise Owl', price: 250, image_url: '🦉', category: 'avatar', min_xp_required: 250 },
+      { name: 'Wealthy Whale', price: 500, image_url: '🐋', category: 'avatar', min_xp_required: 500 },
+      { name: 'Golden Eagle', price: 1000, image_url: '🦅', category: 'avatar', min_xp_required: 1000 },
+      { name: 'Unicorn', price: 2500, image_url: '🦄', category: 'avatar', min_xp_required: 2500 },
+      { name: 'Dragon', price: 5000, image_url: '🐲', category: 'avatar', min_xp_required: 5000 },
+      { name: 'Phoenix', price: 10000, image_url: '🔥', category: 'avatar', min_xp_required: 10000 },
+      { name: 'Rocket', price: 25000, image_url: '🚀', category: 'avatar', min_xp_required: 25000 },
       { name: 'Streak Saver', price: 150, image_url: '🛡️', category: 'consumable', min_xp_required: 0 },
       { name: '2x XP Boost (24h)', price: 300, image_url: '⚡', category: 'consumable', min_xp_required: 0 }
     ];
 
     try {
-      // Upsert items to ensure they exist and have correct names
-      const { error } = await supabase.from("shop_items").upsert(items, { onConflict: 'name' });
-      if (error) throw error;
+      // Fetch existing items to avoid duplicates
+      const { data: existing } = await supabase.from("shop_items").select("name");
+      const existingNames = new Set(existing?.map((i: any) => i.name) || []);
+      const newItems = items.filter(i => !existingNames.has(i.name));
+
+      if (newItems.length > 0) {
+        const { error } = await supabase.from("shop_items").insert(newItems);
+        if (error) throw error;
+      }
       res.json({ message: "Shop seeded/updated successfully", count: items.length });
     } catch (err: any) {
       console.error("Seed error:", err);
@@ -1328,18 +1336,28 @@ async function startServer() {
         if (!existing || existing.length === 0) {
           console.log("Seeding shop items...");
           const items = [
-            { name: 'Lion King', price: 0, image_url: '🦁', category: 'avatar', min_xp_required: 0 },
-            { name: 'Wise Owl', price: 50, image_url: '🦉', category: 'avatar', min_xp_required: 100 },
-            { name: 'Wealthy Whale', price: 200, image_url: '🐋', category: 'avatar', min_xp_required: 500 },
-            { name: 'Golden Eagle', price: 500, image_url: '🦅', category: 'avatar', min_xp_required: 1000 },
-            { name: 'Phoenix', price: 1000, image_url: '🔥', category: 'avatar', min_xp_required: 2500 },
-            { name: 'Dragon', price: 2500, image_url: '🐉', category: 'avatar', min_xp_required: 5000 },
-            { name: 'Unicorn', price: 5000, image_url: '🦄', category: 'avatar', min_xp_required: 10000 },
+            { name: 'Lion (Starter)', price: 0, image_url: '🦁', category: 'avatar', min_xp_required: 0 },
+            { name: 'Fox', price: 100, image_url: '🦊', category: 'avatar', min_xp_required: 100 },
+            { name: 'Wise Owl', price: 250, image_url: '🦉', category: 'avatar', min_xp_required: 250 },
+            { name: 'Wealthy Whale', price: 500, image_url: '🐋', category: 'avatar', min_xp_required: 500 },
+            { name: 'Golden Eagle', price: 1000, image_url: '🦅', category: 'avatar', min_xp_required: 1000 },
+            { name: 'Unicorn', price: 2500, image_url: '🦄', category: 'avatar', min_xp_required: 2500 },
+            { name: 'Dragon', price: 5000, image_url: '🐲', category: 'avatar', min_xp_required: 5000 },
+            { name: 'Phoenix', price: 10000, image_url: '🔥', category: 'avatar', min_xp_required: 10000 },
+            { name: 'Rocket', price: 25000, image_url: '🚀', category: 'avatar', min_xp_required: 25000 },
             { name: 'Streak Saver', price: 150, image_url: '🛡️', category: 'consumable', min_xp_required: 0 },
             { name: '2x XP Boost (24h)', price: 300, image_url: '⚡', category: 'consumable', min_xp_required: 0 }
           ];
-          await supabase.from("shop_items").insert(items);
-          console.log("Shop items seeded.");
+          
+          // Check for existing to avoid duplicates
+          const { data: existing } = await supabase.from("shop_items").select("name");
+          const existingNames = new Set(existing?.map((i: any) => i.name) || []);
+          const newItems = items.filter(i => !existingNames.has(i.name));
+          
+          if (newItems.length > 0) {
+            await supabase.from("shop_items").insert(newItems);
+            console.log("Shop items seeded.");
+          }
         }
       } catch (err) {
         console.error("Failed to seed shop items:", err);

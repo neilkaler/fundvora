@@ -1,0 +1,21 @@
+id,name,description,price,type,image_url,min_xp_required
+1,Lion,"The king of the financial jungle. Everyone starts here.",0,avatar,🦁,0
+2,Fox,"Clever and quick. Perfect for those who spot opportunities.",100,avatar,🦊,100
+18,Streak Saver,"Protects your daily streak if you miss a day.",150,consumable,🛡️,0
+3,Owl,"Knowledge is power. For the strategic savers.",250,avatar,🦉,250
+19,XP Boost,"Earn double XP for all activities for 24 hours.",300,consumable,⚡,0
+4,Whale,"Making big splashes in the market.",500,avatar,🐋,500
+5,Eagle,"Sharp vision for long-term growth.",1000,avatar,🦅,1000
+13,Squirrel,"Always preparing for the winter.",1500,avatar,🐿️,1500
+20,XP Mega Boost,"Earn double XP for a whole week!",1500,consumable,🚀,0
+14,Bear,"Strong and steady budgeting power.",2000,avatar,🐻,2000
+6,Unicorn,"Rare and magical financial success.",2500,avatar,🦄,2500
+16,Koala,"Slow and steady wins the race.",3000,avatar,🐨,3000
+12,Monkey,"Playful but serious about savings.",3500,avatar,🐒,3500
+15,Panda,"Zen-like focus on your financial goals.",4000,avatar,🐼,4000
+7,Dragon,"Hoarding wealth with fire and passion.",5000,avatar,🐲,5000
+11,Cat,"Tech-savvy and future-ready.",7500,avatar,🐱‍💻,7500
+17,Tiger,"Fierce and aggressive wealth building.",8000,avatar,🐯,8000
+8,Phoenix,"Rising from financial challenges stronger than ever.",10000,avatar,🔥,10000
+10,Dog,"Diamond hands only. Pure luxury.",15000,avatar,💎,15000
+9,Rocket,"To the moon! For the ultimate high-flyers.",25000,avatar,🚀,25000

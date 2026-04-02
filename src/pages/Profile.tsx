@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { clsx, type ClassValue } from 'clsx';
 import { 
@@ -50,8 +50,8 @@ export default function Profile({ user, userStats, onRefresh, onLogout, onNaviga
       <div className="text-center mb-12">
         <div className="relative inline-block">
           <button 
-            onClick={() => setActiveModal('Change Avatar')}
-            className="w-32 h-32 rounded-full bg-gradient-to-br from-gold to-orange-accent p-1 mb-6 group relative overflow-hidden transition-transform hover:scale-105 active:scale-95"
+            onClick={() => setActiveModal('Customize Profile')}
+            className="w-32 h-32 rounded-full p-1 mb-6 group relative transition-transform hover:scale-105 active:scale-95 border-main-text/10 hover:border-gold border-4"
           >
             <div className="w-full h-full rounded-full bg-navy-900 flex items-center justify-center overflow-hidden">
               {userStats?.current_avatar ? (
@@ -71,7 +71,7 @@ export default function Profile({ user, userStats, onRefresh, onLogout, onNaviga
                 </div>
               )}
             </div>
-            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded-full">
               <span className="text-[10px] font-bold text-main-text uppercase tracking-widest">Change</span>
             </div>
           </button>
@@ -79,11 +79,42 @@ export default function Profile({ user, userStats, onRefresh, onLogout, onNaviga
             <div className="w-2 h-2 bg-white rounded-full animate-pulse" />
           </div>
         </div>
-        <h2 className="text-3xl font-display font-bold text-main-text mt-4 flex items-center justify-center gap-2">
+        <h2 className="text-2xl font-display font-bold text-main-text mt-2 flex items-center justify-center gap-2">
           {user?.display_name || user?.username}
-          {userStats?.is_premium === 1 && <Crown className="text-premium-purple" size={24} />}
+          {userStats?.is_premium === 1 && <Crown className="text-premium-purple" size={20} />}
         </h2>
-        <div className="flex flex-col items-center justify-center mt-2 space-y-4">
+        <div className="flex flex-col items-center justify-center space-y-2">
+          {userStats?.current_title && (
+            <div className="relative inline-flex items-center mt-1 mb-1" style={{ isolation: 'isolate', zIndex: 50 }}>
+              {/* Professional Plaque/Ribbon Design */}
+              <div 
+                className="relative z-10 bg-gradient-to-br from-[#D4AF37] via-[#F9E27E] to-[#B8860B] backdrop-blur-md border border-gold/50 px-8 py-2 rounded-sm shadow-[0_8px_25px_rgba(0,0,0,0.4),0_0_15px_rgba(212,175,55,0.3)] flex items-center gap-3 overflow-hidden group"
+              >
+                {/* Subtle Shine Effect */}
+                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/40 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000 ease-in-out" />
+                
+                <div className="w-1.5 h-1.5 rounded-full bg-black/20 shadow-inner" />
+                <span className="text-[11px] font-black tracking-[0.3em] uppercase text-black/80 drop-shadow-[0_1px_0_rgba(255,255,255,0.3)]">
+                  {userStats.current_title}
+                </span>
+                <div className="w-1.5 h-1.5 rounded-full bg-black/20 shadow-inner" />
+
+                {/* Decorative "Screws" or "Rivets" for a professional plaque look */}
+                <div className="absolute left-1.5 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-black/10 border border-black/5" />
+                <div className="absolute right-1.5 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-black/10 border border-black/5" />
+              </div>
+
+              {/* Subtle "Wings" or "Swallowtails" for a classic ribbon feel - but more professional */}
+              <div 
+                className="absolute -left-3 top-1/2 -translate-y-1/2 w-8 h-6 bg-gold/10 -z-10"
+                style={{ clipPath: 'polygon(100% 0, 0 50%, 100% 100%)' }}
+              />
+              <div 
+                className="absolute -right-3 top-1/2 -translate-y-1/2 w-8 h-6 bg-gold/10 -z-10"
+                style={{ clipPath: 'polygon(0 0, 100% 50%, 0 100%)' }}
+              />
+            </div>
+          )}
           <div className="flex items-center space-x-2">
             <p className="text-muted-text">{user?.email}</p>
             <span className="text-muted-text/50">•</span>
@@ -186,9 +217,14 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [inventory, setInventory] = useState<any[]>([]);
+  const [activeTab, setActiveTab] = useState<'avatar' | 'title'>('avatar');
 
   // Personal Info State
   const [displayName, setDisplayName] = useState(user?.display_name || user?.username || '');
+
+  // Avatar State
+  const [selectedAvatar, setSelectedAvatar] = useState(userStats?.current_avatar || '');
+  const [selectedTitle, setSelectedTitle] = useState(userStats?.current_title || '');
 
   // Security State
   const [passwords, setPasswords] = useState({
@@ -203,8 +239,8 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
     text: ''
   });
 
-  React.useEffect(() => {
-    if (type === 'Personal Information' || type === 'Change Avatar') {
+  useEffect(() => {
+    if (type === 'Personal Information' || type === 'Customize Profile') {
       api.shop.getInventory().then(setInventory).catch(console.error);
     }
   }, [type]);
@@ -224,12 +260,61 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
     }
   };
 
-  const handleSetAvatar = async (avatarUrl: string) => {
+  const avatarInventory = useMemo(() => 
+    inventory.filter(item => item.type === 'avatar' || !item.type),
+    [inventory]
+  );
+
+  const titleInventory = useMemo(() => 
+    inventory.filter(item => item.type === 'title'),
+    [inventory]
+  );
+
+  const handleSetAvatar = (avatarUrl: string) => {
+    setSelectedAvatar(avatarUrl);
+    setError('');
+  };
+
+  const handleSetTitle = (title: string) => {
+    setSelectedTitle(title);
+    setError('');
+  };
+
+  const handleSaveAvatar = async () => {
+    if (selectedAvatar === userStats?.current_avatar) {
+      onClose();
+      return;
+    }
+    setLoading(true);
+    setError('');
     try {
-      await api.shop.setAvatar(avatarUrl);
+      await api.shop.setAvatar(selectedAvatar);
       onRefresh();
+      setSuccess(true);
+      setTimeout(onClose, 1000);
     } catch (err: any) {
       setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSaveTitle = async () => {
+    if (selectedTitle === userStats?.current_title) {
+      onClose();
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      await api.shop.setTitle(selectedTitle);
+      onRefresh();
+      setSuccess(true);
+      setTimeout(onClose, 1000);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -329,10 +414,9 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
   ];
 
   const themes = [
-    { id: null, name: 'Default (Dark)' },
-    { id: 'light', name: 'Light Mode' },
-    { id: 'midnight', name: 'Midnight' },
-    { id: 'forest', name: 'Forest' }
+    { id: null, name: 'Default' },
+    { id: 'theme-dark', name: 'Dark Mode' },
+    { id: 'theme-light', name: 'Light Mode' }
   ];
 
   return (
@@ -349,9 +433,189 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
           <X size={24} />
         </button>
         
-        <h3 className="text-2xl font-display font-bold text-main-text mb-6">{type}</h3>
+        <h3 className="text-2xl font-display font-bold text-main-text mb-6">{type === 'Customize Profile' ? 'Customize Profile' : type}</h3>
 
         <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar">
+          {type === 'Customize Profile' && (
+            <div className="space-y-8">
+              {/* Tabs */}
+              <div className="flex p-1 bg-main-text/5 rounded-2xl">
+                <button
+                  onClick={() => setActiveTab('avatar')}
+                  className={clsx(
+                    "flex-1 py-2 text-xs font-bold uppercase tracking-widest rounded-xl transition-all",
+                    activeTab === 'avatar' ? "bg-gold text-navy-900 shadow-lg" : "text-muted-text hover:text-main-text"
+                  )}
+                >
+                  Avatar
+                </button>
+                <button
+                  onClick={() => setActiveTab('title')}
+                  className={clsx(
+                    "flex-1 py-2 text-xs font-bold uppercase tracking-widest rounded-xl transition-all",
+                    activeTab === 'title' ? "bg-gold text-navy-900 shadow-lg" : "text-muted-text hover:text-main-text"
+                  )}
+                >
+                  Title
+                </button>
+              </div>
+
+              {activeTab === 'avatar' ? (
+                <div className="space-y-8">
+                  <div className="flex flex-col items-center justify-center py-4">
+                    <div className="w-24 h-24 rounded-full bg-navy-900 border-4 border-gold/30 flex items-center justify-center text-5xl overflow-hidden mb-2">
+                      {selectedAvatar}
+                    </div>
+                    <p className="text-[10px] text-muted-text uppercase font-bold tracking-widest">
+                      {selectedAvatar === userStats?.current_avatar ? "Equipped" : "Claimed"}
+                    </p>
+                  </div>
+
+                  <div className="space-y-4">
+                    <label className="text-sm font-medium text-muted-text ml-1">Your Avatars</label>
+                    <div className="grid grid-cols-5 gap-3">
+                      {avatarInventory.map((item) => (
+                        <button
+                          key={item.id}
+                          onClick={() => handleSetAvatar(item.image_url)}
+                          className={clsx(
+                            "aspect-square rounded-xl flex items-center justify-center text-2xl transition-all",
+                            selectedAvatar === item.image_url 
+                              ? "bg-gold/20 border-2 border-gold shadow-[0_0_15px_rgba(212,175,55,0.3)]" 
+                              : "bg-main-text/5 border border-main-text/10 hover:bg-main-text/10"
+                          )}
+                        >
+                          {item.image_url}
+                        </button>
+                      ))}
+                      {avatarInventory.length === 0 && (
+                        <div className="col-span-5 p-4 bg-main-text/5 rounded-2xl text-center">
+                          <p className="text-xs text-muted-text italic">No avatars owned yet. Visit the XP Shop!</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {error && <p className="text-red-400 text-xs text-center">{error}</p>}
+
+                  <div className="flex gap-3">
+                    <button 
+                      onClick={onClose}
+                      className="flex-1 glass rounded-2xl py-4 font-bold text-muted-text hover:text-main-text transition-all"
+                    >
+                      Cancel
+                    </button>
+                    <button 
+                      onClick={handleSaveAvatar}
+                      disabled={loading || success || selectedAvatar === userStats?.current_avatar}
+                      className="flex-[2] bg-gold text-navy-900 rounded-2xl py-4 font-bold hover:opacity-90 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      {loading ? <Loader2 className="animate-spin" size={20} /> : success ? <Check size={20} /> : "Save Avatar"}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-8">
+                  <div className="flex flex-col items-center justify-center py-4">
+                    <div className="relative inline-flex items-center" style={{ isolation: 'isolate', zIndex: 50 }}>
+                      {/* Professional Plaque/Ribbon Design */}
+                      {selectedTitle ? (
+                        <>
+                          <div 
+                            className="relative z-10 bg-gradient-to-br from-[#D4AF37] via-[#F9E27E] to-[#B8860B] backdrop-blur-md border border-gold/50 px-8 py-2 rounded-sm shadow-[0_8px_25px_rgba(0,0,0,0.4),0_0_15px_rgba(212,175,55,0.3)] flex items-center gap-3 overflow-hidden group"
+                          >
+                            <div className="w-1.5 h-1.5 rounded-full bg-black/20 shadow-inner" />
+                            <span className="text-[11px] font-black tracking-[0.3em] uppercase text-black/80 drop-shadow-[0_1px_0_rgba(255,255,255,0.3)]">
+                              {selectedTitle}
+                            </span>
+                            <div className="w-1.5 h-1.5 rounded-full bg-black/20 shadow-inner" />
+                          </div>
+
+                          {/* Subtle "Wings" */}
+                          <div 
+                            className="absolute -left-3 top-1/2 -translate-y-1/2 w-8 h-6 bg-gold/10 -z-10"
+                            style={{ clipPath: 'polygon(100% 0, 0 50%, 100% 100%)' }}
+                          />
+                          <div 
+                            className="absolute -right-3 top-1/2 -translate-y-1/2 w-8 h-6 bg-gold/10 -z-10"
+                            style={{ clipPath: 'polygon(0 0, 100% 50%, 0 100%)' }}
+                          />
+                        </>
+                      ) : (
+                        <div className="h-[34px] w-full" />
+                      )}
+                    </div>
+                    <p className="text-[10px] text-muted-text uppercase font-bold tracking-widest mt-6">
+                      Preview
+                    </p>
+                    <p className="text-[10px] text-muted-text uppercase font-bold tracking-widest mt-1">
+                      {selectedTitle === userStats?.current_title ? "Equipped" : "Owned"}
+                    </p>
+                  </div>
+
+                  <div className="space-y-4">
+                    <label className="text-sm font-medium text-muted-text ml-1">Your Titles</label>
+                    <div className="grid grid-cols-1 gap-3">
+                      <button
+                        onClick={() => handleSetTitle('')}
+                        className={clsx(
+                          "p-4 rounded-2xl border transition-all text-left flex items-center justify-between",
+                          selectedTitle === '' 
+                            ? "bg-gold/20 border-2 border-gold shadow-[0_0_15px_rgba(212,175,55,0.3)]" 
+                            : "bg-main-text/5 border border-main-text/10 hover:bg-main-text/10"
+                        )}
+                      >
+                        <span className="font-bold text-main-text">None</span>
+                        {selectedTitle === '' && <Check size={18} className="text-gold" />}
+                      </button>
+                      {titleInventory.map((item) => (
+                        <button
+                          key={item.id}
+                          onClick={() => handleSetTitle(item.name)}
+                          className={clsx(
+                            "p-4 rounded-2xl border transition-all text-left flex items-center justify-between",
+                            selectedTitle === item.name 
+                              ? "bg-gold/20 border-2 border-gold shadow-[0_0_15px_rgba(212,175,55,0.3)]" 
+                              : "bg-main-text/5 border border-main-text/10 hover:bg-main-text/10"
+                          )}
+                        >
+                          <div className="flex flex-col">
+                            <span className="font-bold text-main-text uppercase tracking-widest">{item.name}</span>
+                            <span className="text-[10px] text-muted-text">{item.description}</span>
+                          </div>
+                          {selectedTitle === item.name && <Check size={18} className="text-gold" />}
+                        </button>
+                      ))}
+                      {titleInventory.length === 0 && (
+                        <div className="p-4 bg-main-text/5 rounded-2xl text-center">
+                          <p className="text-xs text-muted-text italic">No titles owned yet. Visit the XP Shop!</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {error && <p className="text-red-400 text-xs text-center">{error}</p>}
+
+                  <div className="flex gap-3">
+                    <button 
+                      onClick={onClose}
+                      className="flex-1 glass rounded-2xl py-4 font-bold text-muted-text hover:text-main-text transition-all"
+                    >
+                      Cancel
+                    </button>
+                    <button 
+                      onClick={handleSaveTitle}
+                      disabled={loading || success || selectedTitle === userStats?.current_title}
+                      className="flex-[2] bg-gold text-navy-900 rounded-2xl py-4 font-bold hover:opacity-90 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      {loading ? <Loader2 className="animate-spin" size={20} /> : success ? <Check size={20} /> : "Save Title"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {type === 'Personal Information' && (
             <div className="space-y-6">
               <div className="space-y-2">
@@ -374,7 +638,7 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
                 <input
                   type="text"
                   disabled
-                  className="w-full bg-main-text/5 border border-main-text/5 rounded-2xl py-4 px-4 text-muted-text/30 cursor-not-allowed"
+                  className="w-full bg-black/40 border border-white/5 rounded-2xl py-4 px-4 text-muted-text/50 cursor-not-allowed opacity-60"
                   value={user?.username}
                 />
                 <p className="text-[10px] text-muted-text ml-1 italic">Used for adding friends and system identification.</p>
@@ -388,7 +652,7 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
                 <input
                   type="email"
                   disabled
-                  className="w-full bg-main-text/5 border border-main-text/5 rounded-2xl py-4 px-4 text-muted-text/30 cursor-not-allowed"
+                  className="w-full bg-black/40 border border-white/5 rounded-2xl py-4 px-4 text-muted-text/50 cursor-not-allowed opacity-60"
                   value={user?.email}
                 />
               </div>
@@ -399,41 +663,6 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
                 className="w-full bg-gold text-navy-900 font-bold py-4 rounded-2xl hover:opacity-90 transition-all flex items-center justify-center space-x-2"
               >
                 {loading ? <Loader2 className="animate-spin" size={20} /> : success ? <Check size={20} /> : <span>Save Changes</span>}
-              </button>
-            </div>
-          )}
-
-          {type === 'Change Avatar' && (
-            <div className="space-y-6">
-              <div className="space-y-4">
-                <label className="text-sm font-medium text-muted-text ml-1">Your Avatars</label>
-                <div className="grid grid-cols-5 gap-3">
-                  {inventory.map((item) => (
-                    <button
-                      key={item.id}
-                      onClick={() => handleSetAvatar(item.image_url)}
-                      className={clsx(
-                        "aspect-square rounded-xl flex items-center justify-center text-2xl transition-all",
-                        userStats?.current_avatar === item.image_url 
-                          ? "bg-gold/20 border-2 border-gold shadow-[0_0_15px_rgba(212,175,55,0.3)]" 
-                          : "bg-main-text/5 border border-main-text/10 hover:bg-main-text/10"
-                      )}
-                    >
-                      {item.image_url}
-                    </button>
-                  ))}
-                  {inventory.length === 0 && (
-                    <div className="col-span-5 p-4 bg-main-text/5 rounded-2xl text-center">
-                      <p className="text-xs text-muted-text italic">No avatars owned yet. Visit the XP Shop!</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-              <button 
-                onClick={onClose}
-                className="w-full glass rounded-2xl py-4 font-bold text-muted-text hover:text-main-text transition-all"
-              >
-                Done
               </button>
             </div>
           )}
@@ -610,7 +839,7 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
             </div>
           )}
 
-          {type !== 'Personal Information' && type !== 'Security' && type !== 'Change Avatar' && type !== 'Delete Account' && type !== 'Custom Themes' && type !== 'Currency' && (
+          {type !== 'Personal Information' && type !== 'Security' && type !== 'Customize Profile' && type !== 'Delete Account' && type !== 'Custom Themes' && type !== 'Currency' && (
             <div className="space-y-4">
               <p className="text-muted-text">This feature is coming soon in the next major update!</p>
               <button 

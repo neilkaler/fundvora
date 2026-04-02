@@ -12,8 +12,9 @@ export const supabase = (supabaseUrl && supabaseUrl.startsWith('http'))
         autoRefreshToken: true,
         detectSessionInUrl: true,
         storageKey: 'fundvora-supabase-auth',
-        storage: window.localStorage
-      }
+        storage: window.localStorage,
+        lockType: 'null'
+      } as any
     })
   : new Proxy({} as any, {
       get: () => {

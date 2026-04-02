@@ -15,24 +15,28 @@ interface GlobeProps {
 }
 
 const DEFAULT_MARKERS = [
-  { lat: 37.78, lng: -122.42, label: "San Francisco" },
-  { lat: 35.68, lng: 139.69, label: "Tokyo" },
-  { lat: -33.87, lng: 151.21, label: "Sydney" },
-  { lat: 19.43, lng: -99.13, label: "Mexico City" },
-  { lat: 51.51, lng: -0.13, label: "London" },
   { lat: 25.28, lng: 51.53, label: "Doha" },
+  { lat: 28.61, lng: 77.21, label: "New Delhi" },
+  { lat: 35.68, lng: 139.69, label: "Tokyo" },
+  { lat: -33.86, lng: 151.20, label: "Sydney" },
+  { lat: -33.92, lng: 18.42, label: "Cape Town" },
+  { lat: -34.60, lng: -58.38, label: "Buenos Aires" },
+  { lat: 19.43, lng: -99.13, label: "Mexico City" },
+  { lat: 40.71, lng: -74.01, label: "New York" },
+  { lat: 51.51, lng: -0.13, label: "London" },
 ];
 
 const DEFAULT_CONNECTIONS: { from: [number, number]; to: [number, number] }[] =
   [
-    { from: [37.78, -122.42], to: [35.68, 139.69] },
-    { from: [35.68, 139.69], to: [-33.87, 151.21] },
-    { from: [-33.87, 151.21], to: [19.43, -99.13] },
-    { from: [19.43, -99.13], to: [37.78, -122.42] },
-    { from: [51.51, -0.13], to: [37.78, -122.42] },
-    { from: [25.28, 51.53], to: [51.51, -0.13] },
-    { from: [25.28, 51.53], to: [35.68, 139.69] },
-    { from: [25.28, 51.53], to: [19.43, -99.13] },
+    { from: [25.28, 51.53], to: [28.61, 77.21] },
+    { from: [28.61, 77.21], to: [35.68, 139.69] },
+    { from: [35.68, 139.69], to: [-33.86, 151.20] },
+    { from: [-33.86, 151.20], to: [-33.92, 18.42] },
+    { from: [-33.92, 18.42], to: [-34.60, -58.38] },
+    { from: [-34.60, -58.38], to: [19.43, -99.13] },
+    { from: [19.43, -99.13], to: [40.71, -74.01] },
+    { from: [40.71, -74.01], to: [51.51, -0.13] },
+    { from: [51.51, -0.13], to: [25.28, 51.53] },
   ];
 
 function latLngToXYZ(
@@ -40,12 +44,12 @@ function latLngToXYZ(
   lng: number,
   radius: number
 ): [number, number, number] {
-  const phi = ((90 - lat) * Math.PI) / 180;
-  const theta = ((lng + 180) * Math.PI) / 180;
+  const phi = (lat * Math.PI) / 180;
+  const theta = (lng * Math.PI) / 180;
   return [
-    -(radius * Math.sin(phi) * Math.cos(theta)),
-    radius * Math.cos(phi),
-    radius * Math.sin(phi) * Math.sin(theta),
+    radius * Math.cos(phi) * Math.sin(theta),
+    radius * Math.sin(phi),
+    radius * Math.cos(phi) * Math.cos(theta),
   ];
 }
 
@@ -80,7 +84,7 @@ function project(
   fov: number
 ): [number, number, number] {
   const scale = fov / (fov + z);
-  return [x * scale + cx, y * scale + cy, z];
+  return [x * scale + cx, cy - y * scale, z];
 }
 
 export function Globe({
@@ -94,8 +98,8 @@ export function Globe({
   markers = DEFAULT_MARKERS,
 }: GlobeProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const rotYRef = useRef(0.6);
-  const rotXRef = useRef(-0.4);
+  const rotYRef = useRef(2.24); // Center Doha initially
+  const rotXRef = useRef(0.4); // Normal upright tilt (brings Northern cities towards center)
   const dragRef = useRef<{
     active: boolean;
     startX: number;

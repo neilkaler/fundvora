@@ -16,10 +16,12 @@ import PrivacyPage from './pages/PrivacyPage';
 import TermsPage from './pages/TermsPage';
 import { api } from './services/api';
 import { supabase } from './lib/supabase';
+import { isDeleting } from './services/supabaseService';
 import { Transaction, Goal, User, UserStats, Subscription } from './types';
 import { Loader2 } from 'lucide-react';
 import { Toaster } from 'sonner';
 import { useAchievements } from './hooks/useAchievements';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(() => {
@@ -145,6 +147,8 @@ export default function App() {
                              msg.toLowerCase().includes('unauthorized') || 
                              msg.toLowerCase().includes('forbidden') ||
                              msg.toLowerCase().includes('expired') ||
+                             msg.toLowerCase().includes('deleted') ||
+                             msg.toLowerCase().includes('invalid') ||
                              msg.toLowerCase().includes('login again');
 
           if (isAuthError && !isNetworkError) {
@@ -183,8 +187,8 @@ export default function App() {
 
   useEffect(() => {
     const handleGlobalError = (event: PromiseRejectionEvent) => {
-      const msg = event.reason?.message || String(event.reason);
-      if (msg.includes('Failed to fetch') || msg.includes('Network error') || msg.includes('Load failed')) {
+      const msg = (event.reason?.message || String(event.reason)).toLowerCase();
+      if (msg.includes('failed to fetch') || msg.includes('network error') || msg.includes('load failed') || msg.includes('aborted') || msg.includes('connection')) {
         console.warn('Caught global network error:', msg);
         setFetchError("Connection unstable. Retrying...");
         fetchData();
@@ -214,6 +218,7 @@ export default function App() {
   }, [userStats?.current_theme, user, activePage, showAuth]);
 
   const fetchData = async (retryCount = 0, force = false) => {
+    if (isDeleting) return;
     const currentToken = localStorage.getItem('fundvora_token');
     if (!currentToken && !isSupabaseConfigured) return;
     
@@ -259,29 +264,32 @@ export default function App() {
       setIsFetching(false);
       setLoading(false);
     } catch (err) {
-      const msg = (err as Error).message;
+      const msg = ((err as Error).message || String(err)).toLowerCase();
       
-      const isLockError = msg.includes('Lock broken');
+      const isLockError = msg.includes('lock broken');
       if (isLockError) {
         console.warn('Supabase lock issue in fetchData (likely cross-tab sync). Ignoring...');
         setIsFetching(false);
         return;
       }
 
-      const isNetworkError = msg.includes('Failed to fetch') || 
-                            msg.includes('net::ERR') || 
-                            msg.includes('Disconnected') ||
-                            msg.includes('Network error') ||
-                            msg.includes('Load failed') ||
-                            msg.includes('Aborted') ||
+      const isNetworkError = msg.includes('failed to fetch') || 
+                            msg.includes('net::err') || 
+                            msg.includes('disconnected') ||
+                            msg.includes('network error') || 
+                            msg.includes('load failed') ||
+                            msg.includes('aborted') ||
                             msg.includes('connection') ||
                             msg.includes('timeout') ||
-                            msg.includes('unreachable');
+                            msg.includes('unreachable') ||
+                            msg.includes('dns') ||
+                            msg.includes('proxy') ||
+                            msg.includes('socket');
 
       // Auto-retry network errors up to 5 times with exponential backoff
       if (isNetworkError && retryCount < 5) {
         const delay = Math.min(1000 * Math.pow(1.5, retryCount), 8000);
-        console.warn(`Network error in fetchData, retrying in ${delay}ms (${retryCount + 1}/5)...`);
+        console.warn(`Network error in fetchData, retrying in ${delay}ms (${retryCount + 1}/5)... Error: ${msg}`);
         setTimeout(() => fetchData(retryCount + 1), delay);
         return;
       }
@@ -290,20 +298,21 @@ export default function App() {
       setIsFetching(false);
       
       // Only logout if it's a definitive authentication error from our API
-      const isAuthError = msg.toLowerCase().includes('401') || 
-                         msg.toLowerCase().includes('403') || 
-                         msg.toLowerCase().includes('unauthorized') || 
-                         msg.toLowerCase().includes('forbidden') ||
-                         msg.toLowerCase().includes('expired') ||
-                         msg.toLowerCase().includes('login again') ||
-                         msg.toLowerCase().includes('session_not_found') ||
-                         msg.toLowerCase().includes('invalid refresh token');
+      const isAuthError = msg.includes('401') || 
+                         msg.includes('403') || 
+                         msg.includes('unauthorized') || 
+                         msg.includes('forbidden') ||
+                         msg.includes('expired') ||
+                         msg.includes('login again') ||
+                         msg.includes('session_not_found') ||
+                         msg.includes('invalid refresh token');
       
       // If it looks like a proxy error (HTML response) or a network error, don't logout
-      const isProxyError = msg.includes('<html>') || msg.includes('nginx') || msg.includes('Cloudflare') || 
-                          msg.includes('Failed to fetch') || msg.includes('Network error') || 
-                          msg.includes('Load failed') || msg.includes('unreachable') || 
-                          msg.includes('connection');
+      const isProxyError = msg.includes('<html>') || msg.includes('nginx') || msg.includes('cloudflare') || 
+                           msg.includes('failed to fetch') || msg.includes('network error') || 
+                           msg.includes('load failed') || msg.includes('unreachable') || 
+                           msg.includes('connection') || msg.includes('bad gateway') ||
+                           msg.includes('502') || msg.includes('503') || msg.includes('504');
 
       if (isAuthError && !isProxyError) {
         console.log('Auth error in fetchData, logging out...');
@@ -314,7 +323,7 @@ export default function App() {
       } else if (isNetworkError || isProxyError) {
         setFetchError("Connection unstable. Please check your internet connection.");
       } else {
-        setFetchError(msg);
+        setFetchError((err as Error).message || String(err));
       }
 
       setLoading(false);
@@ -397,6 +406,7 @@ export default function App() {
             userStats={userStats}
             onAddTransaction={fetchData} 
             onGoPremium={() => setActivePage('premium')}
+            onNavigate={setActivePage}
           />
         );
       case 'wallet':
@@ -422,25 +432,25 @@ export default function App() {
           />
         );
       case 'social':
-        return <SocialPage user={user} userStats={userStats} onRefresh={fetchData} />;
+        return <SocialPage user={user} userStats={userStats} transactions={transactions} onRefresh={() => fetchData(0, true)} />;
       case 'shop':
-        return <XPShop userStats={userStats} onUpdateStats={fetchData} />;
+        return <XPShop userStats={userStats} onUpdateStats={() => fetchData(0, true)} />;
       case 'profile':
-        return <Profile user={user} userStats={userStats} onRefresh={fetchData} onLogout={handleLogout} onNavigate={setActivePage} />;
+        return <Profile user={user} userStats={userStats} onRefresh={() => fetchData(0, true)} onLogout={handleLogout} onNavigate={setActivePage} />;
       case 'gamification':
         return (
           <GamificationPage 
             transactions={transactions} 
             goals={goals} 
             userStats={userStats} 
-            onRefresh={fetchData}
+            onRefresh={() => fetchData(0, true)}
           />
         );
       case 'premium':
         return (
           <PremiumPage 
             isPremium={userStats?.is_premium === 1} 
-            onUpgrade={fetchData} 
+            onUpgrade={() => fetchData(0, true)} 
           />
         );
       case 'privacy':
@@ -455,51 +465,54 @@ export default function App() {
             userStats={userStats}
             onAddTransaction={fetchData} 
             onGoPremium={() => setActivePage('premium')}
+            onNavigate={setActivePage}
           />
         );
     }
   };
 
   return (
-    <Layout 
-      activePage={activePage} 
-      setActivePage={setActivePage} 
-      user={user} 
-      userStats={userStats}
-      onLogout={handleLogout}
-      isPremium={userStats?.is_premium === 1}
-    >
-      {fetchError && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 w-full max-w-md px-4">
-          <div className="bg-orange-accent/90 backdrop-blur-md text-white px-6 py-4 rounded-2xl shadow-2xl border border-white/20 flex items-center justify-between">
-            <div className="flex items-center space-x-3">
-              <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
-                <Loader2 className="animate-spin" size={16} />
+    <ErrorBoundary>
+      <Layout 
+        activePage={activePage} 
+        setActivePage={setActivePage} 
+        user={user} 
+        userStats={userStats}
+        onLogout={handleLogout}
+        isPremium={userStats?.is_premium === 1}
+      >
+        {fetchError && (
+          <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 w-full max-w-md px-4">
+            <div className="bg-orange-accent/90 backdrop-blur-md text-white px-6 py-4 rounded-2xl shadow-2xl border border-white/20 flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
+                  <Loader2 className="animate-spin" size={16} />
+                </div>
+                <p className="text-sm font-medium">{fetchError}</p>
               </div>
-              <p className="text-sm font-medium">{fetchError}</p>
+              <button 
+                onClick={() => fetchData()}
+                className="bg-white text-orange-accent px-4 py-1.5 rounded-xl text-xs font-bold hover:bg-opacity-90 transition-all"
+              >
+                Retry
+              </button>
             </div>
-            <button 
-              onClick={() => fetchData()}
-              className="bg-white text-orange-accent px-4 py-1.5 rounded-xl text-xs font-bold hover:bg-opacity-90 transition-all"
-            >
-              Retry
-            </button>
           </div>
-        </div>
-      )}
-      <Toaster position="top-center" richColors />
-      
-      {/* Background Sync Indicator */}
-      {isFetching && !loading && !fetchError && (
-        <div className="fixed bottom-24 right-6 z-40">
-          <div className="bg-main-bg/80 backdrop-blur-md border border-main-text/10 px-4 py-2 rounded-full shadow-lg flex items-center gap-2">
-            <Loader2 className="animate-spin text-gold" size={14} />
-            <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest">Syncing</span>
+        )}
+        <Toaster position="top-center" richColors />
+        
+        {/* Background Sync Indicator */}
+        {isFetching && !loading && !fetchError && (
+          <div className="fixed bottom-24 right-6 z-40">
+            <div className="bg-main-bg/80 backdrop-blur-md border border-main-text/10 px-4 py-2 rounded-full shadow-lg flex items-center gap-2">
+              <Loader2 className="animate-spin text-gold" size={14} />
+              <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest">Syncing</span>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {renderPage()}
-    </Layout>
+        {renderPage()}
+      </Layout>
+    </ErrorBoundary>
   );
 }

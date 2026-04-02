@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, LayoutGroup } from 'motion/react';
 import { 
   LayoutDashboard, 
   Wallet, 
@@ -72,28 +72,44 @@ export default function Layout({ children, activePage, setActivePage, user, user
           <h1 className="text-2xl font-display font-bold text-gradient-gold">FUNDVORA</h1>
         </div>
         
-        <nav className="flex-1 px-4 space-y-2">
-          {navItems.map((item) => (
-            <motion.button
-              key={item.id}
-              whileTap={{ scale: 0.98 }}
-              onClick={() => setActivePage(item.id)}
-              className={cn(
-                "w-full flex items-center space-x-3 px-4 py-3 rounded-xl transition-all duration-200",
-                activePage === item.id 
-                  ? "bg-gold/10 text-gold border border-gold/20" 
-                  : "text-muted-text hover:bg-main-text/5 hover:text-main-text"
-              )}
-            >
-              <item.icon size={20} />
-              <span className="font-medium">{item.label}</span>
-            </motion.button>
-          ))}
+        <nav className="flex-1 px-4 space-y-2 relative">
+          <LayoutGroup>
+            {navItems.map((item) => (
+              <motion.button
+                key={item.id}
+                whileTap={{ scale: 0.98 }}
+                onClick={() => setActivePage(item.id)}
+                className={cn(
+                  "w-full flex items-center space-x-3 px-4 py-3 rounded-xl relative group outline-none",
+                  activePage === item.id 
+                    ? "text-gold" 
+                    : "text-muted-text hover:bg-main-text/5 hover:text-main-text"
+                )}
+              >
+                {activePage === item.id && (
+                  <motion.div
+                    layoutId="sidebar-indicator"
+                    className="absolute left-0 w-1 h-6 bg-gold rounded-r-full shadow-[0_0_10px_rgba(255,215,0,0.5)]"
+                    transition={{
+                      type: "spring",
+                      stiffness: 500,
+                      damping: 30,
+                    }}
+                  />
+                )}
+                <item.icon size={20} className={cn(
+                  "transition-transform duration-200",
+                  activePage === item.id ? "scale-110" : "group-hover:scale-110"
+                )} />
+                <span className="font-medium">{item.label}</span>
+              </motion.button>
+            ))}
+          </LayoutGroup>
         </nav>
 
         <div className="p-4 space-y-2">
           <div className="flex items-center space-x-3 px-4 py-3 mb-2">
-            <div className="w-10 h-10 rounded-full bg-gold/20 border border-gold/30 overflow-hidden flex items-center justify-center">
+            <div className="w-10 h-10 rounded-full bg-gold/20 border border-gold/30 flex items-center justify-center relative">
               {userStats?.current_avatar ? (
                 userStats.current_avatar.startsWith('http') ? (
                   <img src={userStats.current_avatar} alt={user?.username} className="w-full h-full object-contain" referrerPolicy="no-referrer" />

@@ -73,7 +73,7 @@ function Hero({ onGetStarted }: { onGetStarted: () => void }) {
             </p>
           </div>
           
-          <div className="flex flex-row gap-4 justify-center pointer-events-auto">
+          <div className="flex flex-col gap-4 items-center justify-center pointer-events-auto">
             <Button 
               size="lg" 
               className="gap-4 bg-gold text-navy-900 hover:bg-gold/90 border-none px-10 py-8 text-xl font-bold rounded-2xl shadow-2xl shadow-gold/20 transition-all hover:scale-105"
@@ -81,6 +81,9 @@ function Hero({ onGetStarted }: { onGetStarted: () => void }) {
             >
               Launch Terminal <ArrowRight className="w-6 h-6" />
             </Button>
+            <p className="text-muted-text/60 text-sm font-medium tracking-wide">
+              Get started for free
+            </p>
           </div>
         </div>
       </div>

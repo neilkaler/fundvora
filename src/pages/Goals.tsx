@@ -141,13 +141,27 @@ export default function Goals({ goals, transactions, userStats, onRefresh }: Goa
           const daysLeft = goal.target_date ? differenceInDays(new Date(goal.target_date), new Date()) : null;
           
           // Estimate completion time
-          const estimatedMonths = monthlySavings > 0 ? remaining / monthlySavings : null;
+          const getTimeEstimation = (remaining: number, monthlySavings: number) => {
+            if (remaining <= 0) return 'Completed!';
+            if (monthlySavings <= 0) return 'Not currently saving';
+            
+            const months = Math.ceil(remaining / monthlySavings);
+            if (months > 120) return '10+ years';
+            if (months > 12) {
+              const years = Math.floor(months / 12);
+              const remainingMonths = months % 12;
+              return `${years}y ${remainingMonths}m`;
+            }
+            return `${months} ${months === 1 ? 'month' : 'months'}`;
+          };
+
+          const estimatedTime = getTimeEstimation(remaining, monthlySavings);
 
           return (
             <motion.div 
               key={goal.id}
               layout
-              className="glass rounded-3xl p-8 relative group"
+              className="glass rounded-3xl p-8 relative group border border-gold/20"
             >
               <button 
                 onClick={() => handleDelete(goal.id)}
@@ -184,11 +198,11 @@ export default function Goals({ goals, transactions, userStats, onRefresh }: Goa
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="bg-main-text/5 p-4 rounded-2xl border border-main-text/5">
+                  <div className="bg-main-text/5 p-4 rounded-2xl border border-white/5">
                     <p className="text-xs text-muted-text uppercase font-bold tracking-wider mb-1">Saved</p>
                     <p className="text-lg font-display font-bold text-teal-accent">{formatCurrency(goal.current_amount, userStats)}</p>
                   </div>
-                  <div className="bg-main-text/5 p-4 rounded-2xl border border-main-text/5">
+                  <div className="bg-main-text/5 p-4 rounded-2xl border border-white/5">
                     <p className="text-xs text-muted-text uppercase font-bold tracking-wider mb-1">Remaining</p>
                     <p className="text-lg font-display font-bold text-main-text">{formatCurrency(remaining, userStats)}</p>
                   </div>
@@ -207,10 +221,10 @@ export default function Goals({ goals, transactions, userStats, onRefresh }: Goa
                       <span>{daysLeft} days left</span>
                     </div>
                   )}
-                  {estimatedMonths !== null && estimatedMonths > 0 && (
+                  {estimatedTime !== 'Completed!' && estimatedTime !== 'Not currently saving' && (
                     <div className="flex items-center space-x-2 text-xs text-gold">
                       <TrendingUp size={14} />
-                      <span>Est. {Math.ceil(estimatedMonths)} months to go</span>
+                      <span>Est. {estimatedTime} to go</span>
                     </div>
                   )}
                   {progress >= 100 && (
@@ -230,13 +244,13 @@ export default function Goals({ goals, transactions, userStats, onRefresh }: Goa
                   </div>
                   <div className="flex gap-2">
                     <div className="relative flex-1">
-                      <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-text" size={14} />
+                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text font-bold text-xs">{userStats?.currency || '$'}</span>
                       <input 
                         type="number"
                         placeholder="0.00"
                         value={allocationAmounts[goal.id] || ''}
                         onChange={(e) => setAllocationAmounts(prev => ({ ...prev, [goal.id]: e.target.value }))}
-                        className="w-full bg-main-text/5 border border-main-text/10 rounded-xl py-2 pl-8 pr-3 text-sm focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                        className="w-full bg-main-text/5 border border-white/10 rounded-xl py-2 pl-14 pr-3 text-sm focus:outline-none focus:border-gold/50 transition-all text-main-text"
                       />
                     </div>
                     <button
@@ -353,7 +367,7 @@ export function GoalModal({ onClose, onSave, userStats }: any) {
               <input
                 type="text"
                 required
-                className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
                 placeholder="e.g., New Laptop"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -368,7 +382,7 @@ export function GoalModal({ onClose, onSave, userStats }: any) {
               <input
                 type="number"
                 required
-                className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-4 pl-20 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
                 placeholder="0.00"
                 value={formData.target_amount}
                 onChange={(e) => setFormData({ ...formData, target_amount: e.target.value })}
@@ -382,7 +396,7 @@ export function GoalModal({ onClose, onSave, userStats }: any) {
               <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={18} />
               <input
                 type="date"
-                className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
                 value={formData.target_date}
                 min={format(new Date(), 'yyyy-MM-dd')}
                 onChange={(e) => setFormData({ ...formData, target_date: e.target.value })}

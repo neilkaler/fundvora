@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
+import { toast } from 'sonner';
 import { 
   Plus, 
   Search, 
@@ -31,8 +32,8 @@ interface WalletProps {
 }
 
 const categories = {
-  income: ['Allowance', 'Job', 'Gift', 'Side Hustle', 'Other'],
-  expense: ['Food', 'Entertainment', 'Transport', 'Shopping', 'Education', 'Other']
+  income: ['Allowance', 'Job', 'Gift', 'Side Hustle'],
+  expense: ['Food', 'Entertainment', 'Transport', 'Shopping', 'Education']
 };
 
 export default function Wallet({ transactions, userStats, onRefresh }: WalletProps) {
@@ -98,7 +99,7 @@ export default function Wallet({ transactions, userStats, onRefresh }: WalletPro
 
   const handleDelete = async (id: string | number) => {
     if (!id && id !== 0) {
-      alert('Error: Transaction ID is missing.');
+      toast.error('Error: Transaction ID is missing.');
       return;
     }
     setConfirmDeleteId(id);
@@ -116,9 +117,12 @@ export default function Wallet({ transactions, userStats, onRefresh }: WalletPro
       await api.transactions.delete(id as any);
       console.log('Wallet.tsx: Delete successful, refreshing data...');
       await onRefresh();
+      toast.success('Transaction deleted');
     } catch (err: any) {
       console.error('Wallet.tsx: Delete error details:', err);
-      alert('Failed to delete transaction: ' + (err.message || 'Unknown error occurred.'));
+      toast.error('Failed to delete transaction', {
+        description: err.message || 'Unknown error occurred.'
+      });
     } finally {
       setDeletingId(null);
     }
@@ -155,12 +159,12 @@ export default function Wallet({ transactions, userStats, onRefresh }: WalletPro
           <input
             type="text"
             placeholder="Search transactions..."
-            className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-3 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+            className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-3 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
-        <div className="flex bg-main-text/5 p-1 rounded-2xl border border-main-text/10">
+        <div className="flex bg-main-text/5 p-1 rounded-2xl border border-white/10">
           {(['all', 'income', 'expense'] as const).map((type) => (
             <button
               key={type}
@@ -178,13 +182,13 @@ export default function Wallet({ transactions, userStats, onRefresh }: WalletPro
       {/* Transactions List */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 glass rounded-3xl overflow-hidden">
-          <div className="p-6 border-b border-main-text/10 flex items-center justify-between">
+          <div className="p-6 border-b border-white/10 flex items-center justify-between">
             <h3 className="text-xl font-display font-bold text-main-text">Transaction History</h3>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-main-text/10">
+                <tr className="border-b border-white/10">
                   <th className="px-6 py-4 text-xs font-bold text-muted-text uppercase tracking-widest">Date</th>
                   <th className="px-6 py-4 text-xs font-bold text-muted-text uppercase tracking-widest">Category</th>
                   <th className="px-6 py-4 text-xs font-bold text-muted-text uppercase tracking-widest">Note</th>
@@ -248,7 +252,7 @@ export default function Wallet({ transactions, userStats, onRefresh }: WalletPro
 
         {/* Subscriptions Sidebar */}
         <div className="space-y-6">
-          <div className="glass rounded-3xl p-6">
+          <div className="glass rounded-3xl p-6 border border-gold/20">
             <div className="flex items-center justify-between mb-6">
               <h3 className="text-lg font-display font-bold text-main-text flex items-center space-x-2">
                 <CreditCard size={20} className="text-gold" />
@@ -265,7 +269,7 @@ export default function Wallet({ transactions, userStats, onRefresh }: WalletPro
             
             <div className="space-y-4">
               {subscriptions.map((sub) => (
-                <div key={sub.id} className="p-4 rounded-2xl bg-main-text/5 border border-main-text/5 group">
+                <div key={sub.id} className="p-4 rounded-2xl bg-main-text/5 border border-white/5 group">
                   <div className="flex justify-between items-start mb-2">
                     <div>
                       <p className="font-bold text-main-text">{sub.name}</p>
@@ -343,6 +347,7 @@ export function TransactionModal({ onClose, onSave, editingTransaction, userStat
     type: editingTransaction?.type || 'expense',
     amount: editingTransaction?.amount || '',
     category: editingTransaction?.category || '',
+    customCategory: '',
     date: editingTransaction?.date || format(new Date(), 'yyyy-MM-dd'),
     note: editingTransaction?.note || '',
     billing_day: '1'
@@ -357,14 +362,14 @@ export function TransactionModal({ onClose, onSave, editingTransaction, userStat
         await api.subscriptions.create({
           name: formData.note || 'Unnamed Subscription',
           amount: Number(formData.amount),
-          category: formData.category,
+          category: formData.category === 'Other' ? formData.customCategory || 'Other' : formData.category,
           billing_day: Number(formData.billing_day)
         });
       } else {
         const transactionData = {
           type: formData.type as 'income' | 'expense',
           amount: Number(formData.amount),
-          category: formData.category,
+          category: formData.category === 'Other' ? formData.customCategory || 'Other' : formData.category,
           date: formData.date,
           note: formData.note
         };
@@ -409,7 +414,7 @@ export function TransactionModal({ onClose, onSave, editingTransaction, userStat
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="flex bg-main-text/5 p-1 rounded-2xl border border-main-text/10">
+          <div className="flex bg-main-text/5 p-1 rounded-2xl border border-white/10">
             {(['income', 'expense', 'subscription'] as const).map((type) => (
               <button
                 key={type}
@@ -435,7 +440,7 @@ export function TransactionModal({ onClose, onSave, editingTransaction, userStat
                   type="number"
                   required
                   step="0.01"
-                  className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                  className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-4 pl-20 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
                   placeholder="0.00"
                   value={formData.amount}
                   onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
@@ -451,7 +456,7 @@ export function TransactionModal({ onClose, onSave, editingTransaction, userStat
                 {formData.type === 'subscription' ? (
                   <select
                     required
-                    className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 px-6 focus:outline-none focus:border-gold/50 transition-all appearance-none text-main-text"
+                    className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-4 px-6 focus:outline-none focus:border-gold/50 transition-all appearance-none text-main-text"
                     value={formData.billing_day}
                     onChange={(e) => setFormData({ ...formData, billing_day: e.target.value })}
                   >
@@ -465,7 +470,7 @@ export function TransactionModal({ onClose, onSave, editingTransaction, userStat
                     <input
                       type="date"
                       required
-                      className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                      className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
                       value={formData.date}
                       onChange={(e) => setFormData({ ...formData, date: e.target.value })}
                     />
@@ -482,7 +487,7 @@ export function TransactionModal({ onClose, onSave, editingTransaction, userStat
                 <Tag className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={18} />
                 <select
                   required
-                  className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all appearance-none text-main-text"
+                  className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all appearance-none text-main-text"
                   value={formData.category}
                   onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                 >
@@ -490,7 +495,25 @@ export function TransactionModal({ onClose, onSave, editingTransaction, userStat
                   {categories[formData.type as keyof typeof categories]?.map(cat => (
                     <option key={cat} value={cat} className="bg-main-bg text-main-text">{cat}</option>
                   ))}
+                  <option value="Other" className="bg-main-bg text-main-text">Other</option>
                 </select>
+              </div>
+            </div>
+          )}
+
+          {formData.category === 'Other' && (
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-muted-text ml-1">Custom Category Name</label>
+              <div className="relative">
+                <Tag className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={18} />
+                <input
+                  type="text"
+                  required
+                  placeholder="Enter category name"
+                  className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                  value={formData.customCategory || ''}
+                  onChange={(e) => setFormData({ ...formData, customCategory: e.target.value })}
+                />
               </div>
             </div>
           )}
@@ -503,7 +526,7 @@ export function TransactionModal({ onClose, onSave, editingTransaction, userStat
               <FileText className="absolute left-4 top-4 text-muted-text" size={18} />
               <textarea
                 required={formData.type === 'subscription'}
-                className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all min-h-[100px] text-main-text"
+                className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all min-h-[100px] text-main-text"
                 placeholder={formData.type === 'subscription' ? "e.g. Netflix, Spotify" : "What was this for?"}
                 value={formData.note}
                 onChange={(e) => setFormData({ ...formData, note: e.target.value })}

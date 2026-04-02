@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useMotionValue, useSpring, useTransform } from 'motion/react';
 import { 
   TrendingUp, 
   TrendingDown, 
@@ -39,9 +39,10 @@ interface DashboardProps {
   userStats: UserStats | null;
   onAddTransaction: () => void;
   onGoPremium: () => void;
+  onNavigate: (page: string) => void;
 }
 
-export default function Dashboard({ transactions, goals, userStats, onAddTransaction, onGoPremium }: DashboardProps) {
+export default function Dashboard({ transactions, goals, userStats, onAddTransaction, onGoPremium, onNavigate }: DashboardProps) {
   const isPremium = userStats?.is_premium === 1;
   const [viewMode, setViewMode] = useState<'chart' | 'calendar'>('chart');
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
@@ -88,6 +89,20 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
   const lastMonthlySavings = lastMonthlyIncome - lastMonthlyExpenses;
   const lastMonthlySavingsRate = lastMonthlyIncome > 0 ? (lastMonthlySavings / lastMonthlyIncome) * 100 : 0;
 
+  // Logic for "New Month" grace period:
+  // Don't update savings rate until new income is added.
+  // Don't show critical health until new income is added and is out of range.
+  const hasCurrentMonthIncome = monthlyIncome > 0;
+  const displaySavingsRate = hasCurrentMonthIncome ? monthlySavingsRate : (lastMonthlyIncome > 0 ? lastMonthlySavingsRate : 0);
+  
+  // Calculate Health Index (Based on Savings Rate)
+  let healthIndex = Math.min(100, Math.max(0, displaySavingsRate));
+  
+  // If no income yet this month, don't show as Critical or Warning
+  if (!hasCurrentMonthIncome && healthIndex < 50) {
+    healthIndex = 50; // Default to Stable (50) during grace period
+  }
+
   // Overall Stats
   const totalIncome = transactions
     .filter(t => t.type === 'income')
@@ -102,7 +117,8 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
   // Calculate Trends
   const calculateTrend = (current: number, previous: number) => {
     if (previous === 0) {
-      return current > 0 ? 'New' : '0%';
+      if (current === 0) return '0%';
+      return current > 0 ? '+100%' : '-100%';
     }
     const diff = ((current - previous) / previous) * 100;
     return `${diff >= 0 ? '+' : ''}${diff.toFixed(1)}%`;
@@ -110,19 +126,13 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
 
   const incomeTrend = calculateTrend(monthlyIncome, lastMonthlyIncome);
   const expenseTrend = calculateTrend(monthlyExpenses, lastMonthlyExpenses);
-  const savingsRateTrend = calculateTrend(monthlySavingsRate, lastMonthlySavingsRate);
+  const savingsRateTrend = calculateTrend(displaySavingsRate, lastMonthlySavingsRate);
   
   // Balance trend (current balance vs balance at end of last month)
   const lastMonthEndBalance = transactions
     .filter(t => new Date(t.date) <= lastMonthEnd)
     .reduce((acc, t) => acc + (t.type === 'income' ? t.amount : -t.amount), 0);
   const balanceTrend = calculateTrend(balance, lastMonthEndBalance);
-
-  // Calculate Health Index
-  const goalProgress = goals.length > 0 
-    ? (goals.reduce((acc, g) => acc + (g.current_amount / g.target_amount), 0) / goals.length) * 100 
-    : 0;
-  const healthIndex = Math.min(100, Math.max(0, (monthlySavingsRate * 0.6) + (goalProgress * 0.4)));
 
   // Prepare chart data (last 7 days)
   const chartData = Array.from({ length: 7 }).map((_, i) => {
@@ -132,6 +142,8 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
     const expense = dayTransactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
     return { name: date, income, expense };
   });
+
+  const expenseToIncomeRatio = monthlyIncome > 0 ? (monthlyExpenses / monthlyIncome) * 100 : 0;
 
   return (
     <div className="space-y-8">
@@ -174,39 +186,39 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
       </div>
 
       {/* Main Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <StatCard 
-          title="Total Balance" 
-          value={formatCurrency(balance, userStats)} 
-          icon={Wallet} 
-          trend={balanceTrend} 
-          isPositive={!balanceTrend.startsWith('-')}
-          color="gold"
+      <div className="space-y-6">
+        <BigBalanceCard 
+          balance={balance}
+          userStats={userStats}
+          healthIndex={healthIndex}
         />
-        <StatCard 
-          title="Monthly Income" 
-          value={formatCurrency(monthlyIncome, userStats)} 
-          icon={TrendingUp} 
-          trend={incomeTrend} 
-          isPositive={!incomeTrend.startsWith('-')}
-          color="teal"
-        />
-        <StatCard 
-          title="Monthly Expenses" 
-          value={formatCurrency(monthlyExpenses, userStats)} 
-          icon={TrendingDown} 
-          trend={expenseTrend} 
-          isPositive={parseFloat(expenseTrend) <= 0}
-          color="orange"
-        />
-        <StatCard 
-          title="Savings Rate" 
-          value={`${monthlySavingsRate.toFixed(1)}%` } 
-          icon={PiggyBank} 
-          trend={savingsRateTrend} 
-          isPositive={!savingsRateTrend.startsWith('-')}
-          color="teal"
-        />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <StatCard 
+            title="Monthly Income" 
+            value={formatCurrency(monthlyIncome, userStats)} 
+            icon={TrendingUp} 
+            color="teal"
+            subtitle="Total earnings this month"
+          />
+          <StatCard 
+            title="Monthly Expenses" 
+            value={formatCurrency(monthlyExpenses, userStats)} 
+            icon={TrendingDown} 
+            trend={`${expenseToIncomeRatio.toFixed(1)}%`}
+            isPositive={expenseToIncomeRatio <= 50}
+            color="orange"
+            subtitle="Percentage of income spent"
+          />
+          <StatCard 
+            title="Savings Rate" 
+            value={`${displaySavingsRate.toFixed(1)}%` } 
+            icon={PiggyBank} 
+            trend="20% Target"
+            isPositive={displaySavingsRate >= 20}
+            color="teal"
+            subtitle={hasCurrentMonthIncome ? "Current vs recommended" : "Previous month's rate (Pending new income)"}
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -259,7 +271,13 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
                     <XAxis dataKey="name" stroke="var(--color-muted-text)" fontSize={12} tickLine={false} axisLine={false} />
-                    <YAxis stroke="var(--color-muted-text)" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `$${value}`} />
+                    <YAxis 
+                      stroke="var(--color-muted-text)" 
+                      fontSize={12} 
+                      tickLine={false} 
+                      axisLine={false} 
+                      tickFormatter={(value) => formatCurrency(value, userStats)} 
+                    />
                     <Tooltip 
                       contentStyle={{ 
                         backgroundColor: 'var(--color-bg-secondary)', 
@@ -293,7 +311,7 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
                 </div>
               )}
               <div className={!isPremium ? 'blur-md pointer-events-none' : ''}>
-                <CalendarView transactions={transactions} />
+                <CalendarView transactions={transactions} userStats={userStats} />
               </div>
             </div>
           )}
@@ -355,10 +373,15 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
       </div>
 
       {/* Recent Transactions */}
-      <div className="glass rounded-3xl p-8">
+      <div className="glass rounded-3xl p-8 border border-gold/20">
         <div className="flex items-center justify-between mb-6">
           <h3 className="text-xl font-display font-bold text-main-text">Recent Transactions</h3>
-          <button className="text-gold text-sm font-medium hover:underline">View All</button>
+          <button 
+            onClick={() => onNavigate('wallet')}
+            className="text-gold text-sm font-medium hover:underline"
+          >
+            View All
+          </button>
         </div>
         <div className="space-y-4">
           {transactions.slice(0, 5).map((t) => (
@@ -416,7 +439,101 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
   );
 }
 
-function StatCard({ title, value, icon: Icon, trend, isPositive, color }: any) {
+function BigBalanceCard({ balance, userStats, healthIndex }: { balance: number, userStats: any, healthIndex: number }) {
+  const x = useMotionValue(0);
+  const y = useMotionValue(0);
+
+  const mouseXSpring = useSpring(x);
+  const mouseYSpring = useSpring(y);
+
+  const rotateX = useTransform(mouseYSpring, [-0.5, 0.5], ["3deg", "-3deg"]);
+  const rotateY = useTransform(mouseXSpring, [-0.5, 0.5], ["-3deg", "3deg"]);
+
+  const getHealthStatus = (index: number) => {
+    if (index >= 80) return { text: 'Excellent', color: 'text-teal-accent', dot: 'bg-teal-accent', shadow: 'rgba(20,184,166,0.8)' };
+    if (index >= 50) return { text: 'Stable', color: 'text-gold', dot: 'bg-gold', shadow: 'rgba(212,175,55,0.8)' };
+    if (index >= 20) return { text: 'Warning', color: 'text-orange-accent', dot: 'bg-orange-accent', shadow: 'rgba(249,115,22,0.8)' };
+    return { text: 'Critical', color: 'text-red-500', dot: 'bg-red-500', shadow: 'rgba(239,68,68,0.8)' };
+  };
+
+  const health = getHealthStatus(healthIndex);
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const width = rect.width;
+    const height = rect.height;
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+    const xPct = mouseX / width - 0.5;
+    const yPct = mouseY / height - 0.5;
+    x.set(xPct);
+    y.set(yPct);
+  };
+
+  const handleMouseLeave = () => {
+    x.set(0);
+    y.set(0);
+  };
+
+  return (
+    <div className="perspective-[1000px] w-full">
+      <motion.div
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+        style={{
+          rotateY,
+          rotateX,
+          transformStyle: "preserve-3d",
+        }}
+        className="relative w-full h-72 rounded-[2.5rem] overflow-hidden group cursor-pointer"
+      >
+        {/* Background with shiny effect */}
+        <div className="absolute inset-0 bg-gradient-to-br from-navy-800 via-navy-900 to-black border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.5)]" />
+        
+        {/* Animated Shine Overlay */}
+        <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none overflow-hidden">
+          <motion.div 
+            className="absolute inset-[-100%] bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.05)_0%,transparent_70%)]"
+            style={{
+              x: useTransform(mouseXSpring, [-0.5, 0.5], ["-25%", "25%"]),
+              y: useTransform(mouseYSpring, [-0.5, 0.5], ["-25%", "25%"]),
+            }}
+          />
+        </div>
+
+        {/* Content */}
+        <div 
+          style={{ transform: "translateZ(80px)" }}
+          className="relative h-full flex flex-col items-center justify-center p-8 text-center"
+        >
+          <div className="w-20 h-20 bg-white/5 rounded-3xl flex items-center justify-center text-gold mb-6 shadow-[0_0_30px_rgba(255,255,255,0.1)] border border-white/10">
+            <Wallet size={40} />
+          </div>
+          <p className="text-gold/60 uppercase tracking-[0.3em] text-[10px] font-black mb-2">Total Net Worth</p>
+          <h2 className="text-7xl font-display font-black text-white tracking-tighter drop-shadow-2xl">
+            {formatCurrency(balance, userStats)}
+          </h2>
+          
+          <div className="mt-8 flex items-center space-x-3 bg-white/5 backdrop-blur-md px-6 py-2.5 rounded-2xl border border-white/10">
+            <div className={`w-2 h-2 rounded-full ${health.dot} animate-pulse`} style={{ boxShadow: `0 0 10px ${health.shadow}` }} />
+            <span className="text-xs font-bold text-white/80 tracking-wide">Overall Financial Health: <span className={health.color}>{health.text}</span></span>
+          </div>
+        </div>
+
+        {/* Decorative elements */}
+        <div className="absolute -bottom-10 -right-10 opacity-5 pointer-events-none">
+          <Wallet size={300} className="text-gold" />
+        </div>
+        
+        {/* Corner Accents */}
+        <div className="absolute top-0 left-0 w-32 h-32 bg-gradient-to-br from-gold/10 to-transparent opacity-50" />
+        <div className="absolute bottom-0 right-0 w-32 h-32 bg-gradient-to-tl from-gold/10 to-transparent opacity-50" />
+      </motion.div>
+    </div>
+  );
+}
+
+function StatCard({ title, value, icon: Icon, trend, isPositive, color, subtitle }: any) {
   const colorClasses = {
     gold: "text-gold bg-gold/10 border-gold/20",
     teal: "text-teal-accent bg-teal-accent/10 border-teal-accent/20",
@@ -424,21 +541,26 @@ function StatCard({ title, value, icon: Icon, trend, isPositive, color }: any) {
   }[color as 'gold' | 'teal' | 'orange'];
 
   return (
-    <div className="glass rounded-3xl p-6 border border-main-text/5">
+    <div className="glass rounded-3xl p-6 border border-white/5">
       <div className="flex items-center justify-between mb-4">
         <div className={cn("p-3 rounded-2xl border", colorClasses)}>
           <Icon size={24} />
         </div>
-        <div className={cn(
-          "flex items-center text-xs font-bold px-2 py-1 rounded-lg",
-          isPositive ? "text-teal-accent bg-teal-accent/10" : "text-orange-accent bg-orange-accent/10"
-        )}>
-          {isPositive ? <ArrowUpRight size={14} className="mr-1" /> : <ArrowDownRight size={14} className="mr-1" />}
-          {trend}
-        </div>
+        {trend && (
+          <div className={cn(
+            "flex items-center text-[10px] font-bold px-2 py-1 rounded-lg",
+            isPositive ? "text-teal-accent bg-teal-accent/10" : "text-orange-accent bg-orange-accent/10"
+          )}>
+            {trend.includes('%') && !trend.includes('Target') && (
+              trend.startsWith('-') ? <ArrowDownRight size={12} className="mr-1" /> : <ArrowUpRight size={12} className="mr-1" />
+            )}
+            {trend}
+          </div>
+        )}
       </div>
       <p className="text-muted-text text-sm font-medium mb-1">{title}</p>
       <h4 className="text-2xl font-display font-bold text-main-text">{value}</h4>
+      {subtitle && <p className="text-[10px] text-muted-text mt-2 font-medium">{subtitle}</p>}
     </div>
   );
 }

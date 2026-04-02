@@ -42,7 +42,14 @@ export const ALL_BADGES: { name: string; description: string; icon: any; conditi
       return t.filter(tx => new Date(tx.date).toDateString() === today).length >= 10;
     }
   },
-  { name: 'Daily Tracker', description: 'Log transactions 7 days in a row', icon: Flame, condition: (_, __, s) => (s?.streak_days || 0) >= 7 },
+  { name: 'Daily Tracker', description: 'Log transactions 7 days in a row', icon: Flame, condition: (t) => {
+    const dates = new Set(t.map(tx => new Date(tx.date).toDateString()));
+    for (let i = 0; i < 7; i++) {
+      const d = subDays(new Date(), i).toDateString();
+      if (!dates.has(d)) return false;
+    }
+    return true;
+  }},
 
   // Income Milestones
   { name: 'First Paycheck', description: 'Log your first income', icon: Wallet, condition: (t) => t.some(tx => tx.type === 'income') },

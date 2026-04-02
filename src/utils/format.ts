@@ -1,15 +1,26 @@
 import { UserStats } from '../types';
 
-export const formatCurrency = (amount: number, userStats: UserStats | null) => {
+export const formatCurrency = (amount: number, userStats: UserStats | null, includeSymbol: boolean = true) => {
   const currency = userStats?.currency || '$';
   
-  // For currencies like Yen/Won, we might want to avoid decimals
-  const noDecimals = ['¥', '₩'].includes(currency);
+  // Currencies with 0 decimal places
+  const noDecimalCurrencies = ['¥', '₩', '₫'];
+  // Currencies with 3 decimal places
+  const threeDecimalCurrencies = ['KD', 'BD', 'OMR'];
   
+  let decimals = 2;
+  if (noDecimalCurrencies.includes(currency)) {
+    decimals = 0;
+  } else if (threeDecimalCurrencies.includes(currency)) {
+    decimals = 3;
+  }
+
   const formattedAmount = amount.toLocaleString(undefined, {
-    minimumFractionDigits: noDecimals ? 0 : 2,
-    maximumFractionDigits: noDecimals ? 0 : 2,
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
   });
+
+  if (!includeSymbol) return formattedAmount;
 
   if (currency.length > 1) {
     return `${formattedAmount} ${currency}`;

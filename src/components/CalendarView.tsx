@@ -8,14 +8,16 @@ import {
   startOfWeek, 
   endOfWeek 
 } from 'date-fns';
-import { Transaction } from '../types';
+import { Transaction, UserStats } from '../types';
 import { clsx } from 'clsx';
+import { formatCurrency } from '../utils/format';
 
 interface CalendarViewProps {
   transactions: Transaction[];
+  userStats: UserStats | null;
 }
 
-export default function CalendarView({ transactions }: CalendarViewProps) {
+export default function CalendarView({ transactions, userStats }: CalendarViewProps) {
   const [currentMonth, setCurrentMonth] = React.useState(new Date());
 
   const monthStart = startOfMonth(currentMonth);
@@ -34,12 +36,24 @@ export default function CalendarView({ transactions }: CalendarViewProps) {
       .reduce((acc, t) => acc + t.amount, 0);
   };
 
-  const getHeatmapColor = (amount: number) => {
-    if (amount === 0) return 'bg-main-text/5';
-    if (amount <= 10) return 'bg-teal-accent/40';
-    if (amount <= 25) return 'bg-teal-accent/80';
-    if (amount <= 75) return 'bg-orange-accent/60';
-    if (amount <= 100) return 'bg-orange-accent';
+  const getDayIncome = (day: Date) => {
+    return transactions
+      .filter(t => t.type === 'income' && isSameDay(new Date(t.date), day))
+      .reduce((acc, t) => acc + t.amount, 0);
+  };
+
+  const totalBalance = transactions.reduce((acc, t) => acc + (t.type === 'income' ? t.amount : -t.amount), 0);
+
+  const getHeatmapColor = (spending: number, income: number) => {
+    if (income > spending) return 'bg-teal-accent shadow-[0_0_10px_rgba(20,184,166,0.5)]'; // Bright green for profit
+    if (spending === 0) return 'bg-main-text/5';
+    
+    const balance = Math.max(1, totalBalance); // Avoid division by zero
+    const percentage = (spending / balance) * 100;
+
+    if (percentage <= 5) return 'bg-teal-accent/40';
+    if (percentage <= 20) return 'bg-yellow-400/60';
+    if (percentage <= 40) return 'bg-orange-accent/80';
     return 'bg-red-500';
   };
 
@@ -74,7 +88,8 @@ export default function CalendarView({ transactions }: CalendarViewProps) {
 
       <div className="grid grid-cols-7 gap-2">
         {days.map((day, i) => {
-          const amount = getDaySpending(day);
+          const spending = getDaySpending(day);
+          const income = getDayIncome(day);
           const isCurrentMonth = format(day, 'M') === format(monthStart, 'M');
           
           return (
@@ -82,43 +97,46 @@ export default function CalendarView({ transactions }: CalendarViewProps) {
               key={i}
               className={clsx(
                 "aspect-square rounded-xl p-2 flex flex-col justify-between transition-all relative group",
-                isCurrentMonth ? getHeatmapColor(amount) : 'opacity-20 bg-main-text/5'
+                isCurrentMonth ? getHeatmapColor(spending, income) : 'opacity-20 bg-main-text/5'
               )}
             >
               <span className="text-xs font-bold text-main-text">{format(day, 'd')}</span>
-              {amount > 0 && (
-                <span className="text-[10px] font-bold truncate text-main-text">${Math.round(amount)}</span>
+              {(spending > 0 || income > 0) && (
+                <span className="text-[10px] font-bold truncate text-main-text">
+                  {income > spending ? '+' : '-'}{formatCurrency(Math.abs(income - spending), userStats)}
+                </span>
               )}
               
               {/* Tooltip */}
               <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-main-bg border border-main-text/10 rounded text-[10px] opacity-0 group-hover:opacity-100 pointer-events-none z-10 whitespace-nowrap text-main-text">
-                Spent: ${amount.toLocaleString()}
+                {income > 0 && <div>Income: {formatCurrency(income, userStats)}</div>}
+                {spending > 0 && <div>Spent: {formatCurrency(spending, userStats)}</div>}
               </div>
             </div>
           );
         })}
       </div>
 
-      <div className="mt-8 flex items-center justify-center space-x-4 text-[10px] font-bold uppercase tracking-widest text-muted-text/40">
+      <div className="mt-8 flex flex-wrap items-center justify-center gap-4 text-[10px] font-bold uppercase tracking-widest text-muted-text/40">
         <div className="flex items-center space-x-1">
-          <div className="w-3 h-3 rounded bg-main-text/5" />
-          <span>$0</span>
+          <div className="w-3 h-3 rounded bg-teal-accent shadow-[0_0_5px_rgba(20,184,166,0.5)]" />
+          <span>Profit</span>
         </div>
         <div className="flex items-center space-x-1">
           <div className="w-3 h-3 rounded bg-teal-accent/40" />
-          <span>&lt;$10</span>
+          <span>&lt;5% Balance</span>
         </div>
         <div className="flex items-center space-x-1">
-          <div className="w-3 h-3 rounded bg-teal-accent/80" />
-          <span>$25</span>
+          <div className="w-3 h-3 rounded bg-yellow-400/60" />
+          <span>5-20% Balance</span>
         </div>
         <div className="flex items-center space-x-1">
-          <div className="w-3 h-3 rounded bg-orange-accent/60" />
-          <span>$75</span>
+          <div className="w-3 h-3 rounded bg-orange-accent/80" />
+          <span>30-40% Balance</span>
         </div>
         <div className="flex items-center space-x-1">
           <div className="w-3 h-3 rounded bg-red-500" />
-          <span>$100+</span>
+          <span>40%+ Balance</span>
         </div>
       </div>
     </div>

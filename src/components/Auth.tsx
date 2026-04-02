@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 import { api } from '../services/api';
 import { LogIn, UserPlus, Mail, Lock, User as UserIcon, Loader2, ArrowLeft } from 'lucide-react';
 
@@ -14,13 +14,48 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
   const [error, setError] = useState('');
   const [step, setStep] = useState<'auth' | 'verify'>('auth');
   const [otp, setOtp] = useState('');
+  const [showReferralInput, setShowReferralInput] = useState(false);
   const [formData, setFormData] = useState({
     email: '',
     password: '',
     username: '',
     display_name: '',
-    currency: '$'
+    currency: '$',
+    referral_code: ''
   });
+
+  const [signUpStep, setSignUpStep] = useState(0);
+  const signUpSteps = [
+    { field: 'email', label: 'What is your email?', placeholder: 'Enter your email', type: 'email', icon: Mail },
+    { field: 'password', label: 'Create a strong password', placeholder: '••••••••', type: 'password', icon: Lock },
+    { field: 'username', label: 'Choose a unique username', placeholder: 'Choose a username', type: 'text', icon: UserIcon, sublabel: 'Cannot be changed later' },
+    { field: 'display_name', label: 'How should we call you?', placeholder: 'Your display name', type: 'text', icon: UserIcon },
+    { field: 'currency', label: 'Preferred Currency', type: 'select' },
+    { field: 'referral_code', label: 'Have a referral code?', placeholder: 'Enter referral code (optional)', type: 'text', icon: UserPlus, optional: true }
+  ];
+
+  const handleNextStep = () => {
+    const currentField = signUpSteps[signUpStep].field as keyof typeof formData;
+    if (!signUpSteps[signUpStep].optional && !formData[currentField] && signUpSteps[signUpStep].type !== 'select') {
+      setError('This field is required');
+      return;
+    }
+    setError('');
+    if (signUpStep < signUpSteps.length - 1) {
+      setSignUpStep(signUpStep + 1);
+    } else {
+      handleSubmit(new Event('submit') as any);
+    }
+  };
+
+  const handlePrevStep = () => {
+    if (signUpStep > 0) {
+      setSignUpStep(signUpStep - 1);
+      setError('');
+    } else {
+      setIsLogin(true);
+    }
+  };
 
   const currencies = [
     { label: 'Dollar ($)', value: '$' },
@@ -44,7 +79,7 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
   ];
 
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+    if (e) e.preventDefault();
     setLoading(true);
     setError('');
     try {
@@ -52,8 +87,6 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
         ? await api.auth.login({ email: formData.email, password: formData.password })
         : await api.auth.signup(formData);
       
-      // If signup successful, Supabase might require email confirmation
-      // If the user is returned but no session/token, it usually means confirmation is pending
       if (!isLogin && !res.token) {
         setStep('verify');
         return;
@@ -62,23 +95,11 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
       onAuthSuccess(res.user, res.token);
     } catch (err: any) {
       let msg = err.message || 'Authentication failed';
-      
-      // If login fails because email is not confirmed, switch to verify step
       if (isLogin && (msg.toLowerCase().includes('confirm') || msg.toLowerCase().includes('not confirmed'))) {
         setStep('verify');
         setError('Please enter the 6-digit code sent to your email.');
         setLoading(false);
         return;
-      }
-
-      // Final fallback to strip JSON brackets if they somehow still exist
-      if (typeof msg === 'string' && msg.trim().startsWith('{"error":')) {
-        try {
-          const parsed = JSON.parse(msg);
-          msg = parsed.error || msg;
-        } catch {
-          // ignore
-        }
       }
       setError(msg);
     } finally {
@@ -221,119 +242,148 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {!isLogin && (
-            <>
+        {isLogin ? (
+          <form onSubmit={handleSubmit} className="space-y-6">
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-main-text/80 ml-1">Email Address</label>
+              <div className="relative">
+                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={18} />
+                <input
+                  type="email"
+                  required
+                  className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                  placeholder="Enter your email"
+                  value={formData.email}
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-main-text/80 ml-1">Password</label>
+              <div className="relative">
+                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={18} />
+                <input
+                  type="password"
+                  required
+                  className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                  placeholder="••••••••"
+                  value={formData.password}
+                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                />
+              </div>
+            </div>
+
+            {error && (
+              <motion.p 
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="text-red-400 text-sm text-center"
+              >
+                {error}
+              </motion.p>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full bg-gradient-to-r from-gold to-orange-accent text-navy-900 font-bold py-4 rounded-2xl flex items-center justify-center space-x-2 hover:opacity-90 transition-all disabled:opacity-50"
+            >
+              {loading ? (
+                <Loader2 className="animate-spin" size={20} />
+              ) : (
+                <>
+                  <LogIn size={20} />
+                  <span>Login</span>
+                </>
+              )}
+            </button>
+          </form>
+        ) : (
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={signUpStep}
+              initial={{ x: 20, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: -20, opacity: 0 }}
+              className="space-y-6"
+            >
               <div className="space-y-2">
                 <div className="flex justify-between items-center ml-1">
-                  <label className="text-sm font-medium text-main-text/80">Username</label>
-                  <span className="text-[10px] text-gold/60 uppercase tracking-tighter">Cannot be changed later</span>
+                  <label className="text-sm font-medium text-main-text/80">{signUpSteps[signUpStep].label}</label>
+                  {signUpSteps[signUpStep].sublabel && (
+                    <span className="text-[10px] text-gold/60 uppercase tracking-tighter">{signUpSteps[signUpStep].sublabel}</span>
+                  )}
                 </div>
-                <div className="relative">
-                  <UserIcon className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={18} />
-                  <input
-                    type="text"
-                    required
-                    className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
-                    placeholder="Choose a username"
-                    value={formData.username}
-                    onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-main-text/80 ml-1">Display Name</label>
-                <div className="relative">
-                  <UserIcon className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={18} />
-                  <input
-                    type="text"
-                    required
-                    className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
-                    placeholder="How should we call you?"
-                    value={formData.display_name}
-                    onChange={(e) => setFormData({ ...formData, display_name: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-main-text/80 ml-1">Preferred Currency</label>
-                <div className="grid grid-cols-4 gap-2">
-                  {currencies.map((curr) => (
-                    <button
-                      key={curr.value}
-                      type="button"
-                      onClick={() => setFormData({ ...formData, currency: curr.value })}
-                      className={`py-3 rounded-xl border transition-all text-lg font-bold ${
-                        formData.currency === curr.value
-                          ? 'bg-gold/20 border-gold text-gold'
-                          : 'bg-main-text/5 border-main-text/10 text-muted-text hover:border-gold/30'
-                      }`}
+                
+                {signUpSteps[signUpStep].type === 'select' ? (
+                  <div className="relative">
+                    <select
+                      value={formData.currency}
+                      onChange={(e) => setFormData({ ...formData, currency: e.target.value })}
+                      className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 px-4 focus:outline-none focus:border-gold/50 transition-all text-main-text appearance-none cursor-pointer"
                     >
-                      {curr.value}
-                    </button>
-                  ))}
-                </div>
+                      {currencies.map((curr) => (
+                        <option key={curr.value} value={curr.value} className="bg-navy-900 text-main-text">
+                          {curr.label}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-muted-text">
+                      <ArrowLeft className="-rotate-90" size={18} />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="relative">
+                    {signUpSteps[signUpStep].icon && React.createElement(signUpSteps[signUpStep].icon as any, { className: "absolute left-4 top-1/2 -translate-y-1/2 text-muted-text", size: 18 })}
+                    <input
+                      type={signUpSteps[signUpStep].type}
+                      required={!signUpSteps[signUpStep].optional}
+                      className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                      placeholder={signUpSteps[signUpStep].placeholder}
+                      value={formData[signUpSteps[signUpStep].field as keyof typeof formData]}
+                      onChange={(e) => setFormData({ ...formData, [signUpSteps[signUpStep].field]: e.target.value })}
+                      onKeyDown={(e) => e.key === 'Enter' && handleNextStep()}
+                      autoFocus
+                    />
+                  </div>
+                )}
               </div>
-            </>
-          )}
 
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-main-text/80 ml-1">Email Address</label>
-            <div className="relative">
-              <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={18} />
-              <input
-                type="email"
-                required
-                className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
-                placeholder="Enter your email"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              />
-            </div>
-          </div>
+              {error && (
+                <motion.p 
+                  initial={{ opacity: 0, y: -10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="text-red-400 text-sm text-center"
+                >
+                  {error}
+                </motion.p>
+              )}
 
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-main-text/80 ml-1">Password</label>
-            <div className="relative">
-              <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={18} />
-              <input
-                type="password"
-                required
-                className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
-                placeholder="••••••••"
-                value={formData.password}
-                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-              />
-            </div>
-          </div>
-
-          {error && (
-            <motion.p 
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="text-red-400 text-sm text-center"
-            >
-              {error}
-            </motion.p>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-gradient-to-r from-gold to-orange-accent text-navy-900 font-bold py-4 rounded-2xl flex items-center justify-center space-x-2 hover:opacity-90 transition-all disabled:opacity-50"
-          >
-            {loading ? (
-              <Loader2 className="animate-spin" size={20} />
-            ) : (
-              <>
-                {isLogin ? <LogIn size={20} /> : <UserPlus size={20} />}
-                <span>{isLogin ? 'Login' : 'Create Account'}</span>
-              </>
-            )}
-          </button>
-        </form>
+              <div className="flex gap-4">
+                <button
+                  type="button"
+                  onClick={handlePrevStep}
+                  className="flex-1 bg-main-text/5 text-main-text font-bold py-4 rounded-2xl hover:bg-main-text/10 transition-all"
+                >
+                  Back
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNextStep}
+                  disabled={loading}
+                  className="flex-[2] bg-gradient-to-r from-gold to-orange-accent text-navy-900 font-bold py-4 rounded-2xl flex items-center justify-center space-x-2 hover:opacity-90 transition-all disabled:opacity-50"
+                >
+                  {loading ? (
+                    <Loader2 className="animate-spin" size={20} />
+                  ) : (
+                    <span>{signUpStep === signUpSteps.length - 1 ? 'Create Account' : 'Continue'}</span>
+                  )}
+                </button>
+              </div>
+            </motion.div>
+          </AnimatePresence>
+        )}
 
         <div className="mt-8 text-center">
           <button

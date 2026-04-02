@@ -29,6 +29,7 @@ import { Transaction, Goal, UserStats } from '../types';
 import { format, startOfMonth, subMonths } from 'date-fns';
 import { GoogleGenAI } from "@google/genai";
 import { api } from '../services/api';
+import { formatCurrency } from '../utils/format';
 
 interface InsightsProps {
   transactions: Transaction[];
@@ -235,7 +236,7 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
                       <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }} />
                       <span className="text-sm text-main-text">{item.name}</span>
                     </div>
-                    <span className="text-sm font-bold text-main-text">${item.value.toLocaleString()}</span>
+                    <span className="text-sm font-bold text-main-text">{formatCurrency(item.value, userStats)}</span>
                   </div>
                 ))}
                 {pieData.length === 0 && (
@@ -280,7 +281,7 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
               <BarChart data={monthlyData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
                 <XAxis dataKey="name" stroke="var(--color-muted-text)" fontSize={12} tickLine={false} axisLine={false} />
-                <YAxis stroke="var(--color-muted-text)" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `$${value}`} />
+                <YAxis stroke="var(--color-muted-text)" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => formatCurrency(value, userStats)} />
                 <Tooltip 
                   contentStyle={{ 
                     backgroundColor: 'var(--color-bg-secondary)', 

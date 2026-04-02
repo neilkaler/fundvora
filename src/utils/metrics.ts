@@ -52,7 +52,55 @@ export function calculateFinancialMetrics(transactions: Transaction[], goals: Go
   const goalProgress = goals.length > 0 
     ? (goals.reduce((acc, g) => acc + (g.current_amount / g.target_amount), 0) / goals.length) * 100 
     : 0;
-  const savingsRate = totalIncome > 0 ? ((totalIncome - totalExpense) / totalIncome) * 100 : 0;
+  const currentDate = new Date();
+  const currentMonth = currentDate.getMonth();
+  const currentYear = currentDate.getFullYear();
+
+  // Helper to get calendar month data
+  const getMonthData = (m: number, y: number) => {
+    const monthTransactions = transactions.filter(t => {
+      const d = new Date(t.date);
+      return d.getMonth() === m && d.getFullYear() === y;
+    });
+    const mIncome = monthTransactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
+    const mExpense = monthTransactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
+    return { income: mIncome, expense: mExpense };
+  };
+
+  const currentMonthData = getMonthData(currentMonth, currentYear);
+  
+  // Savings Rate Logic: Don't update until new income is added in a new month
+  let effectiveSavingsRate = 0;
+  if (currentMonthData.income > 0) {
+    effectiveSavingsRate = ((currentMonthData.income - currentMonthData.expense) / currentMonthData.income) * 100;
+  } else {
+    // No income this month yet. Look for the most recent month with income.
+    let lookbackMonth = currentMonth;
+    let lookbackYear = currentYear;
+    let found = false;
+    
+    // Look back up to 6 months
+    for (let i = 0; i < 6; i++) {
+      lookbackMonth--;
+      if (lookbackMonth < 0) {
+        lookbackMonth = 11;
+        lookbackYear--;
+      }
+      const data = getMonthData(lookbackMonth, lookbackYear);
+      if (data.income > 0) {
+        effectiveSavingsRate = ((data.income - data.expense) / data.income) * 100;
+        found = true;
+        break;
+      }
+    }
+    
+    if (!found) {
+      // Fallback to lifetime if no monthly data found
+      effectiveSavingsRate = totalIncome > 0 ? ((totalIncome - totalExpense) / totalIncome) * 100 : 0;
+    }
+  }
+
+  const savingsRate = effectiveSavingsRate;
   const disciplineScore = Math.min(100, Math.max(0, (savingsRate * 0.5) + (goalProgress * 0.5)));
   let disciplineDesc = "Exceptional financial discipline and goal focus.";
   if (disciplineScore < 40) disciplineDesc = "Struggling with consistency. Focus on automated savings.";

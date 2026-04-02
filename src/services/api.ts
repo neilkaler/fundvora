@@ -1,4 +1,4 @@
-import { AuthResponse, Goal, Transaction, User, Alert, Badge, UserStats, FriendRequest, Challenge, ShopItem } from "../types";
+import { AuthResponse, Goal, Transaction, User, Alert, Badge, UserStats, FriendRequest, Challenge, ShopItem, SavingsVault } from "../types";
 import { supabaseService } from "./supabaseService";
 
 const API_BASE = "/api";
@@ -20,17 +20,24 @@ const safeFetch = async (url: string, options?: RequestInit, retryCount = 0) => 
     return await fetch(url, options);
   } catch (err: any) {
     const msg = err.message || String(err);
-    const isNetworkError = msg.includes("Failed to fetch") || 
-                          msg.includes("Load failed") || 
-                          msg.includes("TypeError: fetch") || 
-                          msg.includes("net::ERR") ||
-                          msg.includes("NetworkError") ||
-                          msg.includes("Aborted") ||
-                          msg.includes("connection") ||
-                          msg.includes("timeout") ||
-                          msg.includes("unreachable") ||
-                          msg.includes("dns") ||
-                          msg.includes("proxy");
+    const isNetworkError = msg.toLowerCase().includes("failed to fetch") || 
+                          msg.toLowerCase().includes("load failed") || 
+                          msg.toLowerCase().includes("typeerror: fetch") || 
+                          msg.toLowerCase().includes("net::err") ||
+                          msg.toLowerCase().includes("networkerror") ||
+                          msg.toLowerCase().includes("aborted") ||
+                          msg.toLowerCase().includes("connection") ||
+                          msg.toLowerCase().includes("timeout") ||
+                          msg.toLowerCase().includes("unreachable") ||
+                          msg.toLowerCase().includes("dns") ||
+                          msg.toLowerCase().includes("proxy") ||
+                          msg.toLowerCase().includes("socket") ||
+                          msg.toLowerCase().includes("econnrefused") ||
+                          msg.toLowerCase().includes("econnreset") ||
+                          msg.toLowerCase().includes("etimedout") ||
+                          msg.toLowerCase().includes("enotfound");
+    
+    console.warn(`safeFetch error [retry ${retryCount}]:`, msg);
     
     if (isNetworkError && retryCount < 5) {
       const delay = Math.min(1000 * Math.pow(2, retryCount), 10000); // Exponential backoff
@@ -155,6 +162,7 @@ export const api = {
       return handleResponse(res);
     },
     deleteAccount: async (data: { password: string }): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.auth.deleteAccount(data);
       const res = await safeFetch(`${API_BASE}/user/delete-account`, {
         method: "POST",
         headers: getHeaders(true),
@@ -316,11 +324,7 @@ export const api = {
       return handleResponse(res);
     },
     trackTool: async (): Promise<void> => {
-      if (isSupabaseConfigured) {
-        const stats = await supabaseService.userStats.get();
-        await supabaseService.userStats.update({ tools_used_count: (stats.tools_used_count || 0) + 1 });
-        return;
-      }
+      if (isSupabaseConfigured) return supabaseService.userStats.trackTool();
       const res = await safeFetch(`${API_BASE}/user-stats/track-tool`, {
         method: "POST",
         headers: getHeaders(true),
@@ -351,6 +355,15 @@ export const api = {
       });
       return handleResponse(res);
     },
+    setTitle: async (title: string): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.shop.setTitle(title);
+      const res = await safeFetch(`${API_BASE}/user/set-title`, {
+        method: "POST",
+        headers: getHeaders(true),
+        body: JSON.stringify({ title }),
+      });
+      return handleResponse(res);
+    }
   },
   social: {
     searchUsers: async (query: string): Promise<User[]> => {
@@ -401,32 +414,135 @@ export const api = {
     },
     getReferralCode: async (): Promise<string> => {
       if (isSupabaseConfigured) return supabaseService.social.getReferralCode();
-      return "REF123";
+      const res = await safeFetch(`${API_BASE}/social/referral-code`, {
+        headers: getHeaders(),
+      });
+      const data = await handleResponse(res);
+      return data.code;
     },
     getWeeklyRecap: async (): Promise<any> => {
       if (isSupabaseConfigured) return supabaseService.social.getWeeklyRecap();
       return null;
     },
-    getPartnerships: async (): Promise<any[]> => {
-      if (isSupabaseConfigured) return supabaseService.social.getPartnerships();
-      return [];
-    },
-    createPartnership: async (partnerId: string, goalAmount: number): Promise<void> => {
-      if (isSupabaseConfigured) return supabaseService.social.createPartnership(partnerId, goalAmount);
-      return Promise.resolve();
-    },
     getCrews: async (): Promise<any[]> => {
       if (isSupabaseConfigured) return supabaseService.social.getCrews();
-      return [];
+      const res = await safeFetch(`${API_BASE}/social/crews`, { headers: getHeaders() });
+      return handleResponse(res);
     },
-    createCrew: async (name: string): Promise<void> => {
-      if (isSupabaseConfigured) return supabaseService.social.createCrew(name);
-      return Promise.resolve();
+    getMyCrew: async (): Promise<any> => {
+      if (isSupabaseConfigured) return supabaseService.social.getMyCrew();
+      const res = await safeFetch(`${API_BASE}/social/crews/my`, { headers: getHeaders() });
+      return handleResponse(res);
+    },
+    getCrewInvites: async (): Promise<any[]> => {
+      if (isSupabaseConfigured) return supabaseService.social.getCrewInvites();
+      const res = await safeFetch(`${API_BASE}/social/crews/invites`, { headers: getHeaders() });
+      return handleResponse(res);
+    },
+    respondToCrewInvite: async (id: string | number, status: 'accepted' | 'rejected'): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.social.respondToCrewInvite(id, status);
+      const res = await safeFetch(`${API_BASE}/social/crews/invites/${id}`, {
+        method: "PATCH",
+        headers: getHeaders(true),
+        body: JSON.stringify({ status }),
+      });
+      return handleResponse(res);
+    },
+    updateCrew: async (crewId: string | number, updates: { motto?: string; badge_url?: string; banner_url?: string }): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.social.updateCrew(crewId, updates);
+      const res = await safeFetch(`${API_BASE}/social/crews/${crewId}`, {
+        method: "PATCH",
+        headers: getHeaders(true),
+        body: JSON.stringify(updates),
+      });
+      return handleResponse(res);
+    },
+    updateMemberRole: async (crewId: string | number, userId: string | number, newRole: string): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.social.updateMemberRole(crewId, userId, newRole);
+      const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/members/${userId}/role`, {
+        method: "PATCH",
+        headers: getHeaders(true),
+        body: JSON.stringify({ role: newRole }),
+      });
+      return handleResponse(res);
+    },
+    kickMember: async (crewId: string | number, userId: string | number): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.social.kickMember(crewId, userId);
+      const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/members/${userId}`, {
+        method: "DELETE",
+        headers: getHeaders(true),
+      });
+      return handleResponse(res);
+    },
+    createCrew: async (name: string, tag: string, motto: string, badge_url?: string, banner_url?: string): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.social.createCrew(name, tag, motto, badge_url, banner_url);
+      const res = await safeFetch(`${API_BASE}/social/crews`, {
+        method: "POST",
+        headers: getHeaders(true),
+        body: JSON.stringify({ name, tag, motto, badge_url, banner_url }),
+      });
+      return handleResponse(res);
     },
     joinCrew: async (crewId: string): Promise<void> => {
       if (isSupabaseConfigured) return supabaseService.social.joinCrew(crewId);
+      const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/join`, {
+        method: "POST",
+        headers: getHeaders(),
+      });
+      return handleResponse(res);
+    },
+    deleteCrewByTag: async (tag: string): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.social.deleteCrewByTag(tag);
       return Promise.resolve();
-    }
+    },
+    leaveCrew: async (crewId: string): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.social.leaveCrew(crewId);
+      const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/leave`, {
+        method: "POST",
+        headers: getHeaders(true),
+      });
+      return handleResponse(res);
+    },
+    inviteToCrew: async (crewId: string | number, userId: string | number): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.social.inviteToCrew(crewId, userId);
+      const res = await safeFetch(`${API_BASE}/social/crews/invite`, {
+        method: "POST",
+        headers: getHeaders(true),
+        body: JSON.stringify({ crew_id: crewId, user_id: userId }),
+      });
+      return handleResponse(res);
+    },
+    deleteCrew: async (crewId: string): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.social.deleteCrew(crewId);
+      const res = await safeFetch(`${API_BASE}/social/crews/${crewId}`, {
+        method: "DELETE",
+        headers: getHeaders(),
+      });
+      return handleResponse(res);
+    },
+    forceDeleteCrew: async (tag: string): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.social.forceDeleteCrew(tag);
+      return Promise.resolve();
+    },
+    getCrewChat: async (crewId: string | number): Promise<any[]> => {
+      if (isSupabaseConfigured) return supabaseService.social.getCrewChat(crewId);
+      const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/chat`, { headers: getHeaders() });
+      return handleResponse(res);
+    },
+    sendCrewChat: async (crewId: string | number, message: string): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.social.sendCrewChat(crewId, message);
+      const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/chat`, {
+        method: "POST",
+        headers: getHeaders(true),
+        body: JSON.stringify({ message }),
+      });
+      return handleResponse(res);
+    },
+    getCrewFeed: async (crewId: string | number): Promise<any[]> => {
+      if (isSupabaseConfigured) return supabaseService.social.getCrewFeed(crewId);
+      const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/feed`, { headers: getHeaders() });
+      return handleResponse(res);
+    },
   },
   challenges: {
     list: async (): Promise<Challenge[]> => {
@@ -443,12 +559,12 @@ export const api = {
       });
       return handleResponse(res);
     },
-    complete: async (id: string | number, score: number): Promise<void> => {
-      if (isSupabaseConfigured) return supabaseService.challenges.complete(id, score);
+    complete: async (id: string | number, score: number, taunt?: string): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.challenges.complete(id, score, taunt);
       const res = await safeFetch(`${API_BASE}/challenges/${id}/complete`, {
         method: "PATCH",
         headers: getHeaders(true),
-        body: JSON.stringify({ score }),
+        body: JSON.stringify({ score, taunt }),
       });
       return handleResponse(res);
     },
@@ -463,7 +579,25 @@ export const api = {
   },
   shop: {
     seedShop: async (): Promise<void> => {
-      if (isSupabaseConfigured) return supabaseService.shop.seedShop();
+      if (isSupabaseConfigured) {
+        try {
+          await supabaseService.shop.seedShop();
+        } catch (e) {
+          console.warn("Client-side seeding failed, trying backend...", e);
+        }
+      }
+      
+      try {
+        const res = await safeFetch(`${API_BASE}/admin/seed-shop`, {
+          method: "POST",
+          headers: getHeaders(true)
+        });
+        if (res.ok) {
+          console.log("Backend seeding successful");
+        }
+      } catch (e) {
+        console.error("Backend seeding failed too:", e);
+      }
     },
     listItems: async (): Promise<any[]> => {
       if (isSupabaseConfigured) return supabaseService.shop.listItems();
@@ -493,6 +627,33 @@ export const api = {
       });
       return handleResponse(res);
     },
+    setTaunt: async (taunt: string): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.shop.setTaunt(taunt);
+      const res = await safeFetch(`${API_BASE}/user/set-taunt`, {
+        method: "POST",
+        headers: getHeaders(true),
+        body: JSON.stringify({ taunt }),
+      });
+      return handleResponse(res);
+    },
+    setTitle: async (title: string): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.shop.setTitle(title);
+      const res = await safeFetch(`${API_BASE}/user/set-title`, {
+        method: "POST",
+        headers: getHeaders(true),
+        body: JSON.stringify({ title }),
+      });
+      return handleResponse(res);
+    },
+    setCrewIdentity: async (type: 'banner' | 'badge', imageUrl: string): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.shop.setCrewIdentity(type, imageUrl);
+      const res = await safeFetch(`${API_BASE}/crews/set-identity`, {
+        method: "POST",
+        headers: getHeaders(true),
+        body: JSON.stringify({ type, imageUrl }),
+      });
+      return handleResponse(res);
+    },
   },
   subscriptions: {
     list: async (): Promise<any[]> => {
@@ -518,4 +679,29 @@ export const api = {
       return handleResponse(res);
     },
   },
+  vaults: {
+    getSavingsVaults: async (): Promise<SavingsVault[]> => {
+      if (isSupabaseConfigured) return supabaseService.vaults.getSavingsVaults();
+      const res = await safeFetch(`${API_BASE}/social/savings-vaults`, { headers: getHeaders() });
+      return handleResponse(res);
+    },
+    createSavingsVault: async (name: string, target_amount: number, type: string = 'Trip', deadline: string = ''): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.vaults.createSavingsVault(name, target_amount, type, deadline);
+      const res = await safeFetch(`${API_BASE}/social/savings-vaults`, {
+        method: "POST",
+        headers: getHeaders(true),
+        body: JSON.stringify({ name, target_amount, type, deadline }),
+      });
+      return handleResponse(res);
+    },
+    contributeToSavingsVault: async (vaultId: string | number, amount: number): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.vaults.contributeToSavingsVault(vaultId, amount);
+      const res = await safeFetch(`${API_BASE}/social/savings-vaults/${vaultId}/contribute`, {
+        method: "POST",
+        headers: getHeaders(true),
+        body: JSON.stringify({ amount }),
+      });
+      return handleResponse(res);
+    }
+  }
 };

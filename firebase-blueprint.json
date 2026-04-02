@@ -1,0 +1,142 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Represents a user of the application.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "description": "Unique username." },
+        "display_name": { "type": "string", "description": "Display name." },
+        "current_avatar": { "type": "string", "description": "URL to the current avatar." },
+        "xp": { "type": "integer", "description": "Total experience points." },
+        "level": { "type": "integer", "description": "Current level." },
+        "current_taunt": { "type": "string", "description": "Current taunt message." },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["username", "display_name"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "A financial transaction.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "description": "User ID." },
+        "amount": { "type": "number" },
+        "category": { "type": "string" },
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "description": { "type": "string" },
+        "date": { "type": "string", "format": "date-time" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["user_id", "amount", "type", "date"]
+    },
+    "Goal": {
+      "title": "Goal",
+      "description": "A financial goal.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string" },
+        "name": { "type": "string" },
+        "target_amount": { "type": "number" },
+        "current_amount": { "type": "number" },
+        "deadline": { "type": "string", "format": "date-time" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["user_id", "name", "target_amount"]
+    },
+    "Crew": {
+      "title": "Crew",
+      "description": "A social group or crew.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "tag": { "type": "string" },
+        "founder_id": { "type": "string" },
+        "description": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "founder_id"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "A request to be friends.",
+      "type": "object",
+      "properties": {
+        "sender_id": { "type": "string" },
+        "receiver_id": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sender_id", "receiver_id", "status"]
+    },
+    "Challenge": {
+      "title": "Challenge",
+      "description": "A challenge between users.",
+      "type": "object",
+      "properties": {
+        "sender_id": { "type": "string" },
+        "receiver_id": { "type": "string" },
+        "type": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "completed", "rejected"] },
+        "sender_score": { "type": "integer" },
+        "receiver_score": { "type": "integer" },
+        "data": { "type": "object" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sender_id", "receiver_id", "type", "status"]
+    },
+    "SavingsVault": {
+      "title": "SavingsVault",
+      "description": "A collaborative savings vault.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "target_amount": { "type": "number" },
+        "current_amount": { "type": "number" },
+        "creator_id": { "type": "string" },
+        "type": { "type": "string" },
+        "deadline": { "type": "string", "format": "date-time" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "target_amount", "creator_id"]
+    },
+    "SavingsVaultContribution": {
+      "title": "SavingsVaultContribution",
+      "description": "A contribution to a savings vault.",
+      "type": "object",
+      "properties": {
+        "vault_id": { "type": "string" },
+        "user_id": { "type": "string" },
+        "amount": { "type": "number" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["vault_id", "user_id", "amount"]
+    },
+    "ShopItem": {
+      "title": "ShopItem",
+      "description": "An item in the XP shop.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "price": { "type": "integer" },
+        "image_url": { "type": "string" },
+        "type": { "type": "string" },
+        "min_xp": { "type": "integer" },
+        "description": { "type": "string" }
+      },
+      "required": ["name", "price", "type"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "User", "description": "User profiles." },
+    "/users/{userId}/transactions/{transactionId}": { "schema": "Transaction", "description": "User transactions." },
+    "/users/{userId}/goals/{goalId}": { "schema": "Goal", "description": "User goals." },
+    "/crews/{crewId}": { "schema": "Crew", "description": "Crew definitions." },
+    "/friend_requests/{requestId}": { "schema": "FriendRequest", "description": "Friend requests." },
+    "/challenges/{challengeId}": { "schema": "Challenge", "description": "Challenges." },
+    "/savings_vaults/{vaultId}": { "schema": "SavingsVault", "description": "Savings vaults." },
+    "/savings_vaults/{vaultId}/contributions/{contributionId}": { "schema": "SavingsVaultContribution", "description": "Vault contributions." },
+    "/shop_items/{itemId}": { "schema": "ShopItem", "description": "Shop items." }
+  }
+}

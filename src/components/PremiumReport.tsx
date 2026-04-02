@@ -5,6 +5,7 @@ import autoTable from 'jspdf-autotable';
 import { FileText, Download, Lock, Crown, Shield, Zap, Target, Eye, Brain, Check, X, TrendingUp, BarChart3, Activity, Gauge, TrendingDown } from 'lucide-react';
 import { Transaction, Goal, UserStats } from '../types';
 import { format } from 'date-fns';
+import { formatCurrency } from '../utils/format';
 
 interface PremiumReportProps {
   transactions: Transaction[];
@@ -41,9 +42,9 @@ export default function PremiumReport({ transactions, goals, userStats, isPremiu
       startY: 50,
       head: [['Metric', 'Value']],
       body: [
-        ['Total Income', `$${totalIncome.toLocaleString()}`],
-        ['Total Expenses', `$${totalExpenses.toLocaleString()}`],
-        ['Net Balance', `$${balance.toLocaleString()}`],
+        ['Total Income', formatCurrency(totalIncome, userStats)],
+        ['Total Expenses', formatCurrency(totalExpenses, userStats)],
+        ['Net Balance', formatCurrency(balance, userStats)],
         ['Active Goals', goals.length.toString()],
       ],
       theme: 'striped',
@@ -89,7 +90,7 @@ export default function PremiumReport({ transactions, goals, userStats, isPremiu
         format(new Date(t.date), 'yyyy-MM-dd'),
         t.category,
         t.type.toUpperCase(),
-        `$${t.amount.toLocaleString()}`,
+        formatCurrency(t.amount, userStats),
         t.note || '-'
       ]),
       theme: 'striped',
@@ -208,7 +209,7 @@ function MetricCard({ icon: Icon, title, value, description, color }: any) {
   }[color as 'teal' | 'orange' | 'gold'];
 
   return (
-    <div className="bg-main-text/5 rounded-2xl p-6 border border-main-text/5 hover:border-main-text/10 transition-all">
+    <div className="bg-white/5 rounded-2xl p-6 border border-white/5 hover:border-white/10 transition-all">
       <div className="flex items-center space-x-3 mb-4">
         <div className={`p-2 rounded-lg ${colors}`}>
           <Icon size={20} />

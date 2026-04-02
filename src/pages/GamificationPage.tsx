@@ -115,22 +115,6 @@ export default function GamificationPage({ transactions, goals, userStats, onRef
           <h2 className="text-3xl font-display font-bold text-main-text">Achievements</h2>
           <p className="text-muted-text">Unlock badges and reach new financial heights.</p>
         </div>
-        <div className="flex items-center space-x-6">
-          <div className="flex items-center space-x-4 glass rounded-2xl px-6 py-3 border border-gold/20">
-            <Zap className="text-gold" size={24} />
-            <div>
-              <p className="text-xs text-muted-text uppercase font-bold tracking-wider">XP</p>
-              <p className="text-xl font-display font-bold text-gold">{userStats?.xp || 0}</p>
-            </div>
-          </div>
-          <div className="flex items-center space-x-4 glass rounded-2xl px-6 py-3">
-            <Flame className="text-orange-accent" size={24} />
-            <div>
-              <p className="text-xs text-muted-text uppercase font-bold">Streak</p>
-              <p className="text-xl font-display font-bold text-main-text">{userStats?.streak_days || 0}</p>
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* Badges Grid */}

@@ -1,0 +1,299 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId
+    // Fields:
+    //   - username: string (required)
+    //   - display_name: string (required)
+    //   - current_avatar: string (optional)
+    //   - xp: number (optional)
+    //   - level: number (optional)
+    //   - current_taunt: string (optional)
+    //   - created_at: timestamp (optional)
+    //
+    // Collection: users/{userId}/transactions
+    // Document ID: transactionId
+    // Fields:
+    //   - user_id: string (required, must match userId)
+    //   - amount: number (required)
+    //   - category: string (optional)
+    //   - type: string (required, 'income' or 'expense')
+    //   - description: string (optional)
+    //   - date: timestamp (required)
+    //   - created_at: timestamp (optional)
+    //
+    // Collection: users/{userId}/goals
+    // Document ID: goalId
+    // Fields:
+    //   - user_id: string (required, must match userId)
+    //   - name: string (required)
+    //   - target_amount: number (required)
+    //   - current_amount: number (optional)
+    //   - deadline: timestamp (optional)
+    //   - created_at: timestamp (optional)
+    //
+    // Collection: crews
+    // Document ID: crewId
+    // Fields:
+    //   - name: string (required)
+    //   - tag: string (optional)
+    //   - founder_id: string (required)
+    //   - description: string (optional)
+    //   - created_at: timestamp (optional)
+    //
+    // Collection: friend_requests
+    // Document ID: requestId
+    // Fields:
+    //   - sender_id: string (required)
+    //   - receiver_id: string (required)
+    //   - status: string (required, 'pending', 'accepted', 'rejected')
+    //   - created_at: timestamp (optional)
+    //
+    // Collection: challenges
+    // Document ID: challengeId
+    // Fields:
+    //   - sender_id: string (required)
+    //   - receiver_id: string (required)
+    //   - type: string (required)
+    //   - status: string (required, 'pending', 'accepted', 'completed', 'rejected')
+    //   - sender_score: number (optional)
+    //   - receiver_score: number (optional)
+    //   - data: map (optional)
+    //   - created_at: timestamp (optional)
+    //   - updated_at: timestamp (optional)
+    //
+    // Collection: savings_vaults
+    // Document ID: vaultId
+    // Fields:
+    //   - name: string (required)
+    //   - target_amount: number (required)
+    //   - current_amount: number (optional)
+    //   - creator_id: string (required)
+    //   - type: string (optional)
+    //   - deadline: timestamp (optional)
+    //   - created_at: timestamp (optional)
+    //
+    // Collection: savings_vaults/{vaultId}/contributions
+    // Document ID: contributionId
+    // Fields:
+    //   - vault_id: string (required, must match vaultId)
+    //   - user_id: string (required)
+    //   - amount: number (required)
+    //   - created_at: timestamp (optional)
+    //
+    // Collection: shop_items
+    // Document ID: itemId
+    // Fields:
+    //   - name: string (required)
+    //   - price: number (required)
+    //   - image_url: string (optional)
+    //   - type: string (required)
+    //   - min_xp: number (optional)
+    //   - description: string (optional)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "kalerneil@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasRequiredFields(['username', 'display_name']) &&
+        data.username is string && data.username.size() > 0 && data.username.size() < 50 &&
+        data.display_name is string && data.display_name.size() > 0 && data.display_name.size() < 100 &&
+        (!('current_avatar' in data) || isValidUrl(data.current_avatar)) &&
+        (!('xp' in data) || data.xp is int) &&
+        (!('level' in data) || data.level is int) &&
+        (!('current_taunt' in data) || (data.current_taunt is string && data.current_taunt.size() < 200));
+    }
+
+    function isValidTransaction(data) {
+      return hasRequiredFields(['user_id', 'amount', 'type', 'date']) &&
+        data.user_id is string &&
+        data.amount is number &&
+        data.type in ['income', 'expense'] &&
+        data.date is timestamp &&
+        (!('category' in data) || (data.category is string && data.category.size() < 50)) &&
+        (!('description' in data) || (data.description is string && data.description.size() < 500));
+    }
+
+    function isValidGoal(data) {
+      return hasRequiredFields(['user_id', 'name', 'target_amount']) &&
+        data.user_id is string &&
+        data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+        data.target_amount is number && data.target_amount > 0 &&
+        (!('current_amount' in data) || data.current_amount is number) &&
+        (!('deadline' in data) || data.deadline is timestamp);
+    }
+
+    function isValidCrew(data) {
+      return hasRequiredFields(['name', 'founder_id']) &&
+        data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+        data.founder_id is string &&
+        (!('tag' in data) || (data.tag is string && data.tag.size() <= 4)) &&
+        (!('description' in data) || (data.description is string && data.description.size() < 500));
+    }
+
+    function isValidFriendRequest(data) {
+      return hasRequiredFields(['sender_id', 'receiver_id', 'status']) &&
+        data.sender_id is string &&
+        data.receiver_id is string &&
+        data.status in ['pending', 'accepted', 'rejected'];
+    }
+
+    function isValidChallenge(data) {
+      return hasRequiredFields(['sender_id', 'receiver_id', 'type', 'status']) &&
+        data.sender_id is string &&
+        data.receiver_id is string &&
+        data.type is string &&
+        data.status in ['pending', 'accepted', 'completed', 'rejected'] &&
+        (!('sender_score' in data) || data.sender_score is int) &&
+        (!('receiver_score' in data) || data.receiver_score is int) &&
+        (!('data' in data) || data.data is map);
+    }
+
+    function isValidSavingsVault(data) {
+      return hasRequiredFields(['name', 'target_amount', 'creator_id']) &&
+        data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+        data.target_amount is number && data.target_amount > 0 &&
+        data.creator_id is string &&
+        (!('current_amount' in data) || data.current_amount is number) &&
+        (!('type' in data) || data.type is string) &&
+        (!('deadline' in data) || data.deadline is timestamp);
+    }
+
+    function isValidContribution(data) {
+      return hasRequiredFields(['vault_id', 'user_id', 'amount']) &&
+        data.vault_id is string &&
+        data.user_id is string &&
+        data.amount is number && data.amount > 0;
+    }
+
+    function isValidShopItem(data) {
+      return hasRequiredFields(['name', 'price', 'type']) &&
+        data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+        data.price is int && data.price >= 0 &&
+        data.type is string &&
+        (!('image_url' in data) || isValidUrl(data.image_url)) &&
+        (!('min_xp' in data) || data.min_xp is int) &&
+        (!('description' in data) || (data.description is string && data.description.size() < 500));
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data) && 
+                      request.resource.data.role == resource.data.role;
+      allow delete: if isAdmin();
+
+      match /transactions/{transactionId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidTransaction(request.resource.data) && request.resource.data.user_id == userId;
+        allow update: if isOwner(userId) && isValidTransaction(request.resource.data) && request.resource.data.user_id == userId;
+        allow delete: if isOwner(userId);
+      }
+
+      match /goals/{goalId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidGoal(request.resource.data) && request.resource.data.user_id == userId;
+        allow update: if isOwner(userId) && isValidGoal(request.resource.data) && request.resource.data.user_id == userId;
+        allow delete: if isOwner(userId);
+      }
+      
+      match /inventory/{inventoryId} {
+        allow read: if isOwner(userId);
+        allow write: if isOwner(userId);
+      }
+    }
+
+    match /crews/{crewId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidCrew(request.resource.data) && request.resource.data.founder_id == request.auth.uid;
+      allow update: if isAuthenticated() && (resource.data.founder_id == request.auth.uid || isAdmin()) && isValidCrew(request.resource.data);
+      allow delete: if isAdmin() || resource.data.founder_id == request.auth.uid;
+    }
+
+    match /friend_requests/{requestId} {
+      allow read: if isAuthenticated() && (resource.data.sender_id == request.auth.uid || resource.data.receiver_id == request.auth.uid);
+      allow create: if isAuthenticated() && isValidFriendRequest(request.resource.data) && request.resource.data.sender_id == request.auth.uid;
+      allow update: if isAuthenticated() && (resource.data.sender_id == request.auth.uid || resource.data.receiver_id == request.auth.uid) && isValidFriendRequest(request.resource.data);
+      allow delete: if isAuthenticated() && (resource.data.sender_id == request.auth.uid || resource.data.receiver_id == request.auth.uid);
+    }
+
+    match /challenges/{challengeId} {
+      allow read: if isAuthenticated() && (resource.data.sender_id == request.auth.uid || resource.data.receiver_id == request.auth.uid);
+      allow create: if isAuthenticated() && isValidChallenge(request.resource.data) && request.resource.data.sender_id == request.auth.uid;
+      allow update: if isAuthenticated() && (resource.data.sender_id == request.auth.uid || resource.data.receiver_id == request.auth.uid) && isValidChallenge(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /savings_vaults/{vaultId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidSavingsVault(request.resource.data) && request.resource.data.creator_id == request.auth.uid;
+      allow update: if isAuthenticated() && isValidSavingsVault(request.resource.data);
+      allow delete: if isAdmin() || resource.data.creator_id == request.auth.uid;
+
+      match /contributions/{contributionId} {
+        allow read: if isAuthenticated();
+        allow create: if isAuthenticated() && isValidContribution(request.resource.data) && request.resource.data.user_id == request.auth.uid;
+        allow update: if isAdmin();
+        allow delete: if isAdmin();
+      }
+    }
+
+    match /shop_items/{itemId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // Default deny
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

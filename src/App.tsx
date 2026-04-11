@@ -71,6 +71,7 @@ export default function App() {
   });
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [isSessionExpired, setIsSessionExpired] = useState(false);
   const [isFetching, setIsFetching] = useState(false);
   const lastFetchedRef = useRef<number>(0);
 
@@ -305,8 +306,15 @@ export default function App() {
                          msg.includes('session_not_found') ||
                          msg.includes('invalid refresh token');
       
-      // If it looks like a proxy error (HTML response) or a network error, don't logout
-      const isProxyError = msg.includes('<html>') || msg.includes('nginx') || msg.includes('cloudflare') || 
+      if (isAuthError) {
+        setIsSessionExpired(true);
+        setFetchError('Your session has expired. Please log in again.');
+        setLoading(false);
+        return;
+      }
+
+      setFetchError(msg);
+      setLoading(false);
                            msg.includes('failed to fetch') || msg.includes('network error') || 
                            msg.includes('load failed') || msg.includes('unreachable') || 
                            msg.includes('connection') || msg.includes('bad gateway') ||
@@ -484,17 +492,40 @@ export default function App() {
             <div className="bg-orange-accent/90 backdrop-blur-md text-white px-6 py-4 rounded-2xl shadow-2xl border border-white/20 flex items-center justify-between">
               <div className="flex items-center space-x-3">
                 <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
-                  <Loader2 className="animate-spin" size={16} />
+                  <Loader2 className={cn("animate-spin", isSessionExpired ? "text-red-400" : "text-white")} size={16} />
                 </div>
                 <p className="text-sm font-medium">{fetchError}</p>
               </div>
-              <button 
-                onClick={() => fetchData()}
-                className="bg-white text-orange-accent px-4 py-1.5 rounded-xl text-xs font-bold hover:bg-opacity-90 transition-all"
-              >
-                Retry
-              </button>
+              <div className="flex gap-2">
+                {isSessionExpired ? (
+                  <button 
+                    onClick={() => {
+                      handleLogout();
+                      setShowAuth(true);
+                    }}
+                    className="bg-white text-orange-accent px-4 py-1.5 rounded-xl text-xs font-bold hover:bg-opacity-90 transition-all"
+                  >
+                    Log In
+                  </button>
+                ) : (
+                  <button 
+                    onClick={() => fetchData(0, true)}
+                    className="bg-white text-orange-accent px-4 py-1.5 rounded-xl text-xs font-bold hover:bg-opacity-90 transition-all"
+                  >
+                    Retry
+                  </button>
+                )}
+              </div>
             </div>
+            
+            {!isSupabaseConfigured && window.location.hostname.includes('vercel.app') && (
+              <div className="mt-4 p-4 bg-amber-500/10 border border-amber-500/20 rounded-2xl text-left backdrop-blur-md">
+                <p className="text-[10px] font-bold text-amber-500 uppercase tracking-widest mb-1">Developer Note</p>
+                <p className="text-[10px] text-amber-400/80 leading-relaxed">
+                  Supabase is not configured. If you are the developer, please ensure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are set in your Vercel environment variables.
+                </p>
+              </div>
+            )}
           </div>
         )}
         <Toaster position="top-center" richColors />

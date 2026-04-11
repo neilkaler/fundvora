@@ -2099,6 +2099,37 @@ export const supabaseService = {
       });
     }
   },
+  storage: {
+    uploadImage: async (bucket: string, path: string, file: File | Blob): Promise<string> => {
+      return withRetry(async () => {
+        const { error: uploadError } = await supabase.storage
+          .from(bucket)
+          .upload(path, file, {
+            upsert: true,
+            contentType: file.type || 'image/png'
+          });
+
+        if (uploadError) {
+          if (uploadError.message.includes('bucket not found')) {
+            throw new Error(`Storage bucket '${bucket}' not found. Please create it in your Supabase dashboard and set it to 'Public'.`);
+          }
+          handleSupabaseError(uploadError);
+        }
+
+        const { data: { publicUrl } } = supabase.storage
+          .from(bucket)
+          .getPublicUrl(path);
+
+        return publicUrl;
+      });
+    },
+    getPublicUrl: (bucket: string, path: string): string => {
+      const { data: { publicUrl } } = supabase.storage
+        .from(bucket)
+        .getPublicUrl(path);
+      return publicUrl;
+    }
+  },
   challenges: {
     list: async (): Promise<any[]> => {
       return withRetry(async () => {

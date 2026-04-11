@@ -23,7 +23,7 @@ const handleResponse = async (res: Response) => {
     
     // If it's a 403, it might be a temporary proxy issue or a real forbidden error
     const text = await res.clone().text();
-    const isProxyError = text.includes('<html>') || text.includes('nginx') || text.includes('Cloudflare');
+    const isProxyError = text.includes('<html>') || text.includes('nginx') || text.includes('Cloudflare') || text.includes('Vercel');
 
     if (!isAuthPath && hasToken && !isProxyError) {
       console.warn(`${res.status} Unauthorized/Forbidden detected on protected route. Clearing session...`);
@@ -58,7 +58,7 @@ const handleResponse = async (res: Response) => {
       let errorMsg = json.error || json.message || (typeof json === 'string' ? json : text);
       
       // Map common auth errors to a consistent message
-      if (errorMsg.includes("Auth session missing") || errorMsg.includes("JWT expired") || errorMsg.includes("invalid claim") || errorMsg.includes("session_not_found")) {
+      if (errorMsg.includes("Auth session missing") || errorMsg.includes("JWT expired") || errorMsg.includes("invalid claim") || errorMsg.includes("session_not_found") || errorMsg.includes("Invalid Refresh Token")) {
         errorMsg = "Session expired. Please log in again.";
       }
       
@@ -690,4 +690,14 @@ export const api = {
       return handleResponse(res);
     },
   },
+  storage: {
+    uploadImage: async (bucket: string, path: string, file: File | Blob): Promise<string> => {
+      if (isSupabaseConfigured) return supabaseService.storage.uploadImage(bucket, path, file);
+      throw new Error("Storage is only supported with Supabase.");
+    },
+    getPublicUrl: (bucket: string, path: string): string => {
+      if (isSupabaseConfigured) return supabaseService.storage.getPublicUrl(bucket, path);
+      return "";
+    }
+  }
 };

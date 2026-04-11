@@ -302,6 +302,32 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
     }
   };
 
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 2 * 1024 * 1024) {
+        setError('Image size must be less than 2MB');
+        return;
+      }
+      setLoading(true);
+      setError('');
+      try {
+        toast.loading('Uploading avatar...', { id: 'avatar-upload' });
+        const avatarUrl = await api.storage.uploadImage('avatars', `profiles/${user.id}_${Date.now()}`, file);
+        await api.shop.setAvatar(avatarUrl);
+        toast.success('Avatar updated!', { id: 'avatar-upload' });
+        onRefresh();
+        setSuccess(true);
+        setTimeout(onClose, 1000);
+      } catch (err: any) {
+        toast.error(err.message, { id: 'avatar-upload' });
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+  };
+
   const handleSaveFrame = async () => {
     if (selectedFrame === userStats?.current_frame) {
       onClose();
@@ -507,7 +533,25 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
                   </div>
 
                   <div className="space-y-4">
-                    <label className="text-sm font-medium text-muted-text ml-1">Your Avatars</label>
+                    <div className="flex justify-between items-center ml-1">
+                      <label className="text-sm font-medium text-muted-text">Your Avatars</label>
+                      <div className="relative">
+                        <input 
+                          type="file"
+                          accept="image/*"
+                          onChange={handleAvatarUpload}
+                          className="hidden"
+                          id="avatar-upload-input"
+                        />
+                        <label 
+                          htmlFor="avatar-upload-input"
+                          className="flex items-center gap-2 text-[10px] font-bold text-gold uppercase tracking-widest cursor-pointer hover:opacity-80"
+                        >
+                          <Camera size={12} />
+                          Upload Custom
+                        </label>
+                      </div>
+                    </div>
                     <div className="grid grid-cols-5 gap-3">
                       {avatarInventory.map((item) => (
                         <button

@@ -86,33 +86,6 @@
       },
       "required": ["sender_id", "receiver_id", "type", "status"]
     },
-    "SavingsVault": {
-      "title": "SavingsVault",
-      "description": "A collaborative savings vault.",
-      "type": "object",
-      "properties": {
-        "name": { "type": "string" },
-        "target_amount": { "type": "number" },
-        "current_amount": { "type": "number" },
-        "creator_id": { "type": "string" },
-        "type": { "type": "string" },
-        "deadline": { "type": "string", "format": "date-time" },
-        "created_at": { "type": "string", "format": "date-time" }
-      },
-      "required": ["name", "target_amount", "creator_id"]
-    },
-    "SavingsVaultContribution": {
-      "title": "SavingsVaultContribution",
-      "description": "A contribution to a savings vault.",
-      "type": "object",
-      "properties": {
-        "vault_id": { "type": "string" },
-        "user_id": { "type": "string" },
-        "amount": { "type": "number" },
-        "created_at": { "type": "string", "format": "date-time" }
-      },
-      "required": ["vault_id", "user_id", "amount"]
-    },
     "ShopItem": {
       "title": "ShopItem",
       "description": "An item in the XP shop.",
@@ -126,6 +99,22 @@
         "description": { "type": "string" }
       },
       "required": ["name", "price", "type"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "A system or user notification.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "description": "Target user ID (or 'all' for system-wide)." },
+        "type": { "type": "string", "enum": ["friend_request", "challenge", "crew_invite", "alert", "update"] },
+        "category": { "type": "string", "enum": ["social", "duels", "crew", "system"] },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "data": { "type": "object" },
+        "is_read": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["user_id", "type", "category", "title", "message"]
     }
   },
   "firestore": {
@@ -135,8 +124,7 @@
     "/crews/{crewId}": { "schema": "Crew", "description": "Crew definitions." },
     "/friend_requests/{requestId}": { "schema": "FriendRequest", "description": "Friend requests." },
     "/challenges/{challengeId}": { "schema": "Challenge", "description": "Challenges." },
-    "/savings_vaults/{vaultId}": { "schema": "SavingsVault", "description": "Savings vaults." },
-    "/savings_vaults/{vaultId}/contributions/{contributionId}": { "schema": "SavingsVaultContribution", "description": "Vault contributions." },
-    "/shop_items/{itemId}": { "schema": "ShopItem", "description": "Shop items." }
+    "/shop_items/{itemId}": { "schema": "ShopItem", "description": "Shop items." },
+    "/notifications/{notificationId}": { "schema": "Notification", "description": "System and user notifications." }
   }
 }

@@ -6,16 +6,17 @@ import { clsx } from 'clsx';
 import { cn } from '../lib/utils';
 import { toPng, toBlob } from 'html-to-image';
 import { api } from '../services/api';
-import { User, FriendRequest, Challenge, UserStats, SavingsVault } from '../types';
+import { User, FriendRequest, Challenge, UserStats, Transaction, Goal } from '../types';
 import { UserPlus, Check, X, Search, Trophy, Swords, Loader2, RefreshCw, MessageSquare, Sparkles, Brain, Zap, Target, Shield, BarChart3, Clock, Activity, Share2, ArrowUpRight, Copy, Download, Image as ImageIcon, Gift, MessageCircle, Send, Camera, LogOut, Home, Users, Layout, Plus, ShoppingBag, Plane, ShieldAlert, Coins, Lock, Pencil, Settings } from 'lucide-react';
 import { DUEL_QUESTIONS } from '../constants/duelQuestions';
 import { calculateFinancialMetrics } from '../utils/metrics';
-import { Transaction, Goal } from '../types';
+import UserAvatar from '../components/Social/UserAvatar';
 
-const CREW_ICONS = ["🛡️", "⚔️", "💎", "💰", "🦁", "🦅", "🐉", "🐺", "⚡", "🔥", "🌊", "🌪️"];
+const CREW_ICONS = ['🛡️', '⚔️', '💰', '⚡', '🧠', '👑', '🪙', '🌕', '🔥', '🔒', '💎', '🧱', '🌐', '♾️'];
 const CREW_COLORS = [
-  "bg-blue-500", "bg-emerald-500", "bg-purple-500", "bg-amber-500",
-  "bg-red-500", "bg-pink-500", "bg-indigo-500", "bg-slate-500"
+  "bg-blue-500", "bg-red-500", "bg-green-500", "bg-purple-500",
+  "bg-orange-500", "bg-pink-500", "bg-emerald-500", "bg-indigo-500",
+  "bg-black", "bg-white"
 ];
 
 const COLOR_MAP: Record<string, { border: string, shadow: string, text: string, bg: string, glow: string }> = {
@@ -27,6 +28,26 @@ const COLOR_MAP: Record<string, { border: string, shadow: string, text: string, 
   'bg-pink-500': { border: 'border-pink-400/20', shadow: 'shadow-pink-400/10', text: 'text-pink-400', bg: 'bg-pink-400/20', glow: 'bg-pink-400/5' },
   'bg-indigo-500': { border: 'border-indigo-400/20', shadow: 'shadow-indigo-400/10', text: 'text-indigo-400', bg: 'bg-indigo-400/20', glow: 'bg-indigo-400/5' },
   'bg-slate-500': { border: 'border-slate-400/20', shadow: 'shadow-slate-400/10', text: 'text-slate-400', bg: 'bg-slate-400/20', glow: 'bg-slate-400/5' },
+  'bg-green-500': { border: 'border-green-400/20', shadow: 'shadow-green-400/10', text: 'text-green-400', bg: 'bg-green-400/20', glow: 'bg-green-400/5' },
+  'bg-orange-500': { border: 'border-orange-400/20', shadow: 'shadow-orange-400/10', text: 'text-orange-400', bg: 'bg-orange-400/20', glow: 'bg-orange-400/5' },
+  'bg-black': { border: 'border-white/20', shadow: 'shadow-white/10', text: 'text-white', bg: 'bg-black/40', glow: 'bg-white/5' },
+  'bg-white': { border: 'border-white/40', shadow: 'shadow-white/20', text: 'text-white', bg: 'bg-white/20', glow: 'bg-white/10' }
+};
+
+const getCrewRank = (xp: number) => {
+  if (xp < 1000) return { name: 'Penny', color: 'text-slate-400', bg: 'bg-slate-400/10', border: 'border-slate-400/20' };
+  if (xp < 2000) return { name: 'Coin', color: 'text-orange-600', bg: 'bg-orange-600/10', border: 'border-orange-600/20' };
+  if (xp < 4000) return { name: 'Bronze', color: 'text-amber-700', bg: 'bg-amber-700/10', border: 'border-amber-700/20' };
+  if (xp < 6000) return { name: 'Bill', color: 'text-green-600', bg: 'bg-green-600/10', border: 'border-green-600/20' };
+  if (xp < 8000) return { name: 'Stacker', color: 'text-teal-500', bg: 'bg-teal-500/10', border: 'border-teal-500/20' };
+  if (xp < 10000) return { name: 'Vaulted', color: 'text-slate-300', bg: 'bg-gradient-to-r from-slate-600 to-slate-400', border: 'border-slate-500/30' };
+  if (xp < 15000) return { name: 'Elite', color: 'text-purple-400', bg: 'bg-purple-400/10', border: 'border-purple-400/20' };
+  if (xp < 20000) return { name: 'Ghost', color: 'text-slate-200', bg: 'bg-slate-200/10', border: 'border-slate-200/20 shadow-[0_0_10px_rgba(255,255,255,0.2)]' };
+  if (xp < 30000) return { name: 'Wired', color: 'text-amber-500', bg: 'bg-amber-500/10', border: 'border-amber-500/20 shadow-[0_0_10px_rgba(245,158,11,0.3)]' };
+  if (xp < 40000) return { name: 'Mythic 1', color: 'text-gold', bg: 'bg-gold/10', border: 'border-gold/30 shadow-[0_0_15px_rgba(255,215,0,0.4)]' };
+  if (xp < 50000) return { name: 'Mythic 2', color: 'text-gold', bg: 'bg-gold/20 shadow-[0_0_20px_rgba(0,0,0,0.8)]', border: 'border-gold/40' };
+  if (xp < 60000) return { name: 'Mythic 3', color: 'text-gold', bg: 'bg-gold/30 animate-pulse shadow-[0_0_25px_rgba(220,38,38,0.4)]', border: 'border-red-500/40' };
+  return { name: 'Ascended', color: 'text-white', bg: 'bg-gradient-to-r from-white via-gold to-white animate-gradient-x shadow-[0_0_30px_rgba(255,255,255,0.8)]', border: 'border-white' };
 };
 
 const WeeklyRecapCard = ({ recap, onClose, currency = '$' }: { recap: any, onClose: () => void, currency?: string }) => {
@@ -34,6 +55,9 @@ const WeeklyRecapCard = ({ recap, onClose, currency = '$' }: { recap: any, onClo
   const [rotateX, setRotateX] = useState(0);
   const [rotateY, setRotateY] = useState(0);
   const captureRef = useRef<HTMLDivElement>(null);
+
+  const weeklySavings = (recap.totalIncome || 0) - (recap.totalExpenses || 0);
+  const rank = recap.rank || 1;
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const card = e.currentTarget;
@@ -139,9 +163,9 @@ const WeeklyRecapCard = ({ recap, onClose, currency = '$' }: { recap: any, onClo
               <div className="flex flex-col items-center">
                 <span className="text-[10px] font-bold text-gold uppercase tracking-[0.2em] mb-1">Weekly Savings</span>
                 <span className="text-5xl font-display font-bold text-main-text drop-shadow-sm">
-                  {currency}{recap.savings.toLocaleString()}
+                  {currency}{weeklySavings.toLocaleString()}
                 </span>
-                {recap.savings === 0 && (
+                {weeklySavings === 0 && (
                   <p className="text-[10px] text-muted-text mt-1">Log transactions to see your progress!</p>
                 )}
               </div>
@@ -152,7 +176,7 @@ const WeeklyRecapCard = ({ recap, onClose, currency = '$' }: { recap: any, onClo
                 </div>
                 <div className="text-center">
                   <span className="block text-[10px] font-bold text-muted-text uppercase tracking-widest mb-1">Rank</span>
-                  <span className="text-xl font-display font-bold text-blue-400">#{recap.rank}</span>
+                  <span className="text-xl font-display font-bold text-blue-400">#{rank}</span>
                 </div>
               </div>
             </div>
@@ -228,7 +252,7 @@ const WeeklyRecapCard = ({ recap, onClose, currency = '$' }: { recap: any, onClo
                 <div className="flex flex-col items-center">
                   <span className="text-[10px] font-bold text-gold uppercase tracking-[0.2em] mb-1">Weekly Savings</span>
                   <span className="text-5xl font-display font-bold text-main-text drop-shadow-sm">
-                    {currency}{recap.savings.toLocaleString()}
+                    {currency}{weeklySavings.toLocaleString()}
                   </span>
                 </div>
                 <div className="flex justify-around w-full">
@@ -238,7 +262,7 @@ const WeeklyRecapCard = ({ recap, onClose, currency = '$' }: { recap: any, onClo
                   </div>
                   <div className="text-center">
                     <span className="block text-[10px] font-bold text-muted-text uppercase tracking-widest mb-1">Rank</span>
-                    <span className="text-xl font-display font-bold text-blue-400">#{recap.rank}</span>
+                    <span className="text-xl font-display font-bold text-blue-400">#{rank}</span>
                   </div>
                 </div>
               </div>
@@ -264,41 +288,15 @@ const WeeklyRecapCard = ({ recap, onClose, currency = '$' }: { recap: any, onClo
   );
 };
 
-const UserAvatar = React.memo(({ user, size = "md" }: { user: any, size?: "sm" | "md" | "lg" }) => {
-  const sizeClasses = {
-    sm: "w-8 h-8 text-sm",
-    md: "w-10 h-10 text-xl",
-    lg: "w-16 h-16 text-3xl"
-  };
-
-  const isUrl = (str: string) => typeof str === 'string' && (str.startsWith('http') || str.startsWith('data:image'));
-
-  return (
-    <div className={clsx(
-      "relative flex items-center justify-center rounded-full bg-gold/10 select-none transition-all border-main-text/10 border-2 overflow-hidden", 
-      sizeClasses[size]
-    )}>
-      {user?.current_avatar ? (
-        isUrl(user.current_avatar) ? (
-          <img src={user.current_avatar} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-        ) : (
-          user.current_avatar
-        )
-      ) : (
-        '🦁'
-      )}
-    </div>
-  );
-});
-
-UserAvatar.displayName = 'UserAvatar';
-
 const FriendItem = React.memo(({ friend, onChallenge }: { friend: User, onChallenge: (id: string, name: string) => void }) => (
   <div className="p-4 bg-main-text/5 rounded-2xl border border-main-text/5 flex items-center justify-between">
     <div className="flex items-center gap-4">
       <UserAvatar user={friend} />
       <div>
-        <p className="text-main-text font-medium">{friend.username}</p>
+        <p className="text-main-text font-medium">{friend.display_name || friend.username}</p>
+        {friend.display_name && (
+          <p className="text-[10px] text-muted-text font-mono">@{friend.username}</p>
+        )}
       </div>
     </div>
     <button
@@ -379,10 +377,10 @@ const CrewItem = React.memo(({ crew, userId, onSelect }: { crew: any, userId: st
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3">
               <div className="flex items-center gap-1 text-xs text-muted-text">
                 <Users size={12} className="text-blue-400" />
-                <span>{crew.members?.length || 0}</span>
+                <span>{crew.memberCount || crew.members?.length || 0}</span>
               </div>
               <div className="flex items-center gap-1 text-xs text-muted-text">
                 <Trophy size={12} className="text-amber-400" />
@@ -416,229 +414,6 @@ const CrewItem = React.memo(({ crew, userId, onSelect }: { crew: any, userId: st
 
 CrewItem.displayName = 'CrewItem';
 
-const VaultVisual = ({ percentage, type, isStruggling }: { percentage: number; type: string; isStruggling: boolean }) => {
-  const getVaultColor = () => {
-    if (isStruggling) return 'from-red-500 via-red-600 to-red-900';
-    if (percentage >= 100) return 'from-gold via-yellow-400 to-amber-600';
-    if (percentage >= 75) return 'from-emerald-400 via-emerald-500 to-emerald-700';
-    if (percentage >= 50) return 'from-blue-400 via-blue-500 to-blue-700';
-    if (percentage > 0) return 'from-slate-400 via-slate-500 to-slate-700';
-    return 'from-slate-800 via-slate-900 to-black'; // Empty state
-  };
-
-  return (
-    <div className="relative w-full aspect-square flex items-center justify-center mb-6">
-      {/* Dynamic Glow Effect */}
-      <motion.div 
-        animate={{ 
-          scale: percentage === 0 ? [1, 1.05, 1] : isStruggling ? [1, 1.1, 1] : [1, 1.2, 1],
-          opacity: percentage === 0 ? [0.1, 0.2, 0.1] : isStruggling ? [0.3, 0.6, 0.3] : [0.2, 0.5, 0.2],
-          filter: isStruggling ? ["blur(40px)", "blur(60px)", "blur(40px)"] : ["blur(30px)", "blur(50px)", "blur(30px)"]
-        }}
-        transition={{ duration: isStruggling ? 1 : 3, repeat: Infinity, ease: "easeInOut" }}
-        className={clsx(
-          "absolute inset-0 rounded-full",
-          isStruggling ? "bg-red-600/40" : 
-          percentage >= 100 ? "bg-gold/50" : 
-          percentage > 0 ? "bg-emerald-400/30" : "bg-white/10"
-        )}
-      />
-
-      {/* The Vault Body (3D Chest Look) */}
-      <div className="relative w-40 h-40 flex flex-col items-center justify-center perspective-1000">
-        {/* Lid */}
-        <motion.div
-          animate={{ 
-            rotateX: percentage === 0 ? -60 : isStruggling ? [-5, 5, -5] : 0,
-            y: percentage === 0 ? -15 : isStruggling ? [-2, 2, -2] : 0,
-            scale: isStruggling ? 1.02 : 1
-          }}
-          transition={{ duration: isStruggling ? 0.2 : 2, repeat: isStruggling ? Infinity : 0 }}
-          className={clsx(
-            "absolute top-0 w-32 h-14 rounded-t-3xl bg-gradient-to-b border-x-4 border-t-4 border-white/30 z-30 shadow-[0_-10px_20px_rgba(0,0,0,0.5)]",
-            getVaultColor()
-          )}
-          style={{ transformOrigin: 'bottom' }}
-        >
-          {/* Handle */}
-          <div className="absolute top-2 left-1/2 -translate-x-1/2 w-10 h-3 bg-black/40 rounded-full border border-white/10" />
-          
-          {/* Shine effect on lid */}
-          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent skew-x-12 translate-x-[-100%] animate-[shine_3s_infinite]" />
-        </motion.div>
-
-        {/* Main Body */}
-        <motion.div
-          animate={isStruggling ? {
-            x: [0, -3, 3, -3, 3, 0],
-            rotate: [0, -2, 2, -2, 2, 0],
-            filter: ["brightness(1)", "brightness(1.2)", "brightness(1)"]
-          } : {
-            scale: [1, 1.03, 1],
-            y: [0, -2, 0]
-          }}
-          transition={isStruggling ? { duration: 0.4, repeat: Infinity } : { duration: 4, repeat: Infinity }}
-          className={clsx(
-            "relative w-32 h-28 rounded-b-3xl bg-gradient-to-br shadow-[0_20px_40px_rgba(0,0,0,0.6)] border-x-4 border-b-4 border-white/30 flex flex-col items-center justify-center overflow-hidden z-20",
-            getVaultColor()
-          )}
-        >
-          {/* Metal Texture Overlay */}
-          <div className="absolute inset-0 opacity-30 bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')]" />
-          
-          {/* Progress Fill (Liquid/Glow Look) */}
-          <motion.div 
-            initial={{ height: 0 }}
-            animate={{ height: `${Math.min(percentage, 100)}%` }}
-            className={clsx(
-              "absolute bottom-0 left-0 right-0 backdrop-blur-md transition-colors duration-1000",
-              isStruggling ? "bg-red-500/40" : "bg-white/20"
-            )}
-          >
-            {/* Liquid Surface Wave */}
-            <motion.div 
-              animate={{ 
-                x: [-40, 40],
-                opacity: [0.3, 0.6, 0.3]
-              }}
-              transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-              className="absolute -top-3 left-[-50%] w-[200%] h-6 bg-white/20 blur-md rounded-[100%]"
-            />
-            
-            {/* Bubbles for active vaults */}
-            {percentage > 0 && (
-              <div className="absolute inset-0 overflow-hidden">
-                {[...Array(5)].map((_, i) => (
-                  <motion.div
-                    key={i}
-                    animate={{
-                      y: [100, -20],
-                      opacity: [0, 1, 0],
-                      x: [Math.random() * 100, Math.random() * 100]
-                    }}
-                    transition={{
-                      duration: 2 + Math.random() * 2,
-                      repeat: Infinity,
-                      delay: Math.random() * 2
-                    }}
-                    className="absolute w-1 h-1 bg-white/40 rounded-full"
-                  />
-                ))}
-              </div>
-            )}
-          </motion.div>
-
-          {/* Coins visible for 1-25% */}
-          {percentage > 0 && percentage <= 25 && (
-            <div className="absolute bottom-4 flex gap-1 z-10">
-              {[...Array(4)].map((_, i) => (
-                <motion.div
-                  key={i}
-                  initial={{ y: 30, opacity: 0, rotate: Math.random() * 360 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  className="w-5 h-5 bg-gradient-to-tr from-amber-600 to-gold rounded-full border border-amber-800 shadow-lg flex items-center justify-center"
-                >
-                  <div className="w-3 h-3 border border-white/20 rounded-full" />
-                </motion.div>
-              ))}
-            </div>
-          )}
-
-          {/* More coins for higher progress */}
-          {percentage > 25 && (
-            <div className="absolute inset-0 flex items-end justify-center pb-6 z-10 pointer-events-none">
-              <motion.div
-                animate={{ 
-                  y: [0, -5, 0],
-                  rotate: [0, 5, -5, 0]
-                }}
-                transition={{ duration: 2, repeat: Infinity }}
-              >
-                <Coins className={clsx(
-                  "drop-shadow-[0_0_10px_rgba(255,215,0,0.5)]",
-                  isStruggling ? "text-red-200/60" : "text-gold"
-                )} size={40} />
-              </motion.div>
-            </div>
-          )}
-
-          {/* Vault Icon based on type */}
-          <motion.div 
-            animate={isStruggling ? { scale: [1, 1.2, 1] } : {}}
-            transition={{ duration: 0.5, repeat: Infinity }}
-            className="relative z-10 text-white/90 drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)] mt-6"
-          >
-            {type === 'Trip' && <Plane size={36} />}
-            {type === 'Gear' && <ShoppingBag size={36} />}
-            {type === 'Emergency' && <ShieldAlert size={36} />}
-            {type === 'Squad' && <Users size={36} />}
-            {(!type || type === 'Vault') && <Target size={36} />}
-          </motion.div>
-
-          {/* Lock Detail */}
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-12 h-12 rounded-full border-4 border-white/40 flex items-center justify-center bg-black/60 backdrop-blur-xl z-40 shadow-inner">
-            <Lock size={18} className={clsx(
-              "transition-colors duration-500",
-              percentage >= 100 ? "text-gold animate-pulse" : isStruggling ? "text-red-400" : "text-white"
-            )} />
-          </div>
-        </motion.div>
-
-        {/* Status Text for Empty/Struggling */}
-        <div className="absolute -bottom-8 left-1/2 -translate-x-1/2 whitespace-nowrap">
-          {percentage === 0 ? (
-            <motion.span 
-              animate={{ opacity: [0.3, 0.6, 0.3] }}
-              transition={{ duration: 2, repeat: Infinity }}
-              className="text-[10px] font-black text-white/40 uppercase tracking-[0.4em]"
-            >
-              Potential
-            </motion.span>
-          ) : isStruggling ? (
-            <motion.span 
-              animate={{ scale: [1, 1.1, 1], color: ['#f87171', '#ef4444', '#f87171'] }}
-              transition={{ duration: 0.5, repeat: Infinity }}
-              className="text-[10px] font-black uppercase tracking-[0.2em]"
-            >
-              Struggling
-            </motion.span>
-          ) : percentage >= 100 ? (
-            <span className="text-[10px] font-black text-gold uppercase tracking-[0.2em] animate-pulse">
-              Completed
-            </span>
-          ) : null}
-        </div>
-      </div>
-
-      {/* Floating Particles for high progress */}
-      {(percentage >= 75 || isStruggling) && (
-        <div className="absolute inset-0 pointer-events-none">
-          {[...Array(12)].map((_, i) => (
-            <motion.div
-              key={i}
-              animate={{
-                y: isStruggling ? [0, 40] : [-20, -120],
-                x: [0, (i % 2 === 0 ? 60 : -60) * (Math.random() + 0.5)],
-                opacity: [0, 1, 0],
-                scale: [0, isStruggling ? 1 : 2, 0],
-                rotate: [0, 360]
-              }}
-              transition={{
-                duration: isStruggling ? 1 : 2.5,
-                repeat: Infinity,
-                delay: i * 0.2
-              }}
-              className={clsx(
-                "absolute left-1/2 top-1/2 w-2 h-2 rounded-full",
-                isStruggling ? "bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]" : "bg-gold shadow-[0_0_12px_rgba(212,175,55,0.9)]"
-              )}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-};
 
 export default function SocialPage({ user, userStats, onRefresh, transactions = [] }: { user: User, userStats: UserStats | null, onRefresh: () => void, transactions?: Transaction[] }) {
   const [friends, setFriends] = useState<User[]>([]);
@@ -650,11 +425,14 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searching, setSearching] = useState(false);
+  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
-  const [currency, setCurrency] = useState('$');
+  const [currency, setCurrency] = useState(() => localStorage.getItem('fundvora_currency') || '$');
   const [referralCode, setReferralCode] = useState('');
   const [weeklyRecap, setWeeklyRecap] = useState<any>({
     savings: 0,
+    totalIncome: 0,
+    totalExpenses: 0,
     duelsWon: 0,
     rank: '-',
     weekRange: '-'
@@ -674,14 +452,15 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   });
   const [crews, setCrews] = useState<any[]>([]);
   const [loadingCrews, setLoadingCrews] = useState(false);
+  const [hasFetchedCrews, setHasFetchedCrews] = useState(false);
   const [myCrew, setMyCrew] = useState<any>(null);
   const [crewInvites, setCrewInvites] = useState<any[]>([]);
   const [crewSearchQuery, setCrewSearchQuery] = useState('');
-  const [savingsVaults, setSavingsVaults] = useState<SavingsVault[]>([]);
   const [showRecap, setShowRecap] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showCrewModal, setShowCrewModal] = useState(false);
   const [showEditCrewModal, setShowEditCrewModal] = useState(false);
+  const [selectedUserProfile, setSelectedUserProfile] = useState<User | null>(null);
   const [editCrewMotto, setEditCrewMotto] = useState('');
   const [editCrewIcon, setEditCrewIcon] = useState('🛡️');
   const [editCrewColor, setEditCrewColor] = useState('bg-blue-500');
@@ -751,19 +530,11 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     }
   };
   const [showCrewInviteModal, setShowCrewInviteModal] = useState(false);
-  const [showSavingsVaultModal, setShowSavingsVaultModal] = useState(false);
-  const [showContributeModal, setShowContributeModal] = useState(false);
-  const [selectedVault, setSelectedVault] = useState<SavingsVault | null>(null);
-  const [contributionAmount, setContributionAmount] = useState<number>(0);
   const [newCrewName, setNewCrewName] = useState('');
   const [newCrewTag, setNewCrewTag] = useState('');
   const [newCrewMotto, setNewCrewMotto] = useState('');
   const [newCrewIcon, setNewCrewIcon] = useState('🛡️');
   const [newCrewColor, setNewCrewColor] = useState('bg-blue-500');
-  const [newVaultName, setNewVaultName] = useState('');
-  const [newVaultTarget, setNewVaultTarget] = useState(100);
-  const [newVaultDeadline, setNewVaultDeadline] = useState('');
-  const [creatingVault, setCreatingVault] = useState(false);
   const [crewChat, setCrewChat] = useState<any[]>([]);
   const [crewFeed, setCrewFeed] = useState<any[]>([]);
   const [chatMessage, setChatMessage] = useState('');
@@ -804,7 +575,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   } | null>(null);
 
   const [userInventory, setUserInventory] = useState<any[]>([]);
-  const [currentView, setCurrentView] = useState<'overview' | 'crews' | 'pools' | 'crew_hub'>('overview');
+  const [currentView, setCurrentView] = useState<'overview' | 'crews' | 'crew_hub'>('overview');
 
   const [selectedCrew, setSelectedCrew] = useState<any>(null);
   const [showCrewDetailModal, setShowCrewDetailModal] = useState(false);
@@ -835,11 +606,18 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   useEffect(() => {
     const initFetch = async () => {
       setLoading(true);
-      await Promise.all([
-        fetchCoreSocialData(true),
-        fetchStaticSocialData()
-      ]);
-      setLoading(false);
+      try {
+        // Fetch core social data first (friends, requests, challenges)
+        // This makes the main UI interactive faster
+        await fetchCoreSocialData(true);
+        setLoading(false);
+        
+        // Then fetch heavier/static data in the background
+        fetchStaticSocialData();
+      } catch (err) {
+        console.error('Error in initFetch:', err);
+        setLoading(false);
+      }
     };
     
     initFetch();
@@ -847,7 +625,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     // Poll for core social data every 15 seconds instead of 10
     const interval = setInterval(() => fetchCoreSocialData(true), 15000);
     return () => clearInterval(interval);
-  }, []);
+  }, [user, transactions]);
 
   const fetchCoreSocialData = async (silent = false) => {
     if (!user) return;
@@ -878,27 +656,20 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     setLoadingCrews(true);
     try {
       console.log('Fetching static social data...');
-      const [refResult, recapResult, crewResult, myCrewResult, vaultResult, statsResult, invResult] = await Promise.allSettled([
+      const [refResult, recapResult, myCrewResult, statsResult, invResult] = await Promise.allSettled([
         api.social.getReferralCode(),
-        api.social.getWeeklyRecap(),
-        api.social.getCrews(),
+        api.social.getWeeklyRecap(new Date().toISOString()),
         api.social.getMyCrew(),
-        api.vaults.getSavingsVaults(),
         api.userStats.get(),
         api.shop.getInventory()
       ]);
       
       if (refResult.status === 'fulfilled') setReferralCode(refResult.value);
       if (recapResult.status === 'fulfilled' && recapResult.value) {
+        console.log('Weekly Recap Data Received:', recapResult.value);
         setWeeklyRecap(recapResult.value);
       }
       
-      if (crewResult.status === 'fulfilled') {
-        console.log(`Fetched ${crewResult.value?.length || 0} crews`);
-        setCrews(crewResult.value);
-      } else {
-        console.error('Failed to fetch crews:', crewResult.reason);
-      }
 
       if (myCrewResult.status === 'fulfilled') {
         setMyCrew(myCrewResult.value);
@@ -907,22 +678,41 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         }
       }
 
-      if (vaultResult.status === 'fulfilled') {
-        console.log('Fetched savings vaults:', vaultResult.value);
-        setSavingsVaults(vaultResult.value);
-      } else {
-        console.error('Failed to fetch savings vaults:', vaultResult.reason);
-      }
+
       if (invResult.status === 'fulfilled') {
         setUserInventory(invResult.value.filter((i: any) => i.type === 'taunt'));
       }
-      if (statsResult.status === 'fulfilled') setCurrency(statsResult.value.currency || '$');
+      if (statsResult.status === 'fulfilled') {
+        const newCurrency = statsResult.value.currency || '$';
+        setCurrency(newCurrency);
+        localStorage.setItem('fundvora_currency', newCurrency);
+      }
     } catch (err) {
       console.error('Error fetching static social data:', err);
     } finally {
       setLoadingCrews(false);
     }
   };
+
+  useEffect(() => {
+    // Only fetch crews if we are in the crew hub and the user has started searching
+    // This significantly improves initial load performance as requested
+    if (currentView === 'crew_hub' && crews.length === 0 && !loadingCrews && !hasFetchedCrews && crewSearchQuery.length >= 2) {
+      const fetchCrews = async () => {
+        setLoadingCrews(true);
+        try {
+          const results = await api.social.getCrews();
+          setCrews(results);
+          setHasFetchedCrews(true);
+        } catch (err) {
+          console.error('Error fetching crews:', err);
+        } finally {
+          setLoadingCrews(false);
+        }
+      };
+      fetchCrews();
+    }
+  }, [currentView, crews.length, loadingCrews, hasFetchedCrews, crewSearchQuery]);
 
   const fetchCrewDetails = async (crewId: string | number) => {
     try {
@@ -961,28 +751,69 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     if (user) cleanup();
   }, [user]);
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (searchQuery.length < 2) return;
-    setSearching(true);
-    try {
-      const results = await api.social.searchUsers(searchQuery);
-      setSearchResults(results);
-    } catch (err) {
-      console.error('Search error:', err);
-    } finally {
-      setSearching(false);
+  // Debounced search effect
+  useEffect(() => {
+    if (searchQuery.length < 2) {
+      setSearchResults([]);
+      return;
     }
+
+    if (searchTimeoutRef.current) {
+      clearTimeout(searchTimeoutRef.current);
+    }
+
+    searchTimeoutRef.current = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const results = await api.social.searchUsers(searchQuery);
+        setSearchResults(results);
+      } catch (err) {
+        console.error('Search error:', err);
+      } finally {
+        setSearching(false);
+      }
+    }, 400);
+
+    return () => {
+      if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    };
+  }, [searchQuery]);
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    // Search is already handled by the debounced effect
   };
 
   const sendFriendRequest = async (userId: string) => {
+    const targetUser = searchResults.find(u => u.id === userId);
     setActionLoading(prev => ({ ...prev, [userId]: true }));
+    
+    // Optimistic update
+    setSearchResults(prev => prev.filter(u => u.id !== userId));
+    if (targetUser) {
+      const optimisticRequest: FriendRequest = {
+        id: `temp-${Date.now()}`,
+        sender_id: user?.id || '',
+        receiver_id: userId,
+        status: 'pending',
+        created_at: new Date().toISOString(),
+        sender: user as any,
+        receiver: targetUser as any
+      };
+      setSentRequests(prev => [optimisticRequest, ...prev]);
+    }
+
     try {
       await api.social.sendRequest(userId);
-      setSearchResults(prev => prev.filter(u => u.id !== userId));
-      await fetchCoreSocialData(true);
+      // Fetch in background to sync with server
+      fetchCoreSocialData(true);
       toast.success('Friend request sent!');
     } catch (err: any) {
+      // Rollback on error
+      if (targetUser) {
+        setSearchResults(prev => [targetUser, ...prev]);
+        setSentRequests(prev => prev.filter(r => r.receiver_id !== userId));
+      }
       toast.error(err.message);
     } finally {
       setActionLoading(prev => ({ ...prev, [userId]: false }));
@@ -990,12 +821,29 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   };
 
   const respondToRequest = async (requestId: string, status: 'accepted' | 'rejected') => {
+    const requestToRespond = requests.find(r => r.id === requestId);
     setActionLoading(prev => ({ ...prev, [requestId]: true }));
+    
+    // Optimistic update
+    setRequests(prev => prev.filter(r => r.id !== requestId));
+    if (status === 'accepted' && requestToRespond?.sender) {
+      setFriends(prev => [requestToRespond.sender as User, ...prev]);
+    }
+
     try {
       await api.social.respondToRequest(requestId, status);
-      await fetchCoreSocialData(true);
+      // Fetch in background to sync with server
+      fetchCoreSocialData(true);
       if (status === 'accepted') toast.success('Friend request accepted!');
+      else toast.success('Request declined');
     } catch (err: any) {
+      // Rollback on error
+      if (requestToRespond) {
+        setRequests(prev => [requestToRespond, ...prev]);
+        if (status === 'accepted') {
+          setFriends(prev => prev.filter(f => f.id !== requestToRespond.sender_id));
+        }
+      }
       toast.error(err.message);
     } finally {
       setActionLoading(prev => ({ ...prev, [requestId]: false }));
@@ -1003,12 +851,22 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   };
 
   const cancelRequest = async (requestId: string) => {
+    const requestToCancel = sentRequests.find(r => r.id === requestId);
     setActionLoading(prev => ({ ...prev, [requestId]: true }));
+    
+    // Optimistic update
+    setSentRequests(prev => prev.filter(r => r.id !== requestId));
+
     try {
       await api.social.cancelRequest(requestId);
-      await fetchCoreSocialData(true);
+      // Fetch in background to sync with server
+      fetchCoreSocialData(true);
       toast.success('Request cancelled');
     } catch (err: any) {
+      // Rollback on error
+      if (requestToCancel) {
+        setSentRequests(prev => [requestToCancel, ...prev]);
+      }
       toast.error(err.message);
     } finally {
       setActionLoading(prev => ({ ...prev, [requestId]: false }));
@@ -1361,74 +1219,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     }
   };
 
-  const handleCreateVault = async () => {
-    if (!newVaultName || newVaultTarget <= 0) {
-      toast.error('Please enter a valid name and target amount.');
-      return;
-    }
-
-    // Validate deadline
-    if (newVaultDeadline) {
-      const selectedDate = new Date(newVaultDeadline);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      if (selectedDate < today) {
-        toast.error('Deadline cannot be in the past.');
-        return;
-      }
-    }
-
-    setCreatingVault(true);
-    try {
-      await api.vaults.createSavingsVault(newVaultName, newVaultTarget, 'Vault', newVaultDeadline);
-      toast.success('Savings Vault created!');
-      setShowSavingsVaultModal(false);
-      setNewVaultName('');
-      setNewVaultTarget(100);
-      setNewVaultDeadline('');
-      
-      // Refresh data
-      onRefresh();
-      await fetchStaticSocialData();
-    } catch (err: any) {
-      toast.error(err.message);
-    } finally {
-      setCreatingVault(false);
-    }
-  };
-
-  const handleContributeToVault = async (vaultId: string | number, amount: number) => {
-    // Calculate current balance
-    const balance = transactions.reduce((acc, t) => acc + (t.type === 'income' ? t.amount : -t.amount), 0);
-    
-    if (amount > balance) {
-      toast.error('Insufficient balance to contribute this amount.');
-      return;
-    }
-
-    try {
-      // 1. Create a transaction to reflect the contribution in the user's wallet
-      await api.transactions.create({
-        amount,
-        type: 'expense',
-        category: 'Savings',
-        date: new Date().toISOString().split('T')[0],
-        note: `Contribution to Savings Vault`
-      });
-
-      // 2. Add the contribution to the vault
-      await api.vaults.contributeToSavingsVault(vaultId, amount);
-      
-      toast.success('Contribution added!');
-      
-      // 3. Refresh everything to update balance and vault data
-      onRefresh();
-      await fetchStaticSocialData();
-    } catch (err: any) {
-      toast.error(err.message);
-    }
-  };
-
   const handleInvite = async (platform?: string) => {
     const shareUrl = window.location.origin;
     const text = `Join me on FinTeens! Use my referral code ${referralCode} to get a bonus when you start saving. ${shareUrl}`;
@@ -1532,18 +1322,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
           <Trophy size={18} />
           Crew Hub
         </button>
-        <button 
-          onClick={() => setCurrentView('pools')}
-          className={clsx(
-            "px-6 py-3 rounded-2xl font-bold text-sm transition-all whitespace-nowrap flex items-center gap-2",
-            currentView === 'pools' 
-              ? "bg-emerald-400 text-navy-900 shadow-lg shadow-emerald-400/20" 
-              : "bg-white/5 text-muted-text hover:bg-white/10"
-          )}
-        >
-          <Target size={18} />
-          Savings Vaults
-        </button>
       </div>
 
     {/* Crew Hub Search Bar */}
@@ -1598,7 +1376,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
             <div className="lg:w-1/3 p-8 bg-white/5 border-r border-white/10 flex flex-col">
               <div className="flex flex-col items-center text-center gap-6 mb-8">
                 <div className={cn(
-                  "w-40 h-40 rounded-[3rem] flex items-center justify-center font-bold text-5xl border-4 shadow-2xl transform hover:scale-105 transition-transform duration-500 relative group overflow-hidden",
+                  "w-40 h-40 rounded-[3rem] flex items-center justify-center font-bold text-5xl border-4 shadow-2xl transform hover:scale-105 transition-transform duration-500 relative group",
                   COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-blue-400/20',
                   COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.text || 'text-blue-400',
                   COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.border || 'border-blue-400/30',
@@ -1606,7 +1384,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                 )}>
                   {myCrew.badge_url ? (
                     myCrew.badge_url.startsWith('http') ? (
-                      <img src={myCrew.badge_url} alt={myCrew.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                      <img src={myCrew.badge_url} alt={myCrew.name} className="w-full h-full object-cover rounded-[3rem]" referrerPolicy="no-referrer" />
                     ) : (
                       <span className="relative z-10">{myCrew.badge_url}</span>
                     )
@@ -1621,7 +1399,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                         setEditCrewColor(myCrew.banner_url || 'bg-blue-500');
                         setShowEditCrewModal(true);
                       }}
-                      className="absolute -top-2 -right-2 p-3 rounded-2xl bg-gold text-navy-900 shadow-xl opacity-0 group-hover:opacity-100 transition-all hover:scale-110"
+                      className="absolute -top-2 -right-2 p-3 rounded-2xl bg-gold text-navy-900 shadow-xl opacity-0 group-hover:opacity-100 transition-all hover:scale-110 z-20"
                     >
                       <Pencil size={18} />
                     </button>
@@ -1641,16 +1419,16 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                 <div className="space-y-3 p-4 bg-white/5 rounded-2xl border border-white/10">
                   <div className="flex justify-between items-end">
                     <div>
-                      <span className="text-[10px] font-bold text-muted-text uppercase tracking-[0.2em]">Crew Level {Math.floor((myCrew.xp || 0) / 5000) + 1}</span>
-                      <div className="flex items-center gap-1 mt-0.5 group relative">
+                      <span className={cn(
+                        "text-[10px] font-bold uppercase tracking-[0.2em] px-2 py-0.5 rounded",
+                        getCrewRank(myCrew.xp || 0).bg,
+                        getCrewRank(myCrew.xp || 0).color
+                      )}>
+                        {getCrewRank(myCrew.xp || 0).name}
+                      </span>
+                      <div className="flex items-center gap-1 mt-1 group relative">
                         <Trophy size={10} className="text-amber-400" />
-                        <span className="text-xs font-bold text-main-text">Rank #1</span>
-                        {/* Global Rank Tooltip */}
-                        <div className="absolute bottom-full left-0 mb-2 w-48 p-2 bg-navy-900 border border-white/10 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50 shadow-2xl">
-                          <p className="text-[10px] text-muted-text leading-tight">
-                            Global rank is calculated based on total Crew XP compared to all other active crews.
-                          </p>
-                        </div>
+                        <span className="text-xs font-bold text-main-text">{myCrew.xp || 0} XP</span>
                       </div>
                     </div>
                     <div className="text-right">
@@ -1658,9 +1436,10 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                     </div>
                   </div>
                   <div className="h-3 bg-navy-950 rounded-full overflow-hidden border border-white/5 p-0.5">
-                    <div 
-                      className="h-full bg-gradient-to-r from-blue-600 to-blue-400 rounded-full shadow-[0_0_15px_rgba(96,165,250,0.6)] transition-all duration-1000" 
-                      style={{ width: `${((myCrew.xp || 0) % 5000) / 5000 * 100}%` }}
+                    <motion.div 
+                      initial={{ width: 0 }}
+                      animate={{ width: `${Math.min(100, ((myCrew.xp || 0) % 5000) / 50)}%` }}
+                      className="h-full bg-gradient-to-r from-blue-400 to-blue-600 rounded-full"
                     />
                   </div>
                 </div>
@@ -1764,17 +1543,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                       }).map((member: any) => (
                         <div key={member.user_id} className="flex items-center justify-between p-4 rounded-2xl bg-white/5 border border-white/5 hover:border-white/10 transition-all group">
                           <div className="flex items-center gap-4">
-                            <div className="w-14 h-14 rounded-2xl bg-navy-900 border border-white/10 flex items-center justify-center text-lg font-bold text-main-text shadow-lg group-hover:scale-110 transition-transform overflow-hidden">
-                              {member.user?.current_avatar ? (
-                                typeof member.user.current_avatar === 'string' && (member.user.current_avatar.startsWith('http') || member.user.current_avatar.startsWith('data:image')) ? (
-                                  <img src={member.user.current_avatar} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                                ) : (
-                                  <span className="text-3xl">{member.user.current_avatar}</span>
-                                )
-                              ) : (
-                                <span className="text-xl">{member.user?.username?.slice(0, 1).toUpperCase()}</span>
-                              )}
-                            </div>
+                            <UserAvatar user={member.user || { id: member.user_id, username: member.username }} size="md" />
                             <div>
                               <div className="flex flex-col">
                                 <h4 className="text-lg font-bold text-main-text leading-tight">{member.username || member.user?.username || member.user?.display_name}</h4>
@@ -1902,28 +1671,62 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {crews.filter(c => 
-              (c.name.toLowerCase().includes(crewSearchQuery.toLowerCase()) || 
-              c.tag?.toLowerCase().includes(crewSearchQuery.toLowerCase())) &&
-              (!myCrew || c.id !== myCrew.id)
-            ).map(crew => (
-              <CrewItem 
-                key={crew.id} 
-                crew={crew} 
-                userId={user.id} 
-                onSelect={(c) => {
-                  setSelectedCrew(c);
-                  setShowCrewDetailModal(true);
-                }}
-              />
-            ))}
-            {crews.length === 0 && !loadingCrews && (
+            {loadingCrews ? (
+              <div className="col-span-full py-20 text-center">
+                <Loader2 className="animate-spin text-gold mx-auto mb-4" size={48} />
+                <p className="text-muted-text">Recruiting crews...</p>
+              </div>
+            ) : !hasFetchedCrews && crewSearchQuery.length < 2 ? (
               <div className="col-span-full py-20 text-center glass rounded-3xl border-dashed border-2 border-white/10">
                 <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mx-auto mb-4">
-                  <Users size={32} className="text-muted-text opacity-20" />
+                  <Search size={32} className="text-muted-text opacity-20" />
                 </div>
-                <p className="text-muted-text">No crews found. Why not create one?</p>
+                <p className="text-muted-text">Enter at least 2 characters to search for crews.</p>
               </div>
+            ) : (
+              <>
+                {crews.filter(c => 
+                  (c.name.toLowerCase().includes(crewSearchQuery.toLowerCase()) || 
+                  c.tag?.toLowerCase().includes(crewSearchQuery.toLowerCase())) &&
+                  (!myCrew || c.id !== myCrew.id)
+                ).length > 0 ? (
+                  crews.filter(c => 
+                    (c.name.toLowerCase().includes(crewSearchQuery.toLowerCase()) || 
+                    c.tag?.toLowerCase().includes(crewSearchQuery.toLowerCase())) &&
+                    (!myCrew || c.id !== myCrew.id)
+                  ).map(crew => (
+                    <CrewItem 
+                      key={crew.id} 
+                      crew={crew} 
+                      userId={user.id} 
+                      onSelect={async (c) => {
+                        setSelectedCrew(c);
+                        setShowCrewDetailModal(true);
+                        // Fetch full member details only when a crew is selected
+                        if (!c.members || c.members.length === 0) {
+                          try {
+                            const members = await api.social.getCrewMembers(c.id);
+                            setSelectedCrew(prev => prev && prev.id === c.id ? { ...prev, members } : prev);
+                            // Also update the main crews list so we don't fetch again
+                            setCrews(prev => prev.map(item => item.id === c.id ? { ...item, members } : item));
+                          } catch (err) {
+                            console.error('Error fetching crew members:', err);
+                          }
+                        }
+                      }}
+                    />
+                  ))
+                ) : (
+                  <div className="col-span-full py-20 text-center glass rounded-3xl border-dashed border-2 border-white/10">
+                    <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mx-auto mb-4">
+                      <Users size={32} className="text-muted-text opacity-20" />
+                    </div>
+                    <p className="text-muted-text">
+                      {crewSearchQuery ? `No crews found matching "${crewSearchQuery}"` : "No crews found. Why not create one?"}
+                    </p>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </section>
@@ -2262,6 +2065,79 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         document.body
       )}
 
+      {/* User Profile Modal */}
+      {selectedUserProfile && createPortal(
+        <div className="fixed inset-0 z-[110] flex items-center justify-center p-6 bg-main-bg/80 backdrop-blur-sm">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9, y: 20 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.9, y: 20 }}
+            className="w-full max-w-xs glass rounded-[2.5rem] p-8 border border-white/10 relative overflow-hidden"
+          >
+            {/* Background Glow */}
+            <div className="absolute -top-24 -right-24 w-48 h-48 bg-gold/20 rounded-full blur-3xl" />
+            <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-blue-500/10 rounded-full blur-3xl" />
+
+            <button 
+              onClick={() => setSelectedUserProfile(null)}
+              className="absolute top-6 right-6 text-muted-text hover:text-main-text transition-colors"
+            >
+              <X size={20} />
+            </button>
+
+            <div className="flex flex-col items-center text-center relative z-10">
+              <div className="mb-6">
+                <UserAvatar user={selectedUserProfile} size="xl" />
+              </div>
+
+              <h3 className="text-2xl font-display font-bold text-main-text mb-1">
+                {selectedUserProfile.display_name || selectedUserProfile.username}
+              </h3>
+              {selectedUserProfile.display_name && (
+                <p className="text-xs text-muted-text font-mono mb-4">@{selectedUserProfile.username}</p>
+              )}
+              
+              {selectedUserProfile.current_title && (
+                <div className="px-4 py-1 bg-gold/10 border border-gold/20 rounded-full mb-6">
+                  <span className="text-[10px] font-black text-gold uppercase tracking-[0.2em]">
+                    {selectedUserProfile.current_title}
+                  </span>
+                </div>
+              )}
+
+              <div className="w-full space-y-4">
+                <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
+                  <p className="text-[10px] font-bold text-muted-text uppercase tracking-widest mb-2">Current Crew</p>
+                  {selectedUserProfile.crew ? (
+                    <div className="flex items-center justify-center gap-2">
+                      <span className="text-lg">🛡️</span>
+                      <span className="font-bold text-main-text">{selectedUserProfile.crew.name}</span>
+                      <span className="text-[10px] font-black px-1.5 py-0.5 bg-blue-500/20 text-blue-400 rounded uppercase">
+                        {selectedUserProfile.crew.tag}
+                      </span>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted-text italic">No Crew</p>
+                  )}
+                </div>
+              </div>
+
+              <button
+                onClick={() => {
+                  sendFriendRequest(String(selectedUserProfile.id));
+                  setSelectedUserProfile(null);
+                }}
+                className="w-full mt-8 py-4 bg-gold text-navy-900 rounded-2xl font-bold hover:opacity-90 transition-all flex items-center justify-center gap-2"
+              >
+                <UserPlus size={18} />
+                Add Friend
+              </button>
+            </div>
+          </motion.div>
+        </div>,
+        document.body
+      )}
+
       {/* Invite Modal */}
       {showInviteModal && createPortal(
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-main-bg/90 backdrop-blur-md">
@@ -2475,15 +2351,15 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
 
               <div>
                 <label className="block text-xs font-bold text-muted-text uppercase tracking-widest mb-3">Change Color</label>
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-5 gap-3 p-1">
                   {CREW_COLORS.map(color => (
                     <button
                       key={color}
                       onClick={() => setEditCrewColor(color)}
                       className={clsx(
-                        "h-8 rounded-lg transition-all border-2",
+                        "h-10 rounded-xl transition-all border-2",
                         color,
-                        editCrewColor === color ? "border-white scale-105" : "border-transparent opacity-60 hover:opacity-100"
+                        editCrewColor === color ? "border-white scale-110 shadow-lg" : "border-transparent opacity-60 hover:opacity-100"
                       )}
                     />
                   ))}
@@ -2543,110 +2419,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       )}
 
       {/* Contribution Modal */}
-      {showContributeModal && selectedVault && createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-main-bg/90 backdrop-blur-md">
-          <motion.div 
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            className="glass w-full max-w-md rounded-3xl p-8 relative overflow-hidden"
-          >
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-2xl font-display font-bold text-main-text">Contribute to {selectedVault.name}</h3>
-              <button onClick={() => setShowContributeModal(false)} className="text-muted-text hover:text-main-text">
-                <X size={24} />
-              </button>
-            </div>
-            
-            <div className="space-y-6">
-              <div>
-                <label className="block text-xs font-bold text-muted-text uppercase tracking-widest mb-2">Contribution Amount ({currency})</label>
-                <input 
-                  type="number"
-                  value={contributionAmount || ''}
-                  onChange={(e) => setContributionAmount(Number(e.target.value))}
-                  placeholder="0.00"
-                  className="w-full bg-main-text/5 border border-main-text/10 rounded-xl px-4 py-3 text-main-text focus:outline-none focus:border-gold/50"
-                />
-              </div>
 
-              <button 
-                onClick={() => {
-                  handleContributeToVault(selectedVault.id, contributionAmount);
-                  setShowContributeModal(false);
-                }}
-                disabled={contributionAmount <= 0}
-                className="w-full py-4 rounded-2xl bg-emerald-400 text-navy-900 font-bold hover:opacity-90 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
-              >
-                <Coins size={20} />
-                Confirm Contribution
-              </button>
-            </div>
-          </motion.div>
-        </div>,
-        document.body
-      )}
-
-      {/* Savings Vault Modal */}
-      {showSavingsVaultModal && createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-main-bg/90 backdrop-blur-md">
-          <motion.div 
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            className="glass w-full max-w-md rounded-3xl p-8 relative overflow-hidden"
-          >
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-2xl font-display font-bold text-main-text">New Savings Vault</h3>
-              <button onClick={() => setShowSavingsVaultModal(false)} className="text-muted-text hover:text-main-text">
-                <X size={24} />
-              </button>
-            </div>
-            
-            <div className="space-y-6">
-              <div>
-                <label className="block text-xs font-bold text-muted-text uppercase tracking-widest mb-2">Vault Name</label>
-                <input 
-                  type="text"
-                  value={newVaultName}
-                  onChange={(e) => setNewVaultName(e.target.value)}
-                  placeholder="e.g. Summer Trip 2026"
-                  className="w-full bg-main-text/5 border border-main-text/10 rounded-xl px-4 py-3 text-main-text focus:outline-none focus:border-gold/50"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-muted-text uppercase tracking-widest mb-2">Target ({currency})</label>
-                  <input 
-                    type="number"
-                    value={newVaultTarget}
-                    onChange={(e) => setNewVaultTarget(Number(e.target.value))}
-                    className="w-full bg-main-text/5 border border-main-text/10 rounded-xl px-4 py-3 text-main-text focus:outline-none focus:border-gold/50"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-muted-text uppercase tracking-widest mb-2">Deadline</label>
-                  <input 
-                    type="date"
-                    value={newVaultDeadline}
-                    min={new Date().toISOString().split('T')[0]}
-                    onChange={(e) => setNewVaultDeadline(e.target.value)}
-                    className="w-full bg-main-text/5 border border-main-text/10 rounded-xl px-4 py-3 text-main-text focus:outline-none focus:border-gold/50"
-                  />
-                </div>
-              </div>
-
-              <button 
-                onClick={handleCreateVault}
-                disabled={!newVaultName || newVaultTarget <= 0 || creatingVault}
-                className="w-full py-4 rounded-2xl bg-emerald-400 text-navy-900 font-bold hover:opacity-90 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
-              >
-                {creatingVault ? <Loader2 className="animate-spin" size={20} /> : 'Create Vault'}
-              </button>
-            </div>
-          </motion.div>
-        </div>,
-        document.body
-      )}
 
       {/* Main Content Grid */}
       {currentView === 'overview' && (
@@ -2707,49 +2480,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
             </div>
           )}
 
-          {/* Savings Vaults Quick View */}
-          {savingsVaults.length > 0 && (
-            <div className="lg:col-span-3">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-xl font-bold text-main-text flex items-center gap-2">
-                  <Target size={20} className="text-emerald-400" />
-                  Active Vaults
-                </h2>
-                <button 
-                  onClick={() => setCurrentView('pools')}
-                  className="text-xs font-bold text-emerald-400 hover:underline"
-                >
-                  View All
-                </button>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {savingsVaults.slice(0, 3).map(vault => {
-                  const percentage = (vault.current_amount / vault.target_amount) * 100;
-                  return (
-                    <div 
-                      key={vault.id} 
-                      onClick={() => setCurrentView('pools')}
-                      className="p-4 glass rounded-2xl border border-white/5 hover:border-emerald-400/30 transition-all cursor-pointer flex items-center gap-4"
-                    >
-                      <div className="w-12 h-12 rounded-xl bg-emerald-400/10 flex items-center justify-center text-emerald-400">
-                        <Target size={24} />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <h4 className="font-bold text-main-text truncate">{vault.name}</h4>
-                        <div className="flex items-center justify-between mt-1">
-                          <span className="text-[10px] text-muted-text">{currency}{vault.current_amount.toLocaleString()} / {currency}{vault.target_amount.toLocaleString()}</span>
-                          <span className="text-[10px] font-bold text-emerald-400">{Math.round(percentage)}%</span>
-                        </div>
-                        <div className="h-1.5 bg-white/5 rounded-full mt-2 overflow-hidden">
-                          <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${Math.min(percentage, 100)}%` }} />
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
 
           {/* Left Column: Search & Friends */}
           <div className="lg:col-span-2 space-y-8">
@@ -2810,31 +2540,53 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                 <Search size={20} className="text-gold" />
                 Find Friends
               </h2>
-              <form onSubmit={handleSearch} className="flex gap-2 mb-6">
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search by username"
-                  className="flex-1 bg-main-text/5 border border-main-text/10 rounded-xl px-4 py-2 focus:outline-none focus:border-gold/50 text-main-text"
-                />
-                <button
-                  type="submit"
-                  disabled={searching}
-                  className="bg-gold text-navy-900 px-6 py-2 rounded-xl font-bold hover:opacity-90 transition-all disabled:opacity-50"
-                >
-                  {searching ? <Loader2 className="animate-spin" size={20} /> : 'Search'}
-                </button>
+              <form onSubmit={handleSearch} className="flex items-center gap-3 mb-6">
+                <div className="shrink-0">
+                  <UserAvatar user={{ ...user, current_avatar: userStats?.current_avatar, current_frame: userStats?.current_frame }} size="sm" />
+                </div>
+                <div className="flex-1 flex gap-2">
+                  <div className="relative flex-1">
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search by username"
+                      className="w-full bg-main-text/5 border border-main-text/10 rounded-xl px-4 py-2 focus:outline-none focus:border-gold/50 text-main-text pr-10"
+                    />
+                    {searchQuery && (
+                      <button 
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-text hover:text-main-text"
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={searching}
+                    className="bg-gold text-navy-900 px-6 py-2 rounded-xl font-bold hover:opacity-90 transition-all disabled:opacity-50"
+                  >
+                    {searching ? <Loader2 className="animate-spin" size={20} /> : 'Search'}
+                  </button>
+                </div>
               </form>
 
               {searchResults.length > 0 ? (
                 <div className="space-y-3">
                   {searchResults.map(user => (
                     <div key={user.id} className="flex items-center justify-between p-4 bg-main-text/5 rounded-2xl border border-main-text/5">
-                      <div className="flex items-center gap-4">
+                      <div 
+                        className="flex items-center gap-4 cursor-pointer group"
+                        onClick={() => setSelectedUserProfile(user)}
+                      >
                         <UserAvatar user={user} />
                         <div>
-                          <p className="text-main-text font-medium">{user.username}</p>
+                          <p className="text-main-text font-medium group-hover:text-gold transition-colors">{user.username}</p>
+                          {user.current_title && (
+                            <p className="text-[10px] text-gold font-bold uppercase tracking-widest">{user.current_title}</p>
+                          )}
                         </div>
                       </div>
                       <button
@@ -3204,143 +2956,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         </div>
       )}
 
-      {/* Savings Vaults View */}
-      {currentView === 'pools' && (
-        <div className="space-y-8">
-          {/* Savings Vaults */}
-          <section className="glass rounded-3xl p-6">
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-xl font-bold text-main-text flex items-center gap-2">
-                <Target size={20} className="text-emerald-400" />
-                Savings Vaults
-              </h2>
-              <button 
-                onClick={() => setShowSavingsVaultModal(true)}
-                className="bg-emerald-400 text-navy-900 px-6 py-2 rounded-xl font-bold hover:opacity-90 transition-all text-sm"
-              >
-                + Create Vault
-              </button>
-            </div>
-            {savingsVaults.length === 0 ? (
-              <p className="text-muted-text text-sm text-center py-12">No active savings vaults. Start one with your friends!</p>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {savingsVaults.map(vault => {
-                  const percentage = (vault.current_amount / vault.target_amount) * 100;
-                  const isStruggling = vault.deadline && (() => {
-                    const deadline = new Date(vault.deadline);
-                    const created = new Date(vault.created_at || Date.now());
-                    const now = new Date();
-                    const totalDuration = deadline.getTime() - created.getTime();
-                    const elapsed = now.getTime() - created.getTime();
-                    const timeProgress = elapsed / totalDuration;
-                    // If more than 70% of time has passed but less than 40% of goal reached
-                    // OR if the deadline has passed and it's not finished
-                    return (timeProgress > 0.7 && percentage < 40) || (now > deadline && percentage < 100);
-                  })();
-                  
-                  return (
-                    <div key={vault.id} className="p-6 bg-main-text/5 rounded-3xl border border-main-text/5 group hover:border-emerald-400/30 transition-all relative overflow-hidden">
-                      {/* Background Pulse for struggling vaults */}
-                      {isStruggling && (
-                        <motion.div 
-                          animate={{ opacity: [0.05, 0.15, 0.05] }}
-                          transition={{ duration: 1, repeat: Infinity }}
-                          className="absolute inset-0 bg-red-500 pointer-events-none"
-                        />
-                      )}
-
-                      <div className="flex items-center justify-between mb-2">
-                        <h4 className="text-lg font-bold text-main-text">{vault.name}</h4>
-                        <span className={cn(
-                          "text-[10px] font-bold px-2 py-1 rounded-lg uppercase tracking-widest",
-                          percentage >= 100 ? "text-gold bg-gold/10" : "text-emerald-400 bg-emerald-400/10"
-                        )}>
-                          {Math.round(percentage)}%
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2 mb-6">
-                        <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest bg-main-text/5 px-2 py-0.5 rounded-md">
-                          {vault.type || 'Trip'}
-                        </span>
-                        {vault.deadline && (
-                          <span className={cn(
-                            "text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-md",
-                            isStruggling ? "text-red-400 bg-red-400/10" : "text-muted-text bg-main-text/5"
-                          )}>
-                            Ends {new Date(vault.deadline).toLocaleDateString()}
-                          </span>
-                        )}
-                      </div>
-
-                      <VaultVisual percentage={percentage} type={vault.type || 'Trip'} isStruggling={isStruggling} />
-
-                      <div className="flex items-center justify-between mb-6">
-                        <div className="flex -space-x-3">
-                          {vault.members?.slice(0, 5).map((m: any) => (
-                            <div key={m.user_id} className="relative group/avatar">
-                              <div className="w-10 h-10 rounded-full border-2 border-navy-950 bg-navy-900 flex items-center justify-center text-xs font-bold text-main-text shadow-lg overflow-hidden">
-                                {m.avatar_url ? (
-                                  <img src={m.avatar_url} alt={m.username} className="w-full h-full object-cover" />
-                                ) : (
-                                  m.username?.slice(0, 1).toUpperCase()
-                                )}
-                              </div>
-                              {/* Contribution Ring */}
-                              <svg className="absolute -inset-1 w-12 h-12 -rotate-90 pointer-events-none">
-                                <circle
-                                  cx="24"
-                                  cy="24"
-                                  r="22"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2"
-                                  strokeDasharray={138}
-                                  strokeDashoffset={138 - (138 * (m.contribution_amount / vault.target_amount))}
-                                  className="text-emerald-400 opacity-40"
-                                />
-                              </svg>
-                            </div>
-                          ))}
-                          {vault.members?.length > 5 && (
-                            <div className="w-10 h-10 rounded-full border-2 border-navy-950 bg-navy-800 flex items-center justify-center text-xs font-bold text-muted-text shadow-lg">
-                              +{vault.members.length - 5}
-                            </div>
-                          )}
-                        </div>
-                        <div className="text-right">
-                          <p className="text-[10px] text-muted-text uppercase font-bold tracking-widest">Target</p>
-                          <p className="text-sm font-bold text-main-text">{currency}{vault.target_amount}</p>
-                        </div>
-                      </div>
-
-                      <button 
-                        onClick={() => {
-                          setSelectedVault(vault);
-                          setContributionAmount(0);
-                          setShowContributeModal(true);
-                        }}
-                        className={cn(
-                          "w-full py-4 rounded-2xl font-bold text-sm transition-all flex items-center justify-center gap-2",
-                          percentage >= 100 
-                            ? "bg-gold text-navy-900 shadow-lg shadow-gold/20" 
-                            : "bg-emerald-400/10 text-emerald-400 border border-emerald-400/20 hover:bg-emerald-400 hover:text-navy-900"
-                        )}
-                      >
-                        {percentage >= 100 ? <Trophy size={18} /> : <Coins size={18} />}
-                        {percentage >= 100 ? 'Vault Completed!' : 'Contribute Funds'}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        </div>
-      )}
-
-
 
       {/* Crew Detail Modal */}
       <AnimatePresence>
@@ -3568,9 +3183,26 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                 </div>
 
                 <button 
-                  onClick={() => {
-                    setShowCrewDuelModal(false);
-                    toast.info("Crew Duels are currently in pre-season!");
+                  onClick={async () => {
+                    if (!friends || friends.length === 0) {
+                      toast.error("You need friends to start a Crew Duel!");
+                      return;
+                    }
+                    // Select a random friend for the duel
+                    const randomFriend = friends[Math.floor(Math.random() * friends.length)];
+                    try {
+                      await api.challenges.create({
+                        receiver_id: randomFriend.id,
+                        type: 'quiz',
+                        quiz_data: JSON.stringify({ is_crew_duel: true }),
+                        sender_score: 0
+                      });
+                      toast.success(`Crew Duel started against ${randomFriend.display_name}!`);
+                      setShowCrewDuelModal(false);
+                      fetchSocialData();
+                    } catch (err: any) {
+                      toast.error(err.message);
+                    }
                   }}
                   className="w-full py-4 rounded-2xl bg-gold text-navy-900 font-bold text-sm shadow-lg shadow-gold/20 hover:opacity-90 transition-all"
                 >

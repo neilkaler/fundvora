@@ -7,7 +7,7 @@ import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
 import cors from "cors";
-import { differenceInCalendarDays, format, parseISO } from 'date-fns';
+import { differenceInCalendarDays, format, parseISO, startOfWeek, endOfWeek } from 'date-fns';
 
 dotenv.config();
 
@@ -32,6 +32,165 @@ if (!supabaseUrl || !supabaseKey) {
 }
 
 const JWT_SECRET = process.env.JWT_SECRET || "fundvora-secret-key";
+
+const SHOP_ITEMS = [
+  // Avatars
+  { name: 'Lion', price: 0, image_url: '🦁', type: 'avatar', min_xp_required: 0, description: 'The king of the financial jungle. Everyone starts here.' },
+  { name: 'Fox', price: 100, image_url: '🦊', type: 'avatar', min_xp_required: 100, description: 'Clever and quick. Perfect for those who spot opportunities.' },
+  { name: 'Owl', price: 250, image_url: '🦉', type: 'avatar', min_xp_required: 250, description: 'Knowledge is power. For the strategic savers.' },
+  { name: 'Whale', price: 500, image_url: '🐋', type: 'avatar', min_xp_required: 500, description: 'Making big splashes in the market.' },
+  { name: 'Eagle', price: 1000, image_url: '🦅', type: 'avatar', min_xp_required: 1000, description: 'Sharp vision for long-term growth.' },
+  { name: 'Squirrel', price: 1500, image_url: '🐿️', type: 'avatar', min_xp_required: 1500, description: 'Always preparing for the winter.' },
+  { name: 'Bear', price: 2000, image_url: '🐻', type: 'avatar', min_xp_required: 2000, description: 'Strong and steady budgeting power.' },
+  { name: 'Unicorn', price: 2500, image_url: '🦄', type: 'avatar', min_xp_required: 2500, description: 'Rare and magical financial success.' },
+  { name: 'Koala', price: 3000, image_url: '🐨', type: 'avatar', min_xp_required: 3000, description: 'Slow and steady wins the race.' },
+  { name: 'Monkey', price: 3500, image_url: '🐒', type: 'avatar', min_xp_required: 3500, description: 'Playful but serious about savings.' },
+  { name: 'Panda', price: 4000, image_url: '🐼', type: 'avatar', min_xp_required: 4000, description: 'Zen-like focus on your financial goals.' },
+  { name: 'Dragon', price: 5000, image_url: '🐲', type: 'avatar', min_xp_required: 5000, description: 'Hoarding wealth with fire and passion.' },
+  { name: 'Cat', price: 7500, image_url: '🐱', type: 'avatar', min_xp_required: 7500, description: 'Tech-savvy and future-ready.' },
+  { name: 'Tiger', price: 8000, image_url: '🐯', type: 'avatar', min_xp_required: 8000, description: 'Fierce and aggressive wealth building.' },
+  { name: 'Phoenix', price: 10000, image_url: '🐦‍🔥', type: 'avatar', min_xp_required: 10000, description: 'Rising from financial challenges stronger than ever.' },
+  { name: 'Gold Crown', price: 15000, image_url: '👑', type: 'avatar', min_xp_required: 15000, description: 'The ultimate symbol of financial royalty.' },
+  { name: 'Rocket', price: 25000, image_url: '🚀', type: 'avatar', min_xp_required: 25000, description: 'To the moon! The ultimate symbol of financial velocity.' },
+
+  // Consumables
+  { name: 'Streak Saver', price: 150, image_url: '🛡️', type: 'consumable', min_xp_required: 0, description: 'Protects your daily streak if you miss a day.' },
+  { name: '2x XP Boost (24h)', price: 300, image_url: '⚡', type: 'consumable', min_xp_required: 0, description: 'Earn double XP for all activities for 24 hours.' },
+
+  // Taunts
+  { name: 'Better Luck', price: 50, image_url: 'Better luck next time! 💸', type: 'taunt', min_xp_required: 0, description: 'A polite way to rub it in.' },
+  { name: 'Is That All', price: 100, image_url: 'Is that all you\'ve got? 📉', type: 'taunt', min_xp_required: 50, description: 'Question their financial prowess.' },
+  { name: 'Dominance', price: 200, image_url: 'Financial dominance! 🦁', type: 'taunt', min_xp_required: 150, description: 'Let them know who the king is.' },
+  { name: 'Checkmate', price: 350, image_url: 'Checkmate, saver! ♟️', type: 'taunt', min_xp_required: 300, description: 'For the strategic winners.' },
+  { name: 'Moonbound', price: 500, image_url: 'To the moon! 🚀', type: 'taunt', min_xp_required: 500, description: 'Celebrate your astronomical gains.' },
+  { name: 'In The Red', price: 750, image_url: 'You\'re in the red! 🔴', type: 'taunt', min_xp_required: 750, description: 'Point out their losses.' },
+  { name: 'Green Candles', price: 1000, image_url: 'Green candles only! 🕯️', type: 'taunt', min_xp_required: 1000, description: 'The ultimate bullish taunt.' },
+
+  // Frames - Achievement Based
+  { name: 'Duelist Ring', price: 0, image_url: 'Duelist Ring', type: 'frame', min_xp_required: 0, description: 'Earned for completing 10 duel wins' },
+  { name: 'Champion Ring', price: 0, image_url: 'Champion Ring', type: 'frame', min_xp_required: 0, description: 'Earned for completing 50 duel wins' },
+  { name: 'Master Ring', price: 0, image_url: 'Master Ring', type: 'frame', min_xp_required: 0, description: 'Earned for completing 100 duel wins' },
+  { name: 'Bag Ring', price: 0, image_url: 'Bag Ring', type: 'frame', min_xp_required: 0, description: 'Earned for completing 100 transactions' },
+  { name: 'Flame Ring', price: 0, image_url: 'Flame Ring', type: 'frame', min_xp_required: 0, description: 'Earned for completing 30 day streak' },
+  { name: 'Lightning Ring', price: 0, image_url: 'Lightning Ring', type: 'frame', min_xp_required: 0, description: 'Earned for response time less than 1 second' },
+
+  // Frames - Purchasable
+  { name: 'Bronze Ring', price: 0, image_url: 'Bronze Ring', type: 'frame', description: 'The standard bronze ring for the aspiring saver.' },
+  { name: 'Silver Ring', price: 500, image_url: 'Silver Ring', type: 'frame', description: 'A polished silver ring that shines with financial progress.' },
+  { name: 'Gold Ring', price: 1500, image_url: 'Gold Ring', type: 'frame', description: 'A prestigious gold ring for those who have mastered their budget.' },
+  { name: 'Emerald Ring', price: 2500, image_url: 'Emerald Ring', type: 'frame', description: 'A luxurious emerald ring accented with gold, symbolizing a full vault.' },
+  { name: 'Dark Red Ring', price: 5000, image_url: 'Dark Red Ring', type: 'frame', description: 'A fierce, dark red ring with sharp, aggressive energy.' },
+  { name: 'Sapphire Ring', price: 10000, image_url: 'Sapphire Ring', type: 'frame', description: 'A deep, brilliant sapphire ring representing financial clarity.' },
+  { name: 'Diamond Ring', price: 15000, image_url: 'Diamond Ring', type: 'frame', description: 'The ultimate prize: a brilliant light blue ring of pure financial strength.' },
+  { name: 'Halo Ring', price: 20000, image_url: 'Halo Ring', type: 'frame', description: 'An angelic white and gold ring for the most disciplined savers.' },
+  { name: 'Obsidian Ring', price: 25000, image_url: 'Obsidian Ring', type: 'frame', description: 'A rare, dark volcanic glass ring with deep purple highlights.' },
+  { name: 'Ruby Red Ring', price: 30000, image_url: 'Ruby Red Ring', type: 'frame', description: 'A vibrant, pulsating ruby ring that glows with passion for growth.' },
+  { name: 'Platinum Ring', price: 35000, image_url: 'Platinum Ring', type: 'frame', description: 'A pulsating, bright platinum ring for elite financial status.' },
+  { name: 'Neon Ring', price: 40000, image_url: 'Neon Ring', type: 'frame', description: 'A modern white ring with a vibrant purple neon glow.' },
+  { name: 'Opal Ring', price: 45000, image_url: 'Opal Ring', type: 'frame', description: 'A shimmering opal ring with a mesmerizing mix of pink and blue.' },
+  { name: 'Rainbow Ring', price: 50000, image_url: 'Rainbow Ring', type: 'frame', description: 'A rotating spectrum of colors celebrating a diverse portfolio.' },
+
+  // Title Badges
+  { name: 'Savings Machine', price: 500, image_url: 'Savings Machine', type: 'title', min_xp_required: 500, description: 'For those who never stop saving.' },
+  { name: 'Duel King', price: 1000, image_url: 'Duel King', type: 'title', min_xp_required: 1000, description: 'The undisputed champion of duels.' },
+  { name: 'Budget Beast', price: 750, image_url: 'Budget Beast', type: 'title', min_xp_required: 750, description: 'Crushing budgets daily.' },
+  { name: 'Untouchable', price: 2000, image_url: 'Untouchable', type: 'title', min_xp_required: 2000, description: 'A streak that never dies.' },
+  { name: 'Side Hustler', price: 3000, image_url: 'Side Hustler', type: 'title', min_xp_required: 3000, description: 'Always finding new ways to stack.' },
+  { name: 'Smart Spender', price: 4000, image_url: 'Smart Spender', type: 'title', min_xp_required: 4000, description: 'Every dollar has a purpose.' },
+  { name: 'Cash Controller', price: 5000, image_url: 'Cash Controller', type: 'title', min_xp_required: 5000, description: 'Master of the flow.' },
+  { name: 'Money Maker', price: 6000, image_url: 'Money Maker', type: 'title', min_xp_required: 6000, description: 'Generating wealth with ease.' },
+  { name: 'Money Machine', price: 7500, image_url: 'Money Machine', type: 'title', min_xp_required: 7500, description: 'A relentless force of accumulation.' },
+  { name: 'CEO in the Making', price: 10000, image_url: 'CEO in the Making', type: 'title', min_xp_required: 10000, description: 'Leading the way to the top.' },
+  { name: 'Future Millionaire', price: 15000, image_url: 'Future Millionaire', type: 'title', min_xp_required: 15000, description: 'The path is clear, the goal is set.' },
+  { name: 'The Investor', price: 20000, image_url: 'The Investor', type: 'title', min_xp_required: 20000, description: 'Making money work for you.' },
+  { name: 'Financial Strategist', price: 25000, image_url: 'Financial Strategist', type: 'title', min_xp_required: 25000, description: 'Calculating every move to victory.' },
+  { name: 'Strategic Saver', price: 30000, image_url: 'Strategic Saver', type: 'title', min_xp_required: 30000, description: 'The ultimate defensive financial play.' },
+  { name: 'Built Different', price: 40000, image_url: 'Built Different', type: 'title', min_xp_required: 40000, description: 'Operating on a whole other level.' },
+  { name: 'Rich Before 18', price: 45000, image_url: 'Rich Before 18', type: 'title', min_xp_required: 45000, description: 'Winning the game early.' },
+  { name: '1% Club', price: 50000, image_url: '1% Club', type: 'title', min_xp_required: 50000, description: 'Elite status achieved.' }
+];
+
+async function seedShopItems() {
+  if (!supabase) return;
+  
+  try {
+    // Cleanup: Remove old/duplicate names
+    const oldNames = ['Lion (Starter)', 'Wise Owl', 'Wealthy Whale', 'Golden Eagle', 'Dog', 'XP Boost'];
+    await supabase.from("shop_items").delete().in("name", oldNames);
+
+    // Shop items to seed
+    const items = SHOP_ITEMS;
+    
+    // Manually match items by name to avoid needing a UNIQUE constraint on 'name'
+    const { data: existing } = await supabase.from('shop_items').select('id, name');
+    const existingMap = new Map<string, number>();
+    const duplicatesToDelete: number[] = [];
+    
+    (existing || []).forEach((item: any) => {
+      if (existingMap.has(item.name)) {
+        duplicatesToDelete.push(item.id);
+      } else {
+        existingMap.set(item.name, item.id);
+      }
+    });
+
+    if (duplicatesToDelete.length > 0) {
+      console.log(`Startup Seed: Cleaning up ${duplicatesToDelete.length} duplicate shop items...`);
+      await supabase.from('shop_items').delete().in('id', duplicatesToDelete);
+    }
+
+    // Prepare items for upsert: match existing IDs by name
+    const itemsToUpsert = items.map(item => {
+      const existingId = existingMap.get(item.name);
+      if (existingId) {
+        return { ...item, id: existingId };
+      }
+      return item;
+    });
+
+    // Split into updates (existing) and inserts (new)
+    const toUpdate = itemsToUpsert.filter(i => (i as any).id);
+    const toInsert = itemsToUpsert.filter(i => !(i as any).id);
+
+    // Prepare items for upsert with retry
+    let upsertError: any;
+    if (toUpdate.length > 0) {
+      console.log(`Startup Seed: Updating ${toUpdate.length} existing items...`);
+      for (let i = 0; i < 5; i++) {
+        const { error } = await supabase.from("shop_items").upsert(toUpdate, { onConflict: 'id' });
+        upsertError = error;
+        if (!error) break;
+        if (error.code === '42501') break;
+        console.warn(`Startup Seed: Update failed (attempt ${i+1}), retrying...`, error.message);
+        await new Promise(resolve => setTimeout(resolve, 2000));
+      }
+    }
+
+    if (toInsert.length > 0 && (!upsertError || upsertError.code !== '42501')) {
+      console.log(`Startup Seed: Inserting ${toInsert.length} new items...`);
+      const { error: insertError } = await supabase.from("shop_items").insert(toInsert);
+      if (insertError && insertError.code !== '23505') { // Ignore unique violations
+         console.error("Startup Seed: Insert failed:", insertError.message);
+      }
+    }
+    
+    if (upsertError) {
+      if (upsertError.code === '42501') {
+        console.warn("Startup Seed: RLS prevents automatic shop seeding. Add SUPABASE_SERVICE_ROLE_KEY to your secrets to enable this.");
+        return;
+      }
+      throw upsertError;
+    }
+    console.log("Shop items synced.");
+  } catch (err: any) {
+    if (err.code === '42501') {
+      // Ignore RLS errors
+    } else {
+      console.error("Startup Seed: Failed to seed shop items:", err.message || err);
+    }
+    throw err;
+  }
+}
 
 async function startServer() {
   const app = express();
@@ -72,7 +231,7 @@ async function startServer() {
       // Verify user still exists in DB
       const { data: user, error } = await supabase
         .from("users")
-        .select("id, email, username, display_name, user_type, user_stats(current_avatar)")
+        .select("id, email, username, display_name, user_type, user_stats(current_avatar, current_frame)")
         .eq("id", decoded.id)
         .single();
 
@@ -106,7 +265,7 @@ async function startServer() {
         // Map Supabase user to our local user record
         const { data: user, error } = await supabase
           .from("users")
-          .select("id, email, username, display_name, user_type, user_stats(current_avatar)")
+          .select("id, email, username, display_name, user_type, user_stats(current_avatar, current_frame)")
           .eq("email", sbUser.email)
           .single();
 
@@ -824,7 +983,7 @@ async function startServer() {
     // Search by username
     const { data: users, error } = await supabase
       .from("users")
-      .select("id, username, user_stats(current_avatar)")
+      .select("id, username, user_stats(current_avatar, current_frame)")
       .ilike("username", `%${query}%`)
       .neq("id", req.user.id)
       .limit(10);
@@ -856,8 +1015,8 @@ async function startServer() {
       .select(`
         sender_id,
         receiver_id,
-        sender:users!sender_id(id, username, user_stats(current_avatar)),
-        receiver:users!receiver_id(id, username, user_stats(current_avatar))
+        sender:users!sender_id(id, username, user_stats(current_avatar, current_frame)),
+        receiver:users!receiver_id(id, username, user_stats(current_avatar, current_frame))
       `)
       .eq("status", "accepted")
       .or(`sender_id.eq.${req.user.id},receiver_id.eq.${req.user.id}`);
@@ -875,6 +1034,83 @@ async function startServer() {
     }).filter(Boolean);
 
     res.json(friends);
+  });
+
+  app.get("/api/social/weekly-recap", authenticateToken, async (req: any, res) => {
+    try {
+      const clientDate = req.query.date ? new Date(req.query.date) : new Date();
+      const now = isNaN(clientDate.getTime()) ? new Date() : clientDate;
+      
+      const startOfCurrentWeek = startOfWeek(now, { weekStartsOn: 1 });
+      const endOfCurrentWeek = endOfWeek(now, { weekStartsOn: 1 });
+      
+      const startIso = startOfCurrentWeek.toISOString();
+      const endIso = endOfCurrentWeek.toISOString();
+      const startDateStr = format(startOfCurrentWeek, 'yyyy-MM-dd');
+      const endDateStr = format(endOfCurrentWeek, 'yyyy-MM-dd');
+
+      const [transactions, duels, friendsResult] = await Promise.all([
+        supabase.from('transactions').select('type, amount, date').eq('user_id', req.user.id).gte('date', startDateStr).lte('date', endDateStr),
+        supabase.from('challenges').select('*').or(`sender_id.eq.${req.user.id},receiver_id.eq.${req.user.id}`).eq('status', 'completed').gte('updated_at', startIso).lte('updated_at', endIso),
+        supabase.from("friend_requests").select("sender_id, receiver_id").eq("status", "accepted").or(`sender_id.eq.${req.user.id},receiver_id.eq.${req.user.id}`)
+      ]);
+
+      if (transactions.error) console.error('Weekly Recap Transactions Error:', transactions.error);
+      if (duels.error) console.error('Weekly Recap Duels Error:', duels.error);
+
+      console.log(`Weekly Recap Debug [${req.user.id}]:`, {
+        startDateStr,
+        endDateStr,
+        transactionCount: transactions.data?.length || 0,
+        transactions: transactions.data
+      });
+
+      const income = (transactions.data || []).filter((t: any) => t.type === 'income').reduce((acc: number, t: any) => acc + Number(t.amount || 0), 0);
+      const expenses = (transactions.data || []).filter((t: any) => t.type === 'expense').reduce((acc: number, t: any) => acc + Number(t.amount || 0), 0);
+      const savings = Math.max(0, income - expenses);
+
+      const duelsWon = (duels.data || []).filter((d: any) => {
+        const isSender = d.sender_id === req.user.id;
+        return isSender ? (d.sender_score > d.receiver_score) : (d.receiver_score > d.sender_score);
+      }).length;
+
+      // Simple rank calculation: compare savings with friends
+      let rank = 1;
+      const friendIds = (friendsResult.data || []).map((f: any) => f.sender_id === req.user.id ? f.receiver_id : f.sender_id);
+      
+      if (friendIds.length > 0) {
+        const { data: friendsTransactions } = await supabase
+          .from('transactions')
+          .select('user_id, type, amount')
+          .in('user_id', friendIds)
+          .gte('date', startDateStr)
+          .lte('date', endDateStr);
+
+        const friendSavings = friendIds.map((fId: string) => {
+          const fTransactions = (friendsTransactions || []).filter((t: any) => t.user_id === fId);
+          const fIncome = fTransactions.filter((t: any) => t.type === 'income').reduce((acc: number, t: any) => acc + (t.amount || 0), 0);
+          const fExpenses = fTransactions.filter((t: any) => t.type === 'expense').reduce((acc: number, t: any) => acc + (t.amount || 0), 0);
+          return Math.max(0, fIncome - fExpenses);
+        });
+
+        rank = friendSavings.filter((s: number) => s > savings).length + 1;
+      }
+
+      const weekRange = `${format(startOfCurrentWeek, 'MMM d')} - ${format(endOfCurrentWeek, 'MMM d')}`;
+
+      res.json({
+        savings,
+        income,
+        expenses,
+        transactionCount: (transactions.data || []).length,
+        duelsWon,
+        rank,
+        weekRange,
+        weekEnding: endDateStr
+      });
+    } catch (err: any) {
+      handleSupabaseError(res, err);
+    }
   });
 
   app.get("/api/friends/requests", authenticateToken, async (req: any, res) => {
@@ -910,7 +1146,7 @@ async function startServer() {
             status,
             users:users!user_id(
               username,
-              user_stats(current_avatar)
+              user_stats(current_avatar, current_frame)
             )
           )
         `);
@@ -926,14 +1162,14 @@ async function startServer() {
 
         const { data: allMembers, error: memberError } = await supabase
           .from("crew_members")
-          .select("*, users:users!user_id(username, user_stats(current_avatar))")
+          .select("*, users:users!user_id(username, user_stats(current_avatar, current_frame))")
           .eq("status", "accepted");
 
         if (memberError) {
            // Even deeper fallback if the join in members fails
            const { data: membersOnly } = await supabase.from("crew_members").select("*").eq("status", "accepted");
            const userIds = [...new Set((membersOnly || []).map(m => m.user_id))];
-           const { data: users } = await supabase.from("users").select("id, username, user_stats(current_avatar)").in("id", userIds);
+           const { data: users } = await supabase.from("users").select("id, username, user_stats(current_avatar, current_frame)").in("id", userIds);
            
            crews = (basicCrews || []).map(crew => ({
              ...crew,
@@ -1347,115 +1583,6 @@ async function startServer() {
         username: f.user?.username || 'Unknown'
       }));
       res.json(formatted);
-    } catch (err: any) {
-      handleSupabaseError(res, err);
-    }
-  });
-
-  app.get("/api/social/savings-vaults", authenticateToken, async (req: any, res) => {
-    try {
-      let { data: vaults, error } = await supabase
-        .from("savings_vaults")
-        .select(`
-          *,
-          contributions:savings_vault_contributions!vault_id(
-            user_id, 
-            amount, 
-            user:users!user_id(username)
-          )
-        `);
-
-      if (error && error.message?.includes("relationship")) {
-        console.warn("Relationship error in savings vaults, using fallback...");
-        const { data: rawVaults, error: vaultError } = await supabase
-          .from("savings_vaults")
-          .select("*");
-        
-        if (vaultError) throw vaultError;
-
-        const { data: rawContributions, error: contribError } = await supabase
-          .from("savings_vault_contributions")
-          .select("*, user:users!user_id(username)");
-        
-        if (contribError) {
-          // Deeper fallback for contributions
-          const { data: basicContribs } = await supabase.from("savings_vault_contributions").select("*");
-          const userIds = [...new Set((basicContribs || []).map(c => c.user_id))];
-          const { data: users } = await supabase.from("users").select("id, username").in("id", userIds);
-          
-          vaults = (rawVaults || []).map(v => ({
-            ...v,
-            contributions: (basicContribs || [])
-              .filter(c => c.vault_id === v.id)
-              .map(c => ({
-                ...c,
-                user: (users || []).find(u => u.id === c.user_id)
-              }))
-          }));
-        } else {
-          vaults = (rawVaults || []).map(v => ({
-            ...v,
-            contributions: (rawContributions || []).filter(c => c.vault_id === v.id)
-          }));
-        }
-      } else if (error) {
-        throw error;
-      }
-
-      const formatted = (vaults || []).map((v: any) => ({
-        ...v,
-        contributions: (v.contributions || []).map((c: any) => ({
-          ...c,
-          username: c.user?.username || 'Unknown'
-        }))
-      }));
-      res.json(formatted);
-    } catch (err: any) {
-      handleSupabaseError(res, err);
-    }
-  });
-
-  app.post("/api/social/savings-vaults", authenticateToken, async (req: any, res) => {
-    try {
-      const { name, target_amount } = req.body;
-      const { data: vault, error } = await supabase
-        .from("savings_vaults")
-        .insert({ name, target_amount, creator_id: req.user.id })
-        .select()
-        .single();
-      if (error) throw error;
-      
-      res.json(vault);
-    } catch (err: any) {
-      handleSupabaseError(res, err);
-    }
-  });
-
-  app.post("/api/social/savings-vaults/:id/contribute", authenticateToken, async (req: any, res) => {
-    try {
-      const { amount } = req.body;
-      const vaultId = req.params.id;
-
-      await withRetry(async () => {
-        // Record contribution
-        await supabase
-          .from("savings_vault_contributions")
-          .insert({ vault_id: vaultId, user_id: req.user.id, amount: amount });
-
-        // Update vault total
-        const { data: vault } = await supabase
-          .from("savings_vaults")
-          .select("current_amount")
-          .eq("id", vaultId)
-          .single();
-        
-        await supabase
-          .from("savings_vaults")
-          .update({ current_amount: (vault.current_amount || 0) + amount })
-          .eq("id", vaultId);
-      });
-
-      res.json({ success: true });
     } catch (err: any) {
       handleSupabaseError(res, err);
     }
@@ -2103,53 +2230,21 @@ async function startServer() {
 
   // Admin / Seed Routes
   app.post("/api/admin/seed-shop", checkSupabase, async (req, res) => {
-    const items = [
-      { name: 'Lion', price: 0, image_url: '🦁', type: 'avatar', min_xp_required: 0, description: 'The king of the financial jungle. Everyone starts here.' },
-      { name: 'Fox', price: 100, image_url: '🦊', type: 'avatar', min_xp_required: 100, description: 'Clever and quick. Perfect for those who spot opportunities.' },
-      { name: 'Owl', price: 250, image_url: '🦉', type: 'avatar', min_xp_required: 250, description: 'Knowledge is power. For the strategic savers.' },
-      { name: 'Whale', price: 500, image_url: '🐋', type: 'avatar', min_xp_required: 500, description: 'Making big splashes in the market.' },
-      { name: 'Unicorn', price: 2500, image_url: '🦄', type: 'avatar', min_xp_required: 2500, description: 'Rare and magical financial success.' },
-      { name: 'Dragon', price: 5000, image_url: '🐲', type: 'avatar', min_xp_required: 5000, description: 'Hoarding wealth with fire and passion.' },
-      { name: 'Phoenix', price: 10000, image_url: '🐦‍🔥', type: 'avatar', min_xp_required: 10000, description: 'Rising from financial challenges stronger than ever.' },
-      { name: 'Rocket', price: 25000, image_url: '🚀', type: 'avatar', min_xp_required: 25000, description: 'To the moon! For the ultimate high-flyers.' },
-      { name: 'Streak Saver', price: 150, image_url: '🛡️', type: 'consumable', min_xp_required: 0, description: 'Protects your daily streak if you miss a day.' },
-      { name: '2x XP Boost (24h)', price: 300, image_url: '⚡', type: 'consumable', min_xp_required: 0, description: 'Earn double XP for all activities for 24 hours.' },
-      // Taunts
-      { name: 'Better Luck', price: 50, image_url: 'Better luck next time! 💸', type: 'taunt', min_xp_required: 0, description: 'A polite way to rub it in.' },
-      { name: 'Is That All', price: 100, image_url: 'Is that all you\'ve got? 📉', type: 'taunt', min_xp_required: 50, description: 'Question their financial prowess.' },
-      { name: 'Dominance', price: 200, image_url: 'Financial dominance! 🦁', type: 'taunt', min_xp_required: 150, description: 'Let them know who the king is.' },
-      { name: 'Checkmate', price: 350, image_url: 'Checkmate, saver! ♟️', type: 'taunt', min_xp_required: 300, description: 'For the strategic winners.' },
-      { name: 'Moonbound', price: 500, image_url: 'To the moon! 🚀', type: 'taunt', min_xp_required: 500, description: 'Celebrate your astronomical gains.' },
-      { name: 'In The Red', price: 750, image_url: 'You\'re in the red! 🔴', type: 'taunt', min_xp_required: 750, description: 'Point out their losses.' },
-      { name: 'Green Candles', price: 1000, image_url: 'Green candles only! 🕯️', type: 'taunt', min_xp_required: 1000, description: 'The ultimate bullish taunt.' }
-    ];
-
     try {
-      // Cleanup: Remove old/duplicate names
-      const oldNames = ['Lion (Starter)', 'Wise Owl', 'Wealthy Whale', 'Golden Eagle', 'Dog'];
-      await supabase.from("shop_items").delete().in("name", oldNames);
-
-      // Fetch existing items to avoid duplicates
-      const { data: existing } = await supabase.from("shop_items").select("name");
-      const existingNames = new Set(existing?.map((i: any) => i.name) || []);
-      const newItems = items.filter(i => !existingNames.has(i.name));
-
-      if (newItems.length > 0) {
-        const { error } = await supabase.from("shop_items").insert(newItems);
-        if (error) {
-          if (error.code === '42501') {
-            return res.json({ 
-              message: "Seeding skipped: Permission denied (RLS). Please add SUPABASE_SERVICE_ROLE_KEY to your secrets to enable automatic seeding.",
-              warning: true 
-            });
-          }
-          throw error;
-        }
-      }
-      res.json({ message: "Shop seeded/updated successfully", count: items.length });
+      await seedShopItems();
+      res.json({ message: "Shop seeded/updated successfully", count: SHOP_ITEMS.length });
     } catch (err: any) {
       console.error("Admin Seed Error:", err.message || err);
       res.status(500).json({ error: err.message || "Internal server error during seeding" });
+    }
+  });
+
+  app.post("/api/shop/seed", checkSupabase, async (req: any, res) => {
+    try {
+      await seedShopItems();
+      res.json({ success: true, message: "Shop seeded successfully" });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || "Failed to seed shop" });
     }
   });
 
@@ -2174,59 +2269,10 @@ async function startServer() {
     // Seed shop items on startup if empty
     if (supabase) {
       try {
-        // Cleanup: Remove old/duplicate names
-        const oldNames = ['Lion (Starter)', 'Wise Owl', 'Wealthy Whale', 'Golden Eagle', 'Dog'];
-        await supabase.from("shop_items").delete().in("name", oldNames);
-        
-        const { data: initialCheck, error: checkError } = await supabase.from("shop_items").select("name").limit(1);
-        if (checkError) {
-          if (checkError.code === '42501') {
-            // Silently skip if RLS prevents checking
-            return;
-          } else {
-            console.error("Startup Seed: Error checking shop_items:", checkError.message);
-          }
-        } else if (!initialCheck || initialCheck.length === 0) {
-          console.log("Seeding shop items...");
-          const items = [
-            { name: 'Lion', price: 0, image_url: '🦁', type: 'avatar', min_xp_required: 0, description: 'The king of the financial jungle. Everyone starts here.' },
-            { name: 'Fox', price: 100, image_url: '🦊', type: 'avatar', min_xp_required: 100, description: 'Clever and quick. Perfect for those who spot opportunities.' },
-            { name: 'Owl', price: 250, image_url: '🦉', type: 'avatar', min_xp_required: 250, description: 'Knowledge is power. For the strategic savers.' },
-            { name: 'Whale', price: 500, image_url: '🐋', type: 'avatar', min_xp_required: 500, description: 'Making big splashes in the market.' },
-            { name: 'Unicorn', price: 2500, image_url: '🦄', type: 'avatar', min_xp_required: 2500, description: 'Rare and magical financial success.' },
-            { name: 'Dragon', price: 5000, image_url: '🐲', type: 'avatar', min_xp_required: 5000, description: 'Hoarding wealth with fire and passion.' },
-            { name: 'Phoenix', price: 10000, image_url: '🐦‍🔥', type: 'avatar', min_xp_required: 10000, description: 'Rising from financial challenges stronger than ever.' },
-            { name: 'Rocket', price: 25000, image_url: '🚀', type: 'avatar', min_xp_required: 25000, description: 'To the moon! For the ultimate high-flyers.' },
-            { name: 'Streak Saver', price: 150, image_url: '🛡️', type: 'consumable', min_xp_required: 0, description: 'Protects your daily streak if you miss a day.' },
-            { name: '2x XP Boost (24h)', price: 300, image_url: '⚡', type: 'consumable', min_xp_required: 0, description: 'Earn double XP for all activities for 24 hours.' },
-            // Taunts
-            { name: 'Better Luck', price: 50, image_url: 'Better luck next time! 💸', type: 'taunt', min_xp_required: 0, description: 'A polite way to rub it in.' },
-            { name: 'Is That All', price: 100, image_url: 'Is that all you\'ve got? 📉', type: 'taunt', min_xp_required: 50, description: 'Question their financial prowess.' },
-            { name: 'Dominance', price: 200, image_url: 'Financial dominance! 🦁', type: 'taunt', min_xp_required: 150, description: 'Let them know who the king is.' },
-            { name: 'Checkmate', price: 350, image_url: 'Checkmate, saver! ♟️', type: 'taunt', min_xp_required: 300, description: 'For the strategic winners.' },
-            { name: 'Moonbound', price: 500, image_url: 'To the moon! 🚀', type: 'taunt', min_xp_required: 500, description: 'Celebrate your astronomical gains.' },
-            { name: 'In The Red', price: 750, image_url: 'You\'re in the red! 🔴', type: 'taunt', min_xp_required: 750, description: 'Point out their losses.' },
-            { name: 'Green Candles', price: 1000, image_url: 'Green candles only! 🕯️', type: 'taunt', min_xp_required: 1000, description: 'The ultimate bullish taunt.' }
-          ];
-          
-          // Use name as the unique key for upserting to ensure prices/descriptions update
-          const { error: upsertError } = await supabase.from("shop_items").upsert(
-            items,
-            { onConflict: 'name' }
-          );
-          
-          if (upsertError) {
-            if (upsertError.code === '42501') return;
-            throw upsertError;
-          }
-          console.log("Shop items seeded/updated.");
-        } else {
-          // Even if seeded, ensure Lion is there and Lion (Starter) is gone, and Phoenix emoji is correct
-          await supabase.from("shop_items").upsert([
-            { name: 'Lion', price: 0, image_url: '🦁', type: 'avatar', min_xp_required: 0, description: 'The king of the financial jungle. Everyone starts here.' },
-            { name: 'Phoenix', price: 10000, image_url: '🐦‍🔥', type: 'avatar', min_xp_required: 10000, description: 'Rising from financial challenges stronger than ever.' }
-          ], { onConflict: 'name' });
-        }
+        // Always seed/update shop items to ensure prices and descriptions are correct
+        console.log("Syncing shop items...");
+        await seedShopItems();
+        console.log("Shop items synced.");
       } catch (err: any) {
         if (err.code === '42501') {
           // Ignore RLS errors

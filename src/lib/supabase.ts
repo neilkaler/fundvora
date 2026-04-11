@@ -13,7 +13,23 @@ export const supabase = (supabaseUrl && supabaseUrl.startsWith('http'))
         detectSessionInUrl: true,
         storageKey: 'fundvora-supabase-auth',
         storage: window.localStorage,
-        lockType: 'null'
+        // Disable Web Locks API in iframe environment to prevent "Lock broken" errors
+        // We use a simple pass-through function to avoid lock conflicts in the preview iframe
+        lock: async (...args: any[]) => {
+          // Find the callback function in the arguments list
+          // navigator.locks.request can be (name, callback) or (name, options, callback)
+          const callback = args.find(arg => typeof arg === 'function');
+          if (typeof callback === 'function') {
+            try {
+              return await callback();
+            } catch (err) {
+              console.error('Lock callback error:', err);
+              throw err;
+            }
+          }
+          // If no callback is found, we just return null to avoid crashing
+          return null;
+        }
       } as any
     })
   : new Proxy({} as any, {

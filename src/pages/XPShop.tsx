@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ShoppingBag, Sparkles, Check, Lock, Coins, Loader2, User, Zap, AlertCircle, Plus, Trash2, Edit2, X, Save, RefreshCw } from 'lucide-react';
+import { ShoppingBag, Sparkles, Check, Lock, Coins, Loader2, User, Zap, AlertCircle, Plus, Trash2, Edit2, X, Save, RefreshCw, Trophy, MessageSquare } from 'lucide-react';
 import { clsx } from 'clsx';
 import { toast } from 'sonner';
 import { api } from '../services/api';
 import { ShopItem, UserStats } from '../types';
+import UserAvatar from '../components/Social/UserAvatar';
 
 interface XPShopProps {
   userStats: UserStats | null;
@@ -19,9 +20,9 @@ interface ShopItemProps {
   purchasing: string | number | null;
   onPurchase: (item: ShopItem) => void;
   onSetAvatar: (url: string) => void;
+  onSetFrame: (frame: string) => void;
   onSetTaunt: (taunt: string) => void;
   onSetTitle: (title: string) => void;
-  onSetCrewIdentity: (type: 'banner' | 'badge', url: string) => void;
   onActivateStreakSaver: () => void;
   getItemIcon: (item: ShopItem) => string;
 }
@@ -34,9 +35,9 @@ const ShopItemComponent = React.memo(({
   purchasing,
   onPurchase,
   onSetAvatar,
+  onSetFrame,
   onSetTaunt,
   onSetTitle,
-  onSetCrewIdentity,
   onActivateStreakSaver,
   getItemIcon
 }: ShopItemProps) => {
@@ -47,29 +48,34 @@ const ShopItemComponent = React.memo(({
   let meetsRequirement = true;
   let requirementText = '';
 
-  if (item.price === 0) {
-    if (item.name === 'Gold Crown') {
-      meetsRequirement = (userStats?.duel_wins || 0) >= 10;
-      requirementText = '10 Duel Wins';
-    } else if (item.name === 'Flame Ring') {
+  const description = (item.description || '').toLowerCase();
+  const isEarnable = description.includes('earned for') || description.includes('achievement');
+
+  if (isEarnable) {
+    if (item.name === 'Flame Ring' || description.includes('30 day streak')) {
       meetsRequirement = (userStats?.streak_days || 0) >= 30;
       requirementText = '30 Day Streak';
-    } else if (item.name === 'Ice Crystal') {
-      meetsRequirement = (userStats?.spending_freeze_completed || 0) >= 1;
-      requirementText = 'Complete Spending Freeze';
-    } else if (item.name === 'Lightning Bolt') {
-      meetsRequirement = (userStats?.fastest_duel_response || 999) <= 2;
-      requirementText = 'Fast Response (< 2s)';
-    } else if (item.name === 'Money Bag') {
+    } else if (item.name === 'Bag Ring' || description.includes('100 transactions')) {
       meetsRequirement = (userStats?.transactions_logged || 0) >= 100;
       requirementText = '100 Transactions';
-    } else if (item.name === 'Rocket Frame') {
-      meetsRequirement = (userStats?.biggest_savings_jump || 0) >= 50;
-      requirementText = '50% Savings Jump';
+    } else if (item.name === 'Duelist Ring' || description.includes('10 duel wins')) {
+      meetsRequirement = (userStats?.duel_wins || 0) >= 10;
+      requirementText = '10 Duel Wins';
+    } else if (item.name === 'Champion Ring' || description.includes('50 duel wins')) {
+      meetsRequirement = (userStats?.duel_wins || 0) >= 50;
+      requirementText = '50 Duel Wins';
+    } else if (item.name === 'Master Ring' || description.includes('100 duel wins')) {
+      meetsRequirement = (userStats?.duel_wins || 0) >= 100;
+      requirementText = '100 Duel Wins';
+    } else if (item.name === 'Lightning Ring' || description.includes('less than 1 second')) {
+      meetsRequirement = (userStats?.fastest_duel_response || 999) < 1;
+      requirementText = 'Response < 1s';
     }
   } else {
     meetsRequirement = (userStats?.xp || 0) >= (item.min_xp_required || 0);
-    requirementText = `Requires ${item.min_xp_required} XP`;
+    requirementText = item.min_xp_required && item.min_xp_required > 0 
+      ? `Requires ${item.min_xp_required} XP`
+      : '';
   }
 
   return (
@@ -87,12 +93,37 @@ const ShopItemComponent = React.memo(({
             <div className="text-4xl mb-2">💬</div>
             <p className="text-xs font-mono text-gold italic">"{item.image_url}"</p>
           </div>
+        ) : item.type === 'frame' ? (
+          <div className="relative scale-150">
+            <UserAvatar 
+              user={{ 
+                current_avatar: userStats?.current_avatar || '🦁',
+                current_frame: item.name 
+              }} 
+              size="lg" 
+            />
+          </div>
+        ) : item.type === 'title' ? (
+          <div className="relative inline-flex items-center scale-75">
+            <div className="relative z-10 bg-gradient-to-br from-[#D4AF37] via-[#F9E27E] to-[#B8860B] backdrop-blur-md border border-gold/50 px-8 py-2 rounded-sm shadow-[0_8px_25px_rgba(0,0,0,0.4),0_0_15px_rgba(212,175,55,0.3)] flex items-center gap-3 overflow-hidden group">
+              <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/40 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000 ease-in-out" />
+              <div className="w-1.5 h-1.5 rounded-full bg-black/20 shadow-inner" />
+              <span className="text-[11px] font-black tracking-[0.3em] uppercase text-black/80 drop-shadow-[0_1px_0_rgba(255,255,255,0.3)] whitespace-nowrap">
+                {item.name}
+              </span>
+              <div className="w-1.5 h-1.5 rounded-full bg-black/20 shadow-inner" />
+              <div className="absolute left-1.5 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-black/10 border border-black/5" />
+              <div className="absolute right-1.5 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-black/10 border border-black/5" />
+            </div>
+            <div className="absolute -left-3 top-1/2 -translate-y-1/2 w-8 h-6 bg-gold/10 -z-10" style={{ clipPath: 'polygon(100% 0, 0 50%, 100% 100%)' }} />
+            <div className="absolute -right-3 top-1/2 -translate-y-1/2 w-8 h-6 bg-gold/10 -z-10" style={{ clipPath: 'polygon(0 0, 100% 50%, 0 100%)' }} />
+          </div>
         ) : (
           <div className="text-7xl transition-transform group-hover:scale-110 select-none">
             {itemIcon}
           </div>
         )}
-        {!meetsRequirement && !isOwned && (
+        {!meetsRequirement && !isOwned && item.type !== 'frame' && (
           <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4 text-center">
             <div className="bg-black/60 px-3 py-1.5 rounded-full border border-white/10 flex items-center gap-2">
               <Lock size={14} className="text-white/60" />
@@ -117,10 +148,9 @@ const ShopItemComponent = React.memo(({
             <button
               onClick={() => {
                 if (item.type === 'avatar') onSetAvatar(item.image_url || '');
+                if (item.type === 'frame') onSetFrame(item.name);
                 if (item.type === 'taunt') onSetTaunt(item.image_url || '');
                 if (item.type === 'title') onSetTitle(item.name);
-                if (item.type === 'crew_banner') onSetCrewIdentity('banner', item.image_url || '');
-                if (item.type === 'crew_badge') onSetCrewIdentity('badge', item.image_url || '');
                 if (item.type === 'consumable' && item.name.includes('Streak')) onActivateStreakSaver();
               }}
               disabled={isEquipped}
@@ -172,13 +202,11 @@ export default function XPShop({ userStats, onUpdateStats }: XPShopProps) {
   const [loading, setLoading] = useState(true);
   const [purchasing, setPurchasing] = useState<string | number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'avatars' | 'powerups' | 'taunts' | 'titles' | 'crews'>('avatars');
+  const [activeTab, setActiveTab] = useState<'avatars' | 'frames' | 'powerups' | 'taunts' | 'titles'>('avatars');
 
   const getItemIcon = (item: ShopItem) => {
     if (item.type === 'taunt') return '💬';
-    if (item.type === 'title') return item.image_url || '🏷️';
-    if (item.type === 'crew_banner') return '🖼️';
-    if (item.type === 'crew_badge') return item.image_url || '🛡️';
+    if (item.type === 'title') return '🏷️';
     if (item.image_url) return item.image_url;
     // Fallback icons based on name
     const name = item.name.toLowerCase();
@@ -199,6 +227,7 @@ export default function XPShop({ userStats, onUpdateStats }: XPShopProps) {
     if (name.includes('panda')) return '🐼';
     if (name.includes('koala')) return '🐨';
     if (name.includes('tiger')) return '🐯';
+    if (name.includes('lightning')) return '⚡';
     if (name.includes('streak')) return '🛡️';
     if (name.includes('boost')) return '⚡';
     return '📦';
@@ -215,18 +244,30 @@ export default function XPShop({ userStats, onUpdateStats }: XPShopProps) {
       setLoading(true);
       setError(null);
       setShowSqlHelp(false);
-      let itemsData = await api.shop.listItems();
+      let itemsData: ShopItem[] = await api.shop.listItems();
       
-      if (!itemsData || itemsData.length === 0) {
-        console.log('Shop is empty, seeding...');
+      const hasFrames = itemsData.some(item => item.type === 'frame');
+      
+      if (!itemsData || itemsData.length === 0 || !hasFrames) {
+        console.log('Shop is empty or missing frames, seeding...');
         await api.shop.seedShop();
         itemsData = await api.shop.listItems();
       }
 
-      const inventoryData = await api.shop.getInventory();
+      const inventoryData: ShopItem[] = await api.shop.getInventory();
       
-      // Deduplicate items by name to prevent UI duplicates
-      const uniqueItems = Array.from(new Map(itemsData.map(item => [item.name, item])).values());
+      // Deduplicate items by name to prevent UI duplicates, preferring items with prices
+      const uniqueItems = Array.from(
+        (itemsData as ShopItem[]).reduce((acc, item) => {
+          const name = item.name.trim();
+          const existing = acc.get(name);
+          // If duplicate, prefer the one with a price > 0
+          if (!existing || (item.price > 0 && existing.price === 0)) {
+            acc.set(name, item);
+          }
+          return acc;
+        }, new Map<string, ShopItem>()).values()
+      );
       
       setItems(uniqueItems);
       setInventory(inventoryData);
@@ -287,6 +328,18 @@ export default function XPShop({ userStats, onUpdateStats }: XPShopProps) {
     }
   };
 
+  const handleSetFrame = async (frame: string) => {
+    try {
+      await api.shop.setFrame(frame);
+      onUpdateStats();
+      toast.success('Frame updated!');
+    } catch (err: any) {
+      toast.error('Failed to update frame', {
+        description: err.message,
+      });
+    }
+  };
+
   const handleSetTaunt = async (taunt: string) => {
     try {
       await api.shop.setTaunt(taunt);
@@ -325,17 +378,6 @@ export default function XPShop({ userStats, onUpdateStats }: XPShopProps) {
     }
   };
 
-  const handleSetCrewIdentity = async (type: 'banner' | 'badge', imageUrl: string) => {
-    try {
-      await api.shop.setCrewIdentity(type, imageUrl);
-      toast.success(`Crew ${type} updated!`);
-    } catch (err: any) {
-      toast.error(`Failed to update crew ${type}`, {
-        description: err.message,
-      });
-    }
-  };
-
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -350,6 +392,45 @@ export default function XPShop({ userStats, onUpdateStats }: XPShopProps) {
       if (a.price !== b.price) return a.price - b.price;
       return (a.min_xp_required || 0) - (b.min_xp_required || 0);
     });
+  const frameItems = items
+    .filter(i => i.type === 'frame')
+    .sort((a, b) => {
+      if (a.price !== b.price) return a.price - b.price;
+      return (a.min_xp_required || 0) - (b.min_xp_required || 0);
+    });
+
+  const claimableFrames = frameItems.filter(i => {
+    const desc = (i.description || '').toLowerCase();
+    return desc.includes('earned for') || desc.includes('achievement');
+  }).sort((a, b) => {
+    const order = [
+      'Duelist Ring',
+      'Champion Ring',
+      'Master Ring',
+      'Bag Ring',
+      'Flame Ring',
+      'Lightning Ring'
+    ];
+    const indexA = order.indexOf(a.name);
+    const indexB = order.indexOf(b.name);
+    
+    if (indexA !== -1 && indexB !== -1) return indexA - indexB;
+    if (indexA !== -1) return -1;
+    if (indexB !== -1) return 1;
+    return 0;
+  });
+  
+  const purchasableFramesFiltered = frameItems.filter(i => {
+    const desc = (i.description || '').toLowerCase();
+    const isEarnable = desc.includes('earned for') || desc.includes('achievement');
+    // Show frames that are not earnable, including the free Bronze Ring
+    return !isEarnable;
+  });
+
+  const purchasableFrames = purchasableFramesFiltered.length > 0 
+    ? purchasableFramesFiltered
+    : [{ id: -1, name: 'Bronze Ring', price: 0, type: 'frame', description: 'The standard bronze ring for the aspiring saver.', image_url: 'Bronze Ring' } as any];
+
   const consumableItems = items
     .filter(i => i.type === 'consumable')
     .sort((a, b) => {
@@ -368,24 +449,22 @@ export default function XPShop({ userStats, onUpdateStats }: XPShopProps) {
       if (a.price !== b.price) return a.price - b.price;
       return (a.min_xp_required || 0) - (b.min_xp_required || 0);
     });
-  const crewItems = items
-    .filter(i => i.type === 'crew_banner' || i.type === 'crew_badge')
-    .sort((a, b) => {
-      if (a.price !== b.price) return a.price - b.price;
-      return (a.min_xp_required || 0) - (b.min_xp_required || 0);
-    });
 
   const filteredItems = 
     activeTab === 'avatars' ? avatarItems : 
+    activeTab === 'frames' ? frameItems :
     activeTab === 'powerups' ? consumableItems :
     activeTab === 'taunts' ? tauntItems :
-    activeTab === 'titles' ? titleItems :
-    crewItems;
+    titleItems;
 
   const renderItem = (item: ShopItem) => {
-    const isOwned = inventory.some(i => i.id === item.id) || item.name === 'Lion';
+    const isOwned = inventory.some(i => i.id === item.id) || 
+                   (item.type === 'avatar' && item.name === 'Lion') || 
+                   (item.type === 'frame' && item.name === 'Bronze Ring');
+    
     const isEquipped =
-      (item.type === 'avatar' && userStats?.current_avatar === item.image_url) ||
+      (item.type === 'avatar' && (userStats?.current_avatar === item.image_url || (!userStats?.current_avatar && item.name === 'Lion'))) ||
+      (item.type === 'frame' && (userStats?.current_frame === item.name || (!userStats?.current_frame && item.name === 'Bronze Ring'))) ||
       (item.type === 'taunt' && userStats?.current_taunt === item.image_url) ||
       (item.type === 'title' && userStats?.current_title === item.name) ||
       (item.type === 'consumable' && item.name.includes('Streak') && !!userStats?.streak_saver_active);
@@ -400,9 +479,9 @@ export default function XPShop({ userStats, onUpdateStats }: XPShopProps) {
         purchasing={purchasing}
         onPurchase={handlePurchase}
         onSetAvatar={handleSetAvatar}
+        onSetFrame={handleSetFrame}
         onSetTaunt={handleSetTaunt}
         onSetTitle={handleSetTitle}
-        onSetCrewIdentity={handleSetCrewIdentity}
         onActivateStreakSaver={handleActivateStreakSaver}
         getItemIcon={getItemIcon}
       />
@@ -418,7 +497,7 @@ export default function XPShop({ userStats, onUpdateStats }: XPShopProps) {
         </div>
         <div className="flex items-center gap-4">
           <div className="bg-gold/10 px-6 py-3 rounded-2xl border border-gold/20 flex items-center gap-3">
-            <Sparkles className="w-6 h-6 text-gold" />
+            <Coins className="w-6 h-6 text-gold" />
             <div>
               <p className="text-xs text-muted-text uppercase font-bold tracking-wider">Your Balance</p>
               <p className="text-2xl font-display font-bold text-gold">{userStats?.xp?.toLocaleString() || 0} XP</p>
@@ -448,6 +527,14 @@ export default function XPShop({ userStats, onUpdateStats }: XPShopProps) {
             Avatars
           </button>
           <button
+            onClick={() => setActiveTab('frames')}
+            className={`px-6 py-2 rounded-lg font-bold text-sm transition-all ${
+              activeTab === 'frames' ? 'bg-gold text-navy-900 shadow-sm' : 'text-muted-text hover:text-main-text'
+            }`}
+          >
+            Frames
+          </button>
+          <button
             onClick={() => setActiveTab('powerups')}
             className={`px-6 py-2 rounded-lg font-bold text-sm transition-all ${
               activeTab === 'powerups' ? 'bg-gold text-navy-900 shadow-sm' : 'text-muted-text hover:text-main-text'
@@ -471,21 +558,68 @@ export default function XPShop({ userStats, onUpdateStats }: XPShopProps) {
           >
             Titles
           </button>
-          <button
-            onClick={() => setActiveTab('crews')}
-            className={`px-6 py-2 rounded-lg font-bold text-sm transition-all ${
-              activeTab === 'crews' ? 'bg-gold text-navy-900 shadow-sm' : 'text-muted-text hover:text-main-text'
-            }`}
-          >
-            Crew Items
-          </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-        <AnimatePresence mode="popLayout">
-          {filteredItems.map((item) => renderItem(item))}
-        </AnimatePresence>
+      <div className="space-y-12">
+        {activeTab === 'frames' ? (
+          <>
+            <section className="space-y-6">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-gold/20 flex items-center justify-center text-gold border border-gold/30">
+                  <Trophy size={20} />
+                </div>
+                <div>
+                  <h3 className="text-xl font-display font-bold text-main-text">Claimable Frames</h3>
+                  <p className="text-xs text-muted-text">Unlock these by reaching financial milestones.</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                {claimableFrames.map(item => renderItem(item))}
+              </div>
+            </section>
+
+            <section className="space-y-6">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-blue-400/20 flex items-center justify-center text-blue-400 border border-blue-400/30">
+                  <ShoppingBag size={20} />
+                </div>
+                <div>
+                  <h3 className="text-xl font-display font-bold text-main-text">Purchasable Frames</h3>
+                  <p className="text-xs text-muted-text">Frames unlocked with XP or purchased.</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                {purchasableFrames.map(item => renderItem(item))}
+              </div>
+            </section>
+          </>
+        ) : activeTab === 'taunts' ? (
+          <>
+            {['Post Win Taunt', 'Pre Duel Trash Talk', 'Streak Flex Taunt', 'Funny / Ironic Taunt'].map(category => (
+              <section key={category} className="space-y-6">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-main-text/10 flex items-center justify-center text-main-text border border-white/10">
+                    <MessageSquare size={20} />
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-display font-bold text-main-text">{category}s</h3>
+                    <p className="text-xs text-muted-text">Express yourself during duels.</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                  {tauntItems.filter(i => i.description === category).map(item => renderItem(item))}
+                </div>
+              </section>
+            ))}
+          </>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <AnimatePresence mode="popLayout">
+              {filteredItems.map((item) => renderItem(item))}
+            </AnimatePresence>
+          </div>
+        )}
       </div>
 
       {showSqlHelp && (
@@ -500,20 +634,88 @@ export default function XPShop({ userStats, onUpdateStats }: XPShopProps) {
           </p>
           <div className="bg-navy-900 rounded-2xl p-6 overflow-x-auto">
             <pre className="text-xs text-emerald-400 font-mono leading-relaxed">
-{`-- 1. IF YOU HAVE ERRORS (like "invalid input syntax" or "column not found"), 
--- RUN THIS FIRST TO RESET THE TABLES:
-DROP TABLE IF EXISTS user_inventory;
-DROP TABLE IF EXISTS shop_items;
+{`-- 1. FIX PERMISSIONS (Run this if you see "RLS policy prevents updating"):
+ALTER TABLE shop_items ENABLE ROW LEVEL SECURITY;
 
--- 2. CREATE THE TABLES WITH THE CORRECT SCHEMA:
+DROP POLICY IF EXISTS "Public read access for shop_items" ON shop_items;
+DROP POLICY IF EXISTS "Admin/Auth can insert shop_items" ON shop_items;
+DROP POLICY IF EXISTS "Admin/Auth can update shop_items" ON shop_items;
+DROP POLICY IF EXISTS "Admin/Auth can delete shop_items" ON shop_items;
+
+CREATE POLICY "Public read access for shop_items" ON shop_items FOR SELECT USING (true);
+CREATE POLICY "Admin/Auth can insert shop_items" ON shop_items FOR INSERT WITH CHECK (auth.uid() IS NOT NULL);
+CREATE POLICY "Admin/Auth can update shop_items" ON shop_items FOR UPDATE USING (auth.uid() IS NOT NULL);
+CREATE POLICY "Admin/Auth can delete shop_items" ON shop_items FOR DELETE USING (auth.uid() IS NOT NULL);
+
+-- 2. FIX UNIQUE CONSTRAINT (Run this if you see "no unique constraint matching ON CONFLICT"):
+-- Note: This is now handled automatically by the app, but good to have.
+-- ALTER TABLE shop_items ADD CONSTRAINT shop_items_name_key UNIQUE (name);
+
+-- 3. RESET TABLES (Only if you have major errors like "column not found"):
+-- DROP TABLE IF EXISTS user_inventory;
+-- DROP TABLE IF EXISTS shop_items;
+
+-- 4. CREATE TABLES:
+CREATE TABLE IF NOT EXISTS shop_items (
+  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  price INTEGER NOT NULL DEFAULT 0,
+  image_url TEXT NOT NULL,
+  type TEXT NOT NULL,
+  min_xp_required INTEGER DEFAULT 0,
+  description TEXT,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
+);
+
+-- 3. CREATE USERS & STATS TABLES (If missing or causing 400 errors):
 CREATE TABLE IF NOT EXISTS users (
-  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  email TEXT UNIQUE NOT NULL,
-  username TEXT UNIQUE NOT NULL,
+  id UUID REFERENCES auth.users(id) PRIMARY KEY,
+  username TEXT UNIQUE,
   display_name TEXT,
-  user_type TEXT DEFAULT 'regular', -- 'regular', 'crew_user'
+  email TEXT,
+  user_type TEXT DEFAULT 'regular',
   created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW())
 );
+
+CREATE TABLE IF NOT EXISTS user_stats (
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE PRIMARY KEY,
+  xp INTEGER DEFAULT 0,
+  streak_days INTEGER DEFAULT 0,
+  current_avatar TEXT DEFAULT '🦁',
+  current_frame TEXT,
+  current_title TEXT,
+  current_taunt TEXT,
+  last_login_date TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW()),
+  is_premium INTEGER DEFAULT 0,
+  streak_saver_active INTEGER DEFAULT 0,
+  streak_saver_count INTEGER DEFAULT 0,
+  duel_wins INTEGER DEFAULT 0,
+  spending_freeze_completed INTEGER DEFAULT 0,
+  transactions_logged INTEGER DEFAULT 0,
+  fastest_duel_response FLOAT DEFAULT 999,
+  biggest_savings_jump FLOAT DEFAULT 0,
+  xp_boost_expires_at TIMESTAMP WITH TIME ZONE,
+  daily_duels_count INTEGER DEFAULT 0,
+  last_duel_date TIMESTAMP WITH TIME ZONE,
+  duel_streak INTEGER DEFAULT 0,
+  duel_initiations INTEGER DEFAULT 0,
+  tools_used_count INTEGER DEFAULT 0,
+  calculators_used_count INTEGER DEFAULT 0,
+  insights_viewed_count INTEGER DEFAULT 0,
+  friends_count INTEGER DEFAULT 0,
+  current_theme TEXT,
+  currency TEXT DEFAULT '$',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW())
+);
+
+-- Enable RLS for users and user_stats
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_stats ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users are public" ON users FOR SELECT USING (true);
+CREATE POLICY "Users can update own profile" ON users FOR UPDATE USING (auth.uid() = id);
+CREATE POLICY "Stats are public" ON user_stats FOR SELECT USING (true);
+CREATE POLICY "Users can update own stats" ON user_stats FOR UPDATE USING (auth.uid() = user_id);
 
 CREATE TABLE IF NOT EXISTS crews (
   id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
@@ -563,10 +765,19 @@ CREATE TABLE IF NOT EXISTS crew_rivalries (
   created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW())
 );
 
+CREATE TABLE IF NOT EXISTS user_budgets (
+  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  category TEXT NOT NULL,
+  amount FLOAT NOT NULL,
+  period TEXT DEFAULT 'monthly',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW())
+);
+
 CREATE TABLE IF NOT EXISTS friend_requests (
   id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-  sender_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
-  receiver_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  sender_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  receiver_id UUID REFERENCES users(id) ON DELETE CASCADE,
   status TEXT DEFAULT 'pending', -- 'pending', 'accepted', 'rejected'
   created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW()),
   UNIQUE(sender_id, receiver_id)
@@ -574,8 +785,8 @@ CREATE TABLE IF NOT EXISTS friend_requests (
 
 CREATE TABLE IF NOT EXISTS challenges (
   id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-  sender_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
-  receiver_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  sender_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  receiver_id UUID REFERENCES users(id) ON DELETE CASCADE,
   type TEXT NOT NULL, -- 'quiz', 'budget', 'survivor'
   status TEXT DEFAULT 'pending', -- 'pending', 'accepted', 'completed', 'rejected'
   sender_score INTEGER DEFAULT 0,
@@ -590,7 +801,7 @@ CREATE TABLE IF NOT EXISTS savings_vaults (
   name TEXT NOT NULL,
   target_amount FLOAT NOT NULL,
   current_amount FLOAT DEFAULT 0,
-  creator_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  creator_id UUID REFERENCES users(id) ON DELETE CASCADE,
   type TEXT DEFAULT 'Trip',
   deadline TIMESTAMP WITH TIME ZONE,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW())
@@ -599,40 +810,48 @@ CREATE TABLE IF NOT EXISTS savings_vaults (
 CREATE TABLE IF NOT EXISTS savings_vault_contributions (
   id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
   vault_id BIGINT REFERENCES savings_vaults(id) ON DELETE CASCADE,
-  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
   amount FLOAT DEFAULT 0,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW())
 );
 
-CREATE TABLE shop_items (
-  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-  name TEXT NOT NULL UNIQUE,
-  price INTEGER NOT NULL,
-  image_url TEXT,
-  type TEXT NOT NULL, -- 'avatar', 'consumable', 'taunt', 'title', 'crew_banner', 'crew_badge'
-  min_xp_required INTEGER DEFAULT 0,
-  description TEXT,
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW())
-);
+-- If you get "no unique constraint matching the ON CONFLICT specification", run this:
+-- ALTER TABLE shop_items ADD CONSTRAINT shop_items_name_key UNIQUE (name);
 
-CREATE TABLE user_inventory (
+CREATE TABLE IF NOT EXISTS user_inventory (
   id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
   item_id BIGINT REFERENCES shop_items(id) ON DELETE CASCADE,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW()),
   UNIQUE(user_id, item_id)
 );
 
 -- 3. UPDATE USER_STATS TABLE:
+ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS current_frame TEXT;
 ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS current_title TEXT;
 ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS current_taunt TEXT;
+ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS streak_saver_active INTEGER DEFAULT 0;
+ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS streak_saver_count INTEGER DEFAULT 0;
 ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS duel_wins INTEGER DEFAULT 0;
 ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS spending_freeze_completed INTEGER DEFAULT 0;
 ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS transactions_logged INTEGER DEFAULT 0;
 ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS fastest_duel_response FLOAT DEFAULT 999;
 ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS biggest_savings_jump FLOAT DEFAULT 0;
+ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS xp_boost_expires_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS daily_duels_count INTEGER DEFAULT 0;
+ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS last_duel_date TIMESTAMP WITH TIME ZONE;
+ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS duel_streak INTEGER DEFAULT 0;
+ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS duel_initiations INTEGER DEFAULT 0;
+ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS tools_used_count INTEGER DEFAULT 0;
+ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS calculators_used_count INTEGER DEFAULT 0;
+ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS insights_viewed_count INTEGER DEFAULT 0;
+ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS friends_count INTEGER DEFAULT 0;
+ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS current_theme TEXT;
+ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS currency TEXT DEFAULT '$';
 
 -- 4. ENABLE SECURITY:
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_stats ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crews ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crew_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE crew_chat ENABLE ROW LEVEL SECURITY;
@@ -642,6 +861,11 @@ ALTER TABLE savings_vaults ENABLE ROW LEVEL SECURITY;
 ALTER TABLE savings_vault_contributions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE shop_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_inventory ENABLE ROW LEVEL SECURITY;
+ALTER TABLE friend_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE challenges ENABLE ROW LEVEL SECURITY;
+ALTER TABLE transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE goals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_budgets ENABLE ROW LEVEL SECURITY;
 
 -- 5. ADD PERMISSIONS:
 CREATE POLICY "Public read access for shop_items" ON shop_items FOR SELECT USING (true);
@@ -669,7 +893,90 @@ CREATE POLICY "Auth can create vaults" ON savings_vaults FOR INSERT WITH CHECK (
 CREATE POLICY "Vault contributions are public" ON savings_vault_contributions FOR SELECT USING (true);
 CREATE POLICY "Users can contribute to vaults" ON savings_vault_contributions FOR INSERT WITH CHECK (auth.uid() = user_id);
 
--- 6. SEED TITLES & ITEMS:
+-- Social & Transaction Policies
+CREATE POLICY "Friend requests are private" ON friend_requests FOR SELECT USING (auth.uid() = sender_id OR auth.uid() = receiver_id);
+CREATE POLICY "Users can send requests" ON friend_requests FOR INSERT WITH CHECK (auth.uid() = sender_id);
+CREATE POLICY "Users can respond to requests" ON friend_requests FOR UPDATE USING (auth.uid() = receiver_id);
+CREATE POLICY "Users can delete requests" ON friend_requests FOR DELETE USING (auth.uid() = sender_id OR auth.uid() = receiver_id);
+
+CREATE POLICY "Challenges are private" ON challenges FOR SELECT USING (auth.uid() = sender_id OR auth.uid() = receiver_id);
+CREATE POLICY "Users can create challenges" ON challenges FOR INSERT WITH CHECK (auth.uid() = sender_id);
+CREATE POLICY "Users can update challenges" ON challenges FOR UPDATE USING (auth.uid() = sender_id OR auth.uid() = receiver_id);
+
+CREATE POLICY "Transactions are private" ON transactions FOR ALL USING (auth.uid() = user_id);
+CREATE POLICY "Goals are private" ON goals FOR ALL USING (auth.uid() = user_id);
+CREATE POLICY "Budgets are private" ON user_budgets FOR ALL USING (auth.uid() = user_id);
+
+-- 6. NOTIFICATIONS:
+CREATE TABLE IF NOT EXISTS notifications (
+  id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  user_id TEXT NOT NULL, -- Can be UUID or 'all'
+  type TEXT NOT NULL,
+  category TEXT NOT NULL,
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
+  data JSONB DEFAULT '{}'::jsonb,
+  is_read BOOLEAN DEFAULT false,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW())
+);
+
+ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can view their own or global notifications" ON notifications 
+  FOR SELECT USING (user_id = auth.uid()::text OR user_id = 'all');
+
+CREATE POLICY "System/Admin can create notifications" ON notifications 
+  FOR INSERT WITH CHECK (auth.uid() IS NOT NULL);
+
+CREATE POLICY "Users can update their own notifications" ON notifications 
+  FOR UPDATE USING (user_id = auth.uid()::text);
+
+CREATE POLICY "Users can delete their own notifications" ON notifications 
+  FOR DELETE USING (user_id = auth.uid()::text);
+
+-- 7. LOCK MONITOR VIEW (Security Definer):
+-- This helps monitor for database locks that might cause 'Lock broken' errors
+CREATE OR REPLACE FUNCTION public.get_lock_info()
+RETURNS TABLE (
+    datname name,
+    relname regclass,
+    transactionid xid,
+    mode text,
+    granted boolean,
+    query text,
+    query_start timestamptz,
+    state text,
+    pid integer
+) 
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+BEGIN
+    RETURN QUERY
+    SELECT
+        a.datname,
+        l.relation::regclass,
+        l.transactionid,
+        l.mode,
+        l.granted,
+        a.query,
+        a.query_start,
+        a.state,
+        a.pid
+    FROM pg_stat_activity a
+    JOIN pg_locks l ON a.pid = l.pid
+    ORDER BY a.query_start;
+END;
+$$;
+
+CREATE OR REPLACE VIEW public.lock_monitor AS
+SELECT * FROM public.get_lock_info();
+
+GRANT EXECUTE ON FUNCTION public.get_lock_info() TO authenticated;
+GRANT SELECT ON public.lock_monitor TO authenticated;
+GRANT SELECT ON public.lock_monitor TO anon;
+
+-- 7. SEED TITLES & ITEMS:
 INSERT INTO shop_items (name, price, image_url, type, min_xp_required, description)
 VALUES 
   ('Savings Machine', 500, '💰', 'title', 500, 'For those who never stop saving.'),
@@ -704,7 +1011,7 @@ VALUES
         </div>
       )}
 
-      {filteredItems.length === 0 && !showSqlHelp && (
+      {(activeTab === 'frames' ? (purchasableFramesFiltered.length === 0 && claimableFrames.length === 0) : filteredItems.length === 0) && !showSqlHelp && (
         <div className="text-center py-20 glass rounded-3xl border border-dashed border-main-text/10">
           <ShoppingBag className="w-12 h-12 text-muted-text/20 mx-auto mb-4" />
           <p className="text-muted-text font-medium mb-4">No items in this category yet.</p>
@@ -719,6 +1026,9 @@ VALUES
                 });
               } catch (err: any) {
                 setError(err.message);
+                if (err.message.includes("RLS policy prevents client-side seeding")) {
+                  setShowSqlHelp(true);
+                }
                 toast.error('Failed to initialize shop', {
                   description: err.message,
                 });

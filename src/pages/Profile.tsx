@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api';
 import { motion, AnimatePresence } from 'motion/react';
+import UserAvatar from '../components/Social/UserAvatar';
 
 interface ProfileProps {
   user: any;
@@ -51,31 +52,22 @@ export default function Profile({ user, userStats, onRefresh, onLogout, onNaviga
         <div className="relative inline-block">
           <button 
             onClick={() => setActiveModal('Customize Profile')}
-            className="w-32 h-32 rounded-full p-1 mb-6 group relative transition-transform hover:scale-105 active:scale-95 border-main-text/10 hover:border-gold border-4"
+            className="mb-6 group relative transition-transform hover:scale-105 active:scale-95"
           >
-            <div className="w-full h-full rounded-full bg-navy-900 flex items-center justify-center overflow-hidden">
-              {userStats?.current_avatar ? (
-                userStats.current_avatar.startsWith('http') ? (
-                  <img 
-                    src={userStats.current_avatar} 
-                    alt={user?.username} 
-                    className="w-full h-full object-contain"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  <div className="text-6xl select-none">{userStats.current_avatar}</div>
-                )
-              ) : (
-                <div className="text-4xl font-display font-bold text-gold">
-                  {(user?.display_name || user?.username)?.[0]?.toUpperCase()}
-                </div>
-              )}
-            </div>
+            <UserAvatar 
+              user={{
+                username: user?.username,
+                display_name: user?.display_name,
+                current_avatar: userStats?.current_avatar,
+                current_frame: userStats?.current_frame
+              }}
+              size="xl"
+            />
             <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded-full">
               <span className="text-[10px] font-bold text-main-text uppercase tracking-widest">Change</span>
             </div>
           </button>
-          <div className="absolute bottom-6 right-0 w-8 h-8 bg-teal-accent rounded-full border-4 border-navy-900 flex items-center justify-center">
+          <div className="absolute bottom-6 right-0 w-8 h-8 bg-teal-accent rounded-full border-4 border-navy-900 flex items-center justify-center z-20">
             <div className="w-2 h-2 bg-white rounded-full animate-pulse" />
           </div>
         </div>
@@ -217,13 +209,14 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [inventory, setInventory] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState<'avatar' | 'title'>('avatar');
+  const [activeTab, setActiveTab] = useState<'avatar' | 'frame' | 'title'>('avatar');
 
   // Personal Info State
   const [displayName, setDisplayName] = useState(user?.display_name || user?.username || '');
 
   // Avatar State
   const [selectedAvatar, setSelectedAvatar] = useState(userStats?.current_avatar || '');
+  const [selectedFrame, setSelectedFrame] = useState(userStats?.current_frame || '');
   const [selectedTitle, setSelectedTitle] = useState(userStats?.current_title || '');
 
   // Security State
@@ -270,8 +263,18 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
     [inventory]
   );
 
+  const frameInventory = useMemo(() => 
+    inventory.filter(item => item.type === 'frame'),
+    [inventory]
+  );
+
   const handleSetAvatar = (avatarUrl: string) => {
     setSelectedAvatar(avatarUrl);
+    setError('');
+  };
+
+  const handleSetFrame = (frame: string) => {
+    setSelectedFrame(frame);
     setError('');
   };
 
@@ -289,6 +292,25 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
     setError('');
     try {
       await api.shop.setAvatar(selectedAvatar);
+      onRefresh();
+      setSuccess(true);
+      setTimeout(onClose, 1000);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSaveFrame = async () => {
+    if (selectedFrame === userStats?.current_frame) {
+      onClose();
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      await api.shop.setFrame(selectedFrame);
       onRefresh();
       setSuccess(true);
       setTimeout(onClose, 1000);
@@ -443,16 +465,25 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
                 <button
                   onClick={() => setActiveTab('avatar')}
                   className={clsx(
-                    "flex-1 py-2 text-xs font-bold uppercase tracking-widest rounded-xl transition-all",
+                    "flex-1 py-2 text-[10px] font-bold uppercase tracking-widest rounded-xl transition-all",
                     activeTab === 'avatar' ? "bg-gold text-navy-900 shadow-lg" : "text-muted-text hover:text-main-text"
                   )}
                 >
                   Avatar
                 </button>
                 <button
+                  onClick={() => setActiveTab('frame')}
+                  className={clsx(
+                    "flex-1 py-2 text-[10px] font-bold uppercase tracking-widest rounded-xl transition-all",
+                    activeTab === 'frame' ? "bg-gold text-navy-900 shadow-lg" : "text-muted-text hover:text-main-text"
+                  )}
+                >
+                  Frame
+                </button>
+                <button
                   onClick={() => setActiveTab('title')}
                   className={clsx(
-                    "flex-1 py-2 text-xs font-bold uppercase tracking-widest rounded-xl transition-all",
+                    "flex-1 py-2 text-[10px] font-bold uppercase tracking-widest rounded-xl transition-all",
                     activeTab === 'title' ? "bg-gold text-navy-900 shadow-lg" : "text-muted-text hover:text-main-text"
                   )}
                 >
@@ -463,10 +494,14 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
               {activeTab === 'avatar' ? (
                 <div className="space-y-8">
                   <div className="flex flex-col items-center justify-center py-4">
-                    <div className="w-24 h-24 rounded-full bg-navy-900 border-4 border-gold/30 flex items-center justify-center text-5xl overflow-hidden mb-2">
-                      {selectedAvatar}
-                    </div>
-                    <p className="text-[10px] text-muted-text uppercase font-bold tracking-widest">
+                    <UserAvatar 
+                      user={{
+                        current_avatar: selectedAvatar,
+                        current_frame: selectedFrame
+                      }}
+                      size="lg"
+                    />
+                    <p className="text-[10px] text-muted-text uppercase font-bold tracking-widest mt-4">
                       {selectedAvatar === userStats?.current_avatar ? "Equipped" : "Claimed"}
                     </p>
                   </div>
@@ -511,6 +546,81 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
                       className="flex-[2] bg-gold text-navy-900 rounded-2xl py-4 font-bold hover:opacity-90 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                       {loading ? <Loader2 className="animate-spin" size={20} /> : success ? <Check size={20} /> : "Save Avatar"}
+                    </button>
+                  </div>
+                </div>
+              ) : activeTab === 'frame' ? (
+                <div className="space-y-8">
+                  <div className="flex flex-col items-center justify-center py-4">
+                    <UserAvatar 
+                      user={{
+                        current_avatar: selectedAvatar,
+                        current_frame: selectedFrame
+                      }}
+                      size="lg"
+                    />
+                    <p className="text-[10px] text-muted-text uppercase font-bold tracking-widest mt-4">
+                      {selectedFrame === userStats?.current_frame ? "Equipped" : "Claimed"}
+                    </p>
+                  </div>
+
+                  <div className="space-y-4">
+                    <label className="text-sm font-medium text-muted-text ml-1">Your Frames</label>
+                    <div className="grid grid-cols-4 gap-3">
+                      <button
+                        onClick={() => handleSetFrame('')}
+                        className={clsx(
+                          "aspect-square rounded-xl flex items-center justify-center transition-all border",
+                          selectedFrame === '' 
+                            ? "bg-gold/20 border-2 border-gold shadow-[0_0_15px_rgba(212,175,55,0.3)]" 
+                            : "bg-main-text/5 border-main-text/10 hover:bg-main-text/10"
+                        )}
+                      >
+                        <div className="w-8 h-8 rounded-full border-2 border-dashed border-muted-text/30" />
+                      </button>
+                      {frameInventory.map((item) => (
+                        <button
+                          key={item.id}
+                          onClick={() => handleSetFrame(item.name)}
+                          className={clsx(
+                            "aspect-square rounded-xl flex items-center justify-center transition-all border",
+                            selectedFrame === item.name 
+                              ? "bg-gold/20 border-2 border-gold shadow-[0_0_15px_rgba(212,175,55,0.3)]" 
+                              : "bg-main-text/5 border-main-text/10 hover:bg-main-text/10"
+                          )}
+                        >
+                          <UserAvatar 
+                            user={{
+                              current_avatar: selectedAvatar,
+                              current_frame: item.name
+                            }}
+                            size="sm"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                    {frameInventory.length === 0 && (
+                      <div className="p-4 bg-main-text/5 rounded-2xl text-center">
+                        <p className="text-xs text-muted-text italic">No frames owned yet. Visit the XP Shop!</p>
+                      </div>
+                    )}
+                  </div>
+
+                  {error && <p className="text-red-400 text-xs text-center">{error}</p>}
+
+                  <div className="flex gap-3">
+                    <button 
+                      onClick={onClose}
+                      className="flex-1 glass rounded-2xl py-4 font-bold text-muted-text hover:text-main-text transition-all"
+                    >
+                      Cancel
+                    </button>
+                    <button 
+                      onClick={handleSaveFrame}
+                      disabled={loading || success || selectedFrame === userStats?.current_frame}
+                      className="flex-[2] bg-gold text-navy-900 rounded-2xl py-4 font-bold hover:opacity-90 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      {loading ? <Loader2 className="animate-spin" size={20} /> : success ? <Check size={20} /> : "Save Frame"}
                     </button>
                   </div>
                 </div>

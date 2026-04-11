@@ -1,6 +1,7 @@
-import { differenceInCalendarDays, format, parseISO } from 'date-fns';
+import { differenceInCalendarDays, format, parseISO, startOfWeek, endOfWeek } from 'date-fns';
 import { supabase } from '../lib/supabase';
 import { Transaction, Goal, User, UserStats, AuthResponse, ShopItem } from '../types';
+import { safeFetch } from './fetchUtils';
 
 const mapSupabaseUser = (sbUser: any): User => ({
   id: sbUser.id,
@@ -35,7 +36,13 @@ const handleSupabaseError = (error: any) => {
   }
   
   // Handle specific Supabase/Auth errors
-  if (msg.includes("Auth session missing") || 
+  if (msg.includes("Invalid login credentials") ||
+      msg.includes("Invalid email or password") ||
+      msg.includes("User already registered") ||
+      msg.includes("Email not confirmed") ||
+      msg.includes("Signup disabled")) {
+    msg = msg; // Keep the original message for these specific auth errors
+  } else if (msg.includes("Auth session missing") || 
       msg.includes("JWT expired") || 
       msg.includes("invalid claim") || 
       msg.includes("session_not_found") ||
@@ -44,6 +51,24 @@ const handleSupabaseError = (error: any) => {
       msg.includes("User not found") ||
       msg.includes("not_found")) {
     msg = "Session expired. Please log in again.";
+  }
+
+  // Handle lock issues
+  if (msg.toLowerCase().includes("lock broken") || msg.toLowerCase().includes("steal")) {
+    msg = "Database lock conflict. Please wait a moment and try again. If this persists, refresh the page.";
+  }
+
+  // Handle RLS errors
+  if (error.code === '42501' || msg.toLowerCase().includes("permission denied") || msg.toLowerCase().includes("rls policy")) {
+    msg = "Missing database permissions. Please go to the XP Shop and run the SQL setup to grant 'UPDATE' permissions.";
+  }
+
+  // Handle missing columns or tables (400 Bad Request / 42P01)
+  if ((msg.includes("column") && msg.includes("does not exist")) || 
+      (msg.includes("relation") && msg.includes("does not exist")) ||
+      error.code === 'PGRST100' || 
+      error.code === '42P01') {
+    msg = `Database schema mismatch: ${msg}. Please go to the XP Shop and run the updated SQL setup in the "Database Tables Missing" section at the bottom.`;
   }
 
   // Ignore schema cache errors as they are often handled by fallbacks or are transient
@@ -77,6 +102,9 @@ const handleSupabaseError = (error: any) => {
 
 // Flag to prevent data saving during account deletion
 export let isDeleting = false;
+
+// Flag to prevent concurrent shop seeding
+export let isSeeding = false;
 
 // Helper for retrying operations that might fail due to lock issues or network blips
 const withRetry = async <T>(
@@ -308,7 +336,7 @@ export const supabaseService = {
         const { data: { session } } = await supabase.auth.getSession();
         if (!session) throw new Error("Session expired. Please log in again.");
 
-        const response = await fetch('/api/user/delete-account', {
+        const response = await safeFetch('/api/user/delete-account', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -702,6 +730,7 @@ export const supabaseService = {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error("Session expired. Please log in again.");
         
+        console.log('[Supabase] Fetching user stats for:', user.id);
         const { data, error } = await supabase
           .from('user_stats')
           .select('*')
@@ -709,6 +738,7 @@ export const supabaseService = {
           .single();
         
         if (error && error.code === 'PGRST116') {
+          console.log('[Supabase] User stats not found, creating default for:', user.id);
           // Create stats if they don't exist
           const today = format(new Date(), 'yyyy-MM-dd');
           const currency = user.user_metadata?.currency || '$';
@@ -741,6 +771,7 @@ export const supabaseService = {
                 .select()
                 .single();
               if (retryError) handleSupabaseError(retryError);
+              console.log('[Supabase] Created user stats (retry):', retryStats);
               return retryStats as UserStats;
             }
             handleSupabaseError(insertError);
@@ -779,10 +810,16 @@ export const supabaseService = {
             }
           }
 
+          console.log('[Supabase] Created user stats:', newStats);
           return newStats as UserStats;
         }
         
-        if (error) handleSupabaseError(error);
+        if (error) {
+          console.error('[Supabase] Error fetching user stats:', error);
+          handleSupabaseError(error);
+        }
+        
+        console.log('[Supabase] Fetched user stats:', data);
         
         // Merge currency from localStorage or user_metadata if missing in DB
         const stats = data as UserStats;
@@ -980,7 +1017,8 @@ export const supabaseService = {
   alerts: {
     list: async (): Promise<any[]> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
+        const { data: { session } } = await supabase.auth.getSession();
+        const user = session?.user;
         if (!user) return [];
         const { data, error } = await supabase.from('alerts').select('*').eq('user_id', user.id).order('created_at', { ascending: false });
         if (error) handleSupabaseError(error);
@@ -1033,126 +1071,195 @@ export const supabaseService = {
   social: {
     searchUsers: async (query: string): Promise<User[]> => {
       return withRetry(async () => {
-        const { data: { user: currentUser } } = await supabase.auth.getUser();
+        const { data: { session } } = await supabase.auth.getSession();
+        const currentUser = session?.user;
         const { data, error } = await supabase
           .from('users')
-          .select('id, username, display_name')
+          .select(`
+            id, 
+            username, 
+            display_name,
+            user_stats(current_avatar, current_frame, current_title),
+            crew_members!left(crew_id, status, crews(name, tag))
+          `)
           .ilike('username', `%${query}%`)
           .neq('id', currentUser?.id)
           .limit(20);
+        
         if (error) handleSupabaseError(error);
-        return (data || []).map(u => ({ id: u.id, username: u.username, display_name: u.display_name, email: '' }));
+        
+        return (data || []).map(u => {
+          const stats = u.user_stats?.[0] || {};
+          const crewMember = (u.crew_members || []).find((m: any) => m.status === 'accepted');
+          
+          return { 
+            id: u.id, 
+            username: u.username, 
+            display_name: u.display_name, 
+            email: '',
+            current_avatar: stats.current_avatar || '🦁',
+            current_frame: stats.current_frame || 'Bronze Ring',
+            current_title: stats.current_title || 'Newcomer',
+            crew: crewMember?.crews ? {
+              name: crewMember.crews.name,
+              tag: crewMember.crews.tag
+            } : null
+          } as any;
+        });
       });
     },
     getFriends: async (): Promise<User[]> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        const { data, error } = await supabase
+        const { data: { session } } = await supabase.auth.getSession();
+        const user = session?.user;
+        if (!user) return [];
+
+        // Fetch raw friend requests
+        const { data: rawFriends, error: frError } = await supabase
           .from('friend_requests')
-          .select(`
-            sender:users!sender_id(id, username, display_name, user_stats(current_avatar)),
-            receiver:users!receiver_id(id, username, display_name, user_stats(current_avatar))
-          `)
+          .select('*')
           .eq('status', 'accepted')
-          .or(`sender_id.eq.${user?.id},receiver_id.eq.${user?.id}`);
-        if (error) handleSupabaseError(error);
-        return (data || []).map((f: any) => {
-          const profile = f.sender.id === user?.id ? f.receiver : f.sender;
-          return { 
-            id: profile.id, 
-            username: profile.username, 
-            display_name: profile.display_name, 
-            email: '',
-            current_avatar: profile.user_stats?.[0]?.current_avatar
-          };
-        });
+          .or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`);
+        
+        if (frError) handleSupabaseError(frError);
+
+        const friendIds = [...new Set((rawFriends || []).map(f => f.sender_id === user.id ? f.receiver_id : f.sender_id))];
+        if (friendIds.length === 0) return [];
+
+        // Fetch user profiles for friends
+        const { data: userData, error: userError } = await supabase
+          .from('users')
+          .select('id, username, display_name, user_stats(current_avatar, current_frame)')
+          .in('id', friendIds);
+        
+        if (userError) handleSupabaseError(userError);
+
+        return (userData || []).map(u => ({
+          id: u.id,
+          username: u.username,
+          display_name: u.display_name,
+          email: '',
+          current_avatar: u.user_stats?.[0]?.current_avatar || '🦁',
+          current_frame: u.user_stats?.[0]?.current_frame || ''
+        }));
       });
     },
     getRequests: async (): Promise<any[]> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        let { data, error } = await supabase
+        const { data: { session } } = await supabase.auth.getSession();
+        const user = session?.user;
+        if (!user) return [];
+
+        const { data: rawRequests, error: reqError } = await supabase
           .from('friend_requests')
-          .select('*, sender:users!sender_id(username)')
-          .eq('receiver_id', user?.id)
+          .select('*')
+          .eq('receiver_id', user.id)
           .eq('status', 'pending');
         
-        if (error && error.message?.includes("relationship")) {
-          console.warn("Relationship error in getRequests, using fallback...");
-          const { data: rawRequests, error: reqError } = await supabase
-            .from('friend_requests')
-            .select('*')
-            .eq('receiver_id', user?.id)
-            .eq('status', 'pending');
-          
-          if (reqError) handleSupabaseError(reqError);
+        if (reqError) handleSupabaseError(reqError);
 
-          const senderIds = [...new Set((rawRequests || []).map(r => r.sender_id))];
-          let senders: any[] = [];
-          if (senderIds.length > 0) {
-            const { data: userData } = await supabase.from('users').select('id, username').in('id', senderIds);
-            senders = userData || [];
-          }
-
-          data = (rawRequests || []).map(r => ({
-            ...r,
-            sender: senders.find(u => u.id === r.sender_id)
-          }));
-        } else if (error) {
-          handleSupabaseError(error);
+        const senderIds = [...new Set((rawRequests || []).map(r => r.sender_id))];
+        let senders: any[] = [];
+        if (senderIds.length > 0) {
+          const { data: userData } = await supabase.from('users').select('id, username').in('id', senderIds);
+          senders = userData || [];
         }
-        
-        return (data || []).map(r => ({ ...r, sender_username: r.sender?.username }));
+
+        return (rawRequests || []).map(r => {
+          const sender = senders.find(u => u.id === r.sender_id);
+          return {
+            ...r,
+            sender,
+            sender_username: sender?.username
+          };
+        });
       });
     },
     getSentRequests: async (): Promise<any[]> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        let { data, error } = await supabase
+        const { data: { session } } = await supabase.auth.getSession();
+        const user = session?.user;
+        if (!user) return [];
+
+        const { data: rawRequests, error: reqError } = await supabase
           .from('friend_requests')
-          .select('*, receiver:users!receiver_id(username)')
-          .eq('sender_id', user?.id)
+          .select('*')
+          .eq('sender_id', user.id)
           .eq('status', 'pending');
         
-        if (error && error.message?.includes("relationship")) {
-          console.warn("Relationship error in getSentRequests, using fallback...");
-          const { data: rawRequests, error: reqError } = await supabase
-            .from('friend_requests')
-            .select('*')
-            .eq('sender_id', user?.id)
-            .eq('status', 'pending');
-          
-          if (reqError) handleSupabaseError(reqError);
+        if (reqError) handleSupabaseError(reqError);
 
-          const receiverIds = [...new Set((rawRequests || []).map(r => r.receiver_id))];
-          let receivers: any[] = [];
-          if (receiverIds.length > 0) {
-            const { data: userData } = await supabase.from('users').select('id, username').in('id', receiverIds);
-            receivers = userData || [];
-          }
-
-          data = (rawRequests || []).map(r => ({
-            ...r,
-            receiver: receivers.find(u => u.id === r.receiver_id)
-          }));
-        } else if (error) {
-          handleSupabaseError(error);
+        const receiverIds = [...new Set((rawRequests || []).map(r => r.receiver_id))];
+        let receivers: any[] = [];
+        if (receiverIds.length > 0) {
+          const { data: userData } = await supabase.from('users').select('id, username').in('id', receiverIds);
+          receivers = userData || [];
         }
-        
-        return (data || []).map(r => ({ ...r, receiver_username: r.receiver?.username }));
+
+        return (rawRequests || []).map(r => {
+          const receiver = receivers.find(u => u.id === r.receiver_id);
+          return {
+            ...r,
+            receiver,
+            receiver_username: receiver?.username
+          };
+        });
       });
     },
     sendRequest: async (receiver_id: string | number): Promise<void> => {
       return withRetry(async () => {
         const { data: { user } } = await supabase.auth.getUser();
-        const { error } = await supabase.from('friend_requests').insert([{ sender_id: user?.id, receiver_id, status: 'pending' }]);
+        if (!user) throw new Error("Not authenticated");
+
+        const { data: request, error } = await supabase.from('friend_requests').insert([{ sender_id: user.id, receiver_id, status: 'pending' }]).select().single();
         if (error) handleSupabaseError(error);
+
+        // Automatically send notification
+        try {
+          const { data: sender } = await supabase.from('users').select('username').eq('id', user.id).single();
+          await supabase.from('notifications').insert([{
+            user_id: receiver_id,
+            type: 'friend_request',
+            category: 'social',
+            title: 'New Friend Request',
+            message: `${sender?.username || 'Someone'} wants to be your friend.`,
+            data: { id: request.id, sender_id: user.id },
+            is_read: false,
+            created_at: new Date().toISOString()
+          }]);
+        } catch (err) {
+          console.warn('Failed to send automatic notification:', err);
+        }
       });
     },
     respondToRequest: async (id: string | number, status: 'accepted' | 'rejected'): Promise<void> => {
       return withRetry(async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) throw new Error("Not authenticated");
+
+        // Get request details first to notify the sender
+        const { data: request } = await supabase.from('friend_requests').select('*').eq('id', id).single();
+
         const { error } = await supabase.from('friend_requests').update({ status }).eq('id', id);
         if (error) handleSupabaseError(error);
+
+        if (status === 'accepted' && request) {
+          try {
+            const { data: responder } = await supabase.from('users').select('username').eq('id', user.id).single();
+            await supabase.from('notifications').insert([{
+              user_id: request.sender_id,
+              type: 'update',
+              category: 'social',
+              title: 'Friend Request Accepted',
+              message: `${responder?.username || 'Someone'} accepted your friend request!`,
+              data: { friend_id: user.id },
+              is_read: false,
+              created_at: new Date().toISOString()
+            }]);
+          } catch (err) {
+            console.warn('Failed to send acceptance notification:', err);
+          }
+        }
       });
     },
     cancelRequest: async (id: string | number): Promise<void> => {
@@ -1168,186 +1275,179 @@ export const supabaseService = {
         return user.id.substring(0, 8).toUpperCase();
       });
     },
-    getWeeklyRecap: async (): Promise<any> => {
+    getWeeklyRecap: async (dateStr?: string): Promise<any> => {
       return withRetry(async () => {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return null;
         
-        const now = new Date();
-        // Get start of current week (Sunday)
-        const day = now.getDay();
-        const diff = now.getDate() - day + (day === 0 ? -6 : 1); // adjust when day is sunday
-        const startOfLastWeek = new Date(now.setDate(diff - 7));
-        startOfLastWeek.setHours(0, 0, 0, 0);
+        const now = dateStr ? new Date(dateStr) : new Date();
+        const startOfCurrentWeek = startOfWeek(now, { weekStartsOn: 1 });
+        const endOfCurrentWeek = endOfWeek(now, { weekStartsOn: 1 });
         
-        const endOfLastWeek = new Date(startOfLastWeek);
-        endOfLastWeek.setDate(startOfLastWeek.getDate() + 6);
-        endOfLastWeek.setHours(23, 59, 59, 999);
+        const startIso = startOfCurrentWeek.toISOString();
+        const endIso = endOfCurrentWeek.toISOString();
+        const startDateStr = format(startOfCurrentWeek, 'yyyy-MM-dd');
+        const endDateStr = format(endOfCurrentWeek, 'yyyy-MM-dd');
         
-        const startIso = startOfLastWeek.toISOString();
-        const endIso = endOfLastWeek.toISOString();
-        const startDateStr = startIso.split('T')[0];
-        const endDateStr = endIso.split('T')[0];
-        
-        const [transactions, contributions, duels, friends] = await Promise.all([
+        // Check cache first to avoid heavy queries if data is recent
+        const cacheKey = `fundvora_weekly_recap_${startDateStr}_${user.id}`;
+        const cached = localStorage.getItem(cacheKey);
+        if (cached) {
+          const { data, timestamp } = JSON.parse(cached);
+          // Cache for 1 hour
+          if (Date.now() - timestamp < 3600000) {
+            console.log('Using cached weekly recap data');
+            return data;
+          }
+        }
+
+        console.log('Fetching fresh weekly recap data...');
+        // Fetch core data in parallel
+        const [transactionsRes, duelsRes, friendsRes] = await Promise.all([
           supabase.from('transactions').select('type, amount').eq('user_id', user.id).gte('date', startDateStr).lte('date', endDateStr),
-          supabase.from('savings_vault_contributions').select('amount').eq('user_id', user.id).gte('created_at', startIso).lte('created_at', endIso),
-          supabase.from('challenges').select('*').or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`).eq('status', 'completed').gte('updated_at', startIso).lte('updated_at', endIso),
-          supabaseService.social.getFriends()
+          supabase.from('challenges').select('sender_id, receiver_id, sender_score, receiver_score').or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`).eq('status', 'completed').gte('updated_at', startIso).lte('updated_at', endIso),
+          supabase.from('friend_requests').select('sender_id, receiver_id').eq('status', 'accepted').or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`)
         ]);
         
-        const vaultSavings = (contributions.data || []).reduce((acc, c) => acc + (c.amount || 0), 0);
-        const income = (transactions.data || []).filter(t => t.type === 'income').reduce((acc, t) => acc + (t.amount || 0), 0);
-        const expenses = (transactions.data || []).filter(t => t.type === 'expense').reduce((acc, t) => acc + (t.amount || 0), 0);
-        
-        // If income is 0, we might want to look at "Budgeted" vs "Actual"
-        // But since we don't have a budget table, we'll use income - expenses
-        // If they have no income, we'll just show vault savings or 0
-        const netSavings = Math.max(0, income - expenses);
-        const savings = Math.max(vaultSavings, netSavings);
+        const income = (transactionsRes.data || []).filter(t => t.type === 'income').reduce((acc, t) => acc + Number(t.amount || 0), 0);
+        const expenses = (transactionsRes.data || []).filter(t => t.type === 'expense').reduce((acc, t) => acc + Number(t.amount || 0), 0);
+        const savings = income - expenses; // Allow negative for "correct" display if that's what's meant
           
-        const duelsWon = (duels.data || []).filter(d => {
+        const duelsWon = (duelsRes.data || []).filter(d => {
           const isSender = d.sender_id === user.id;
           const won = isSender ? (d.sender_score > d.receiver_score) : (d.receiver_score > d.sender_score);
           return won;
         }).length;
 
-        // Calculate rank among friends
+        // Calculate rank among friends based on duels won
         let rank = 1;
-        if (friends && friends.length > 0) {
-          const friendIds = friends.map(f => f.id).filter(id => id !== user.id);
+        const friendIds = [...new Set((friendsRes.data || []).map(f => f.sender_id === user.id ? f.receiver_id : f.sender_id))] as string[];
+        
+        if (friendIds.length > 0) {
+          const { data: friendDuels } = await supabase
+            .from('challenges')
+            .select('sender_id, receiver_id, sender_score, receiver_score')
+            .eq('status', 'completed')
+            .gte('updated_at', startIso)
+            .lte('updated_at', endIso)
+            .or(`sender_id.in.(${friendIds.join(',')}),receiver_id.in.(${friendIds.join(',')})`);
           
-          if (friendIds.length > 0) {
-            const [friendTransactions, friendContributions] = await Promise.all([
-              supabase.from('transactions').select('user_id, type, amount').in('user_id', friendIds).gte('date', startDateStr).lte('date', endDateStr),
-              supabase.from('savings_vault_contributions').select('user_id, amount').in('user_id', friendIds).gte('created_at', startIso).lte('created_at', endIso)
-            ]);
+          if (friendDuels) {
+            const friendDuelsMap: Record<string, number> = {};
+            friendIds.forEach(id => friendDuelsMap[id] = 0);
             
-            const friendSavingsMap: Record<string, number> = {};
-            friendIds.forEach(id => friendSavingsMap[id] = 0);
-            
-            const friendNetMap: Record<string, { income: number, expenses: number }> = {};
-            friendIds.forEach(id => friendNetMap[id] = { income: 0, expenses: 0 });
-            
-            if (friendTransactions.data) {
-              friendTransactions.data.forEach(t => {
-                if (t.type === 'income') friendNetMap[t.user_id].income += t.amount;
-                else friendNetMap[t.user_id].expenses += t.amount;
-              });
-            }
-            
-            const friendVaultMap: Record<string, number> = {};
-            friendIds.forEach(id => friendVaultMap[id] = 0);
-            
-            if (friendContributions.data) {
-              friendContributions.data.forEach(c => {
-                friendVaultMap[c.user_id] += c.amount;
-              });
-            }
-            
-            friendIds.forEach(id => {
-              const net = Math.max(0, friendNetMap[id].income - friendNetMap[id].expenses);
-              const vault = friendVaultMap[id];
-              friendSavingsMap[id] = Math.max(net, vault);
+            friendDuels.forEach(d => {
+              const senderId = d.sender_id as string;
+              const receiverId = d.receiver_id as string;
+              
+              if (friendIds.includes(senderId)) {
+                if (d.sender_score > d.receiver_score) friendDuelsMap[senderId]++;
+              }
+              if (friendIds.includes(receiverId)) {
+                if (d.receiver_score > d.sender_score) friendDuelsMap[receiverId]++;
+              }
             });
 
-            const betterFriends = Object.values(friendSavingsMap).filter(s => s > savings).length;
+            const betterFriends = Object.values(friendDuelsMap).filter(d => d > duelsWon).length;
             rank = betterFriends + 1;
           }
         }
 
         const formatDate = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-        const weekRange = `${formatDate(startOfLastWeek)} - ${formatDate(endOfLastWeek)}`;
+        const weekRange = `${formatDate(startOfCurrentWeek)} - ${formatDate(endOfCurrentWeek)}`;
         
-        return {
+        const recapData = {
           savings,
+          totalIncome: income,
+          totalExpenses: expenses,
+          transactionCount: (transactionsRes.data || []).length,
           duelsWon,
           xpEarned: (duelsWon * 50) + (savings > 0 ? 100 : 0),
           rank,
           weekRange
         };
+
+        // Save to cache
+        localStorage.setItem(cacheKey, JSON.stringify({
+          data: recapData,
+          timestamp: Date.now()
+        }));
+
+        return recapData;
       });
     },
     getCrews: async (): Promise<any[]> => {
       return withRetry(async () => {
-        console.log('Fetching all crews...');
-        // Try with join first
-        let { data, error } = await supabase
+        console.log('Fetching top crews...');
+        
+        // Fetch top 50 crews by XP
+        const { data: basicCrews, error: crewError } = await supabase
           .from('crews')
-          .select('*, members:crew_members!crew_id(role, status, user:users!user_id(id, username, display_name, user_stats(current_avatar)))');
+          .select('*')
+          .order('xp', { ascending: false })
+          .limit(50);
         
-        // Fallback if join fails due to relationship cache issues
-        if (error && error.message?.includes("relationship")) {
-          console.warn("Relationship error in getCrews, using fallback...");
-          const { data: basicCrews, error: crewError } = await supabase
-            .from('crews')
-            .select('*');
-          
-          if (crewError) handleSupabaseError(crewError);
+        if (crewError) handleSupabaseError(crewError);
+        if (!basicCrews || basicCrews.length === 0) return [];
 
-          const { data: allMembers, error: memberError } = await supabase
-            .from('crew_members')
-            .select('*, user:users!user_id(id, username, display_name, user_stats(current_avatar))')
-            .eq('status', 'accepted');
+        const crewIds = basicCrews.map(c => c.id);
 
-          if (memberError) {
-            // Even deeper fallback
-            const { data: rawMembers } = await supabase.from('crew_members').select('*').eq('status', 'accepted');
-            const userIds = [...new Set((rawMembers || []).map(m => m.user_id))];
-            let users: any[] = [];
-            if (userIds.length > 0) {
-              const { data: userData } = await supabase.from('users').select('id, username, display_name, user_stats(current_avatar)').in('id', userIds);
-              users = userData || [];
-            }
-            
-            data = (basicCrews || []).map(crew => ({
-              ...crew,
-              members: (rawMembers || [])
-                .filter(m => m.crew_id === crew.id)
-                .map(m => {
-                  const u = (users || []).find(user => user.id === m.user_id);
-                  return {
-                    ...m,
-                    user: u ? {
-                      ...u,
-                      current_avatar: u.user_stats?.[0]?.current_avatar
-                    } : null
-                  };
-                })
-            }));
-          } else {
-            data = (basicCrews || []).map(crew => ({
-              ...crew,
-              members: (allMembers || [])
-                .filter(m => m.crew_id === crew.id)
-                .map((m: any) => ({
-                  ...m,
-                  user: m.user ? {
-                    ...m.user,
-                    current_avatar: m.user.user_stats?.[0]?.current_avatar
-                  } : null
-                }))
-            }));
-          }
-        } else if (error) {
-          console.error('Error in getCrews:', error);
-          if (error.code === 'PGRST204' || error.code === '42P01') return [];
-          handleSupabaseError(error);
-        }
+        // Optimization: Fetch ONLY counts for these crews instead of full member profiles
+        const { data: memberCounts, error: countError } = await supabase
+          .from('crew_members')
+          .select('crew_id')
+          .eq('status', 'accepted')
+          .in('crew_id', crewIds);
         
-        console.log(`Fetched ${data?.length || 0} crews`);
-        return (data || []).map(crew => ({
-          ...crew,
-          members: (crew.members || [])
-            .filter((m: any) => m.status === 'accepted')
-            .map((m: any) => ({
-              ...m,
-              user: m.user ? {
-                ...m.user,
-                current_avatar: m.user.current_avatar || m.user.user_stats?.[0]?.current_avatar
-              } : null
-            }))
-        }));
+        if (countError) handleSupabaseError(countError);
+
+        const data = basicCrews.map(crew => {
+          const count = (memberCounts || []).filter(m => m.crew_id === crew.id).length;
+          return {
+            ...crew,
+            memberCount: count,
+            members: [] // Members will be fetched on demand
+          };
+        });
+        
+        return data;
+      });
+    },
+    getCrewMembers: async (crewId: string | number): Promise<any[]> => {
+      return withRetry(async () => {
+        console.log(`Fetching members for crew ${crewId}...`);
+        
+        const { data: rawMembers, error: memberError } = await supabase
+          .from('crew_members')
+          .select('*')
+          .eq('crew_id', crewId)
+          .eq('status', 'accepted');
+        
+        if (memberError) handleSupabaseError(memberError);
+        if (!rawMembers || rawMembers.length === 0) return [];
+
+        const userIds = rawMembers.map(m => m.user_id);
+        const { data: userData, error: userError } = await supabase
+          .from('users')
+          .select('id, username, display_name, user_stats(current_avatar, current_frame)')
+          .in('id', userIds);
+        
+        if (userError) handleSupabaseError(userError);
+
+        const users = userData || [];
+        return rawMembers.map(m => {
+          const u = users.find(user => user.id === m.user_id);
+          return {
+            ...m,
+            user: u ? {
+              id: u.id,
+              username: u.username,
+              display_name: u.display_name,
+              current_avatar: u.user_stats?.[0]?.current_avatar || '🦁',
+              current_frame: u.user_stats?.[0]?.current_frame || ''
+            } : null
+          };
+        });
       });
     },
     createCrew: async (name: string, tag: string, motto: string, badge_url?: string, banner_url?: string): Promise<void> => {
@@ -1543,7 +1643,7 @@ export const supabaseService = {
         // Try with join first
         let { data: memberships, error: memberError } = await supabase
           .from('crew_members')
-          .select('crew_id, role, status, crews:crews!crew_id(*, members:crew_members!crew_id(role, status, user:users!user_id(id, username, display_name, user_stats(current_avatar))))')
+          .select('crew_id, role, status, crews:crews!crew_id(*, members:crew_members!crew_id(role, status, user:users!user_id(id, username, display_name, user_stats(current_avatar, current_frame))))')
           .eq('user_id', user.id);
         
         // Fallback for relationship error
@@ -1570,14 +1670,14 @@ export const supabaseService = {
 
             const { data: members, error: mError } = await supabase
               .from('crew_members')
-              .select('*, user:users!user_id(id, username, display_name, user_stats(current_avatar))')
+              .select('*, user:users!user_id(id, username, display_name, user_stats(current_avatar, current_frame))')
               .eq('crew_id', m.crew_id);
             
             if (mError) {
               // Deeper fallback
               const { data: rawMembers } = await supabase.from('crew_members').select('*').eq('crew_id', m.crew_id);
               const uIds = (rawMembers || []).map(rm => rm.user_id);
-              const { data: users } = await supabase.from('users').select('id, username, display_name, user_stats(current_avatar)').in('id', uIds);
+              const { data: users } = await supabase.from('users').select('id, username, display_name, user_stats(current_avatar, current_frame)').in('id', uIds);
               
               crew.members = (rawMembers || []).map(rm => ({
                 ...rm,
@@ -1643,7 +1743,7 @@ export const supabaseService = {
       return withRetry(async () => {
         let { data, error } = await supabase
           .from('crew_chat')
-          .select('*, users:users!user_id(username, display_name, user_stats(current_avatar))')
+          .select('*, users:users!user_id(username, display_name, user_stats(current_avatar, current_frame))')
           .eq('crew_id', crewId)
           .order('created_at', { ascending: true })
           .limit(50);
@@ -1662,7 +1762,7 @@ export const supabaseService = {
           const userIds = [...new Set((rawMessages || []).map(m => m.user_id))];
           const { data: users } = await supabase
             .from('users')
-            .select('id, username, display_name, user_stats(current_avatar)')
+            .select('id, username, display_name, user_stats(current_avatar, current_frame)')
             .in('id', userIds);
           
           data = (rawMessages || []).map(m => ({
@@ -1682,7 +1782,8 @@ export const supabaseService = {
             ...c,
             username: c.users?.username || (isCurrentUser ? user.user_metadata?.username : 'Unknown'),
             display_name: c.users?.display_name || (isCurrentUser ? user.user_metadata?.display_name : 'Unknown'),
-            current_avatar: c.users?.user_stats?.[0]?.current_avatar || (isCurrentUser ? user.user_metadata?.current_avatar : undefined)
+            current_avatar: c.users?.user_stats?.[0]?.current_avatar || (isCurrentUser ? user.user_metadata?.current_avatar : undefined),
+            current_frame: c.users?.user_stats?.[0]?.current_frame
           };
         });
       });
@@ -1701,7 +1802,7 @@ export const supabaseService = {
       return withRetry(async () => {
         let { data, error } = await supabase
           .from('crew_feed')
-          .select('*, user:users!user_id(username, display_name, user_stats(current_avatar))')
+          .select('*, user:users!user_id(username, display_name, user_stats(current_avatar, current_frame))')
           .eq('crew_id', crewId)
           .order('created_at', { ascending: false })
           .limit(20);
@@ -1722,7 +1823,7 @@ export const supabaseService = {
           if (userIds.length > 0) {
             const { data: userData } = await supabase
               .from('users')
-              .select('id, username, display_name, user_stats(current_avatar)')
+              .select('id, username, display_name, user_stats(current_avatar, current_frame)')
               .in('id', userIds);
             users = userData || [];
           }
@@ -1744,7 +1845,8 @@ export const supabaseService = {
             ...f,
             username: f.user?.username || (isCurrentUser ? user.user_metadata?.username : 'Unknown'),
             display_name: f.user?.display_name || (isCurrentUser ? user.user_metadata?.display_name : 'Unknown'),
-            current_avatar: f.user?.user_stats?.[0]?.current_avatar || (isCurrentUser ? user.user_metadata?.current_avatar : undefined)
+            current_avatar: f.user?.user_stats?.[0]?.current_avatar || (isCurrentUser ? user.user_metadata?.current_avatar : undefined),
+            current_frame: f.user?.user_stats?.[0]?.current_frame
           };
         });
       });
@@ -1784,7 +1886,7 @@ export const supabaseService = {
         }
 
         // 3. Delete all other dependencies with broad error catching
-        const tables = ['crew_chat', 'crew_feed', 'crew_rivalries', 'crew_invitations', 'savings_pool_members'];
+        const tables = ['crew_chat', 'crew_feed', 'crew_rivalries', 'crew_invitations'];
         for (const table of tables) {
           try {
             await supabase.from(table).delete().eq('crew_id', crew.id);
@@ -1824,7 +1926,8 @@ export const supabaseService = {
     },
     getCrewInvites: async (): Promise<any[]> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
+        const { data: { session } } = await supabase.auth.getSession();
+        const user = session?.user;
         if (!user) return [];
         const { data, error } = await supabase
           .from('crew_members')
@@ -1847,6 +1950,9 @@ export const supabaseService = {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error("Session expired");
 
+        // Get invite details to notify founder
+        const { data: invite } = await supabase.from('crew_members').select('*, crew:crews(founder_id, name)').eq('id', id).single();
+
         if (status === 'rejected') {
           const { error } = await supabase
             .from('crew_members')
@@ -1859,6 +1965,24 @@ export const supabaseService = {
             .update({ status: 'accepted' })
             .eq('id', id);
           if (error) handleSupabaseError(error);
+
+          if (invite?.crew) {
+            try {
+              const { data: member } = await supabase.from('users').select('username').eq('id', user.id).single();
+              await supabase.from('notifications').insert([{
+                user_id: invite.crew.founder_id,
+                type: 'update',
+                category: 'crew',
+                title: 'New Crew Member',
+                message: `${member?.username || 'Someone'} joined your crew ${invite.crew.name}!`,
+                data: { crew_id: invite.crew_id, user_id: user.id },
+                is_read: false,
+                created_at: new Date().toISOString()
+              }]);
+            } catch (err) {
+              console.warn('Failed to send crew join notification:', err);
+            }
+          }
         }
       });
     },
@@ -1866,10 +1990,29 @@ export const supabaseService = {
       return withRetry(async () => {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error("Session expired");
-        const { error } = await supabase
+        const { data: invite, error } = await supabase
           .from('crew_members')
-          .insert([{ crew_id, user_id, status: 'pending', role: 'member' }]);
+          .insert([{ crew_id, user_id, status: 'pending', role: 'member' }])
+          .select()
+          .single();
         if (error) handleSupabaseError(error);
+
+        // Automatically send notification
+        try {
+          const { data: crew } = await supabase.from('crews').select('name').eq('id', crew_id).single();
+          await supabase.from('notifications').insert([{
+            user_id: user_id,
+            type: 'crew_invite',
+            category: 'crew',
+            title: 'Crew Invitation',
+            message: `You've been invited to join ${crew?.name || 'a crew'}.`,
+            data: { id: invite.id, crew_id },
+            is_read: false,
+            created_at: new Date().toISOString()
+          }]);
+        } catch (err) {
+          console.warn('Failed to send crew invitation notification:', err);
+        }
       });
     },
     joinCrew: async (crew_id: string): Promise<void> => {
@@ -1959,60 +2102,70 @@ export const supabaseService = {
   challenges: {
     list: async (): Promise<any[]> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        let { data, error } = await supabase
+        const { data: { session } } = await supabase.auth.getSession();
+        const user = session?.user;
+        if (!user) return [];
+
+        const { data: rawChallenges, error: chError } = await supabase
           .from('challenges')
-          .select('*, sender:users!sender_id(username, user_stats(current_avatar)), receiver:users!receiver_id(username, user_stats(current_avatar))')
-          .or(`sender_id.eq.${user?.id},receiver_id.eq.${user?.id}`)
+          .select('*')
+          .or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`)
           .order('created_at', { ascending: false });
         
-        if (error && error.message?.includes("relationship")) {
-          console.warn("Relationship error in challenges.list, using fallback...");
-          const { data: rawChallenges, error: chError } = await supabase
-            .from('challenges')
-            .select('*')
-            .or(`sender_id.eq.${user?.id},receiver_id.eq.${user?.id}`)
-            .order('created_at', { ascending: false });
-          
-          if (chError) handleSupabaseError(chError);
+        if (chError) handleSupabaseError(chError);
 
-          const userIds = [...new Set([
-            ...(rawChallenges || []).map(c => c.sender_id),
-            ...(rawChallenges || []).map(c => c.receiver_id)
-          ])];
+        const userIds = [...new Set([
+          ...(rawChallenges || []).map(c => c.sender_id),
+          ...(rawChallenges || []).map(c => c.receiver_id)
+        ])];
 
-          let users: any[] = [];
-          if (userIds.length > 0) {
-            const { data: userData } = await supabase
-              .from('users')
-              .select('id, username, user_stats(current_avatar)')
-              .in('id', userIds);
-            users = userData || [];
-          }
-
-          data = (rawChallenges || []).map(c => ({
-            ...c,
-            sender: users.find(u => u.id === c.sender_id),
-            receiver: users.find(u => u.id === c.receiver_id)
-          }));
-        } else if (error) {
-          handleSupabaseError(error);
+        let users: any[] = [];
+        if (userIds.length > 0) {
+          const { data: userData } = await supabase
+            .from('users')
+            .select('id, username, user_stats(current_avatar, current_frame)')
+            .in('id', userIds);
+          users = userData || [];
         }
 
-        return (data || []).map(c => ({
-          ...c,
-          sender: c.sender ? { ...c.sender, current_avatar: c.sender.user_stats?.[0]?.current_avatar } : null,
-          receiver: c.receiver ? { ...c.receiver, current_avatar: c.receiver.user_stats?.[0]?.current_avatar } : null,
-          sender_username: c.sender?.username,
-          receiver_username: c.receiver?.username
-        }));
+        return (rawChallenges || []).map(c => {
+          const sender = users.find(u => u.id === c.sender_id);
+          const receiver = users.find(u => u.id === c.receiver_id);
+          return {
+            ...c,
+            sender: sender ? { ...sender, current_avatar: sender.user_stats?.[0]?.current_avatar, current_frame: sender.user_stats?.[0]?.current_frame } : null,
+            receiver: receiver ? { ...receiver, current_avatar: receiver.user_stats?.[0]?.current_avatar, current_frame: receiver.user_stats?.[0]?.current_frame } : null,
+            sender_username: sender?.username,
+            receiver_username: receiver?.username
+          };
+        });
       });
     },
     create: async (challenge: any): Promise<any> => {
       return withRetry(async () => {
         const { data: { user } } = await supabase.auth.getUser();
-        const { data, error } = await supabase.from('challenges').insert([{ ...challenge, sender_id: user?.id }]).select().single();
+        if (!user) throw new Error("Not authenticated");
+
+        const { data, error } = await supabase.from('challenges').insert([{ ...challenge, sender_id: user.id }]).select().single();
         if (error) handleSupabaseError(error);
+
+        // Automatically send notification
+        try {
+          const { data: sender } = await supabase.from('users').select('username').eq('id', user.id).single();
+          await supabase.from('notifications').insert([{
+            user_id: challenge.receiver_id,
+            type: 'challenge',
+            category: 'duels',
+            title: 'New Duel Challenge',
+            message: `${sender?.username || 'A friend'} challenged you to a ${challenge.type.replace('_', ' ')}!`,
+            data: { challenge_id: data.id, sender_id: user.id },
+            is_read: false,
+            created_at: new Date().toISOString()
+          }]);
+        } catch (err) {
+          console.warn('Failed to send challenge notification:', err);
+        }
+
         return data;
       });
     },
@@ -2052,6 +2205,24 @@ export const supabaseService = {
         if (updatedChallenge.sender_score !== null && updatedChallenge.receiver_score !== null) {
           const sScore = updatedChallenge.sender_score;
           const rScore = updatedChallenge.receiver_score;
+
+          // Notify the other player that the duel is finished
+          const otherPlayerId = challenge.sender_id === user.id ? challenge.receiver_id : challenge.sender_id;
+          try {
+            const { data: finisher } = await supabase.from('users').select('username').eq('id', user.id).single();
+            await supabase.from('notifications').insert([{
+              user_id: otherPlayerId,
+              type: 'update',
+              category: 'duels',
+              title: 'Duel Finished!',
+              message: `${finisher?.username || 'Your opponent'} finished their turn. See who won!`,
+              data: { challenge_id: id },
+              is_read: false,
+              created_at: new Date().toISOString()
+            }]);
+          } catch (err) {
+            console.warn('Failed to send duel completion notification:', err);
+          }
 
           if (sScore > rScore) {
             // Winner is sender
@@ -2104,6 +2275,48 @@ export const supabaseService = {
                 completed_at: new Date().toISOString()
               })
               .eq("id", id);
+          }
+
+          // Update XP for winner and crew if applicable
+          if (updatedChallenge.winner_id) {
+            const xpReward = 100; // Base XP reward for winning a duel
+            
+            // Update user XP
+            const { data: currentStats } = await supabase
+              .from('user_stats')
+              .select('xp')
+              .eq('user_id', updatedChallenge.winner_id)
+              .single();
+            
+            await supabase
+              .from('user_stats')
+              .update({ xp: (currentStats?.xp || 0) + xpReward })
+              .eq('user_id', updatedChallenge.winner_id);
+
+            // Update crew XP if it's a crew duel
+            const quizData = JSON.parse(updatedChallenge.quiz_data || '{}');
+            if (quizData.is_crew_duel) {
+              // Find the winner's crew
+              const { data: membership } = await supabase
+                .from('crew_members')
+                .select('crew_id')
+                .eq('user_id', updatedChallenge.winner_id)
+                .eq('status', 'accepted')
+                .single();
+              
+              if (membership) {
+                const { data: crew } = await supabase
+                  .from('crews')
+                  .select('xp')
+                  .eq('id', membership.crew_id)
+                  .single();
+                
+                await supabase
+                  .from('crews')
+                  .update({ xp: (crew?.xp || 0) + xpReward })
+                  .eq('id', membership.crew_id);
+              }
+            }
           }
         }
       });
@@ -2244,21 +2457,37 @@ export const supabaseService = {
       return withRetry(async () => {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return;
-        await supabase.from('user_stats').update({ current_avatar: avatar_url }).eq('user_id', user.id);
+        const { error } = await supabase.from('user_stats').update({ current_avatar: avatar_url }).eq('user_id', user.id);
+        if (error) handleSupabaseError(error);
+      });
+    },
+    setFrame: async (frame: string): Promise<void> => {
+      return withRetry(async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+        console.log('[Supabase] Setting frame for user:', user.id, 'to:', frame);
+        const { error } = await supabase.from('user_stats').update({ current_frame: frame }).eq('user_id', user.id);
+        if (error) {
+          console.error('[Supabase] Error setting frame:', error);
+          handleSupabaseError(error);
+        }
+        console.log('[Supabase] Successfully set frame in database');
       });
     },
     setTaunt: async (taunt: string): Promise<void> => {
       return withRetry(async () => {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return;
-        await supabase.from('user_stats').update({ current_taunt: taunt }).eq('user_id', user.id);
+        const { error } = await supabase.from('user_stats').update({ current_taunt: taunt }).eq('user_id', user.id);
+        if (error) handleSupabaseError(error);
       });
     },
     setTitle: async (title: string): Promise<void> => {
       return withRetry(async () => {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return;
-        await supabase.from('user_stats').update({ current_title: title }).eq('user_id', user.id);
+        const { error } = await supabase.from('user_stats').update({ current_title: title }).eq('user_id', user.id);
+        if (error) handleSupabaseError(error);
       });
     },
     setCrewIdentity: async (type: 'banner' | 'badge', imageUrl: string): Promise<void> => {
@@ -2280,202 +2509,84 @@ export const supabaseService = {
       });
     },
     seedShop: async (): Promise<void> => {
-      return withRetry(async () => {
-        const items = [
-          { id: 1, name: 'Lion', price: 0, image_url: '🦁', type: 'avatar', min_xp_required: 0, description: 'The king of the financial jungle. Everyone starts here.' },
-          { id: 2, name: 'Fox', price: 100, image_url: '🦊', type: 'avatar', min_xp_required: 100, description: 'Clever and quick. Perfect for those who spot opportunities.' },
-          { id: 18, name: 'Streak Saver', price: 150, image_url: '🛡️', type: 'consumable', min_xp_required: 0, description: 'Protects your daily streak if you miss a day.' },
-          { id: 3, name: 'Owl', price: 250, image_url: '🦉', type: 'avatar', min_xp_required: 250, description: 'Knowledge is power. For the strategic savers.' },
-          { id: 4, name: 'Whale', price: 500, image_url: '🐋', type: 'avatar', min_xp_required: 500, description: 'Making big splashes in the market.' },
-          { id: 5, name: 'Eagle', price: 1000, image_url: '🦅', type: 'avatar', min_xp_required: 1000, description: 'Sharp vision for long-term growth.' },
-          { id: 13, name: 'Squirrel', price: 1500, image_url: '🐿️', type: 'avatar', min_xp_required: 1500, description: 'Always preparing for the winter.' },
-          { id: 14, name: 'Bear', price: 2000, image_url: '🐻', type: 'avatar', min_xp_required: 2000, description: 'Strong and steady budgeting power.' },
-          { id: 6, name: 'Unicorn', price: 2500, image_url: '🦄', type: 'avatar', min_xp_required: 2500, description: 'Rare and magical financial success.' },
-          { id: 16, name: 'Koala', price: 3000, image_url: '🐨', type: 'avatar', min_xp_required: 3000, description: 'Slow and steady wins the race.' },
-          { id: 12, name: 'Monkey', price: 3500, image_url: '🐒', type: 'avatar', min_xp_required: 3500, description: 'Playful but serious about savings.' },
-          { id: 15, name: 'Panda', price: 4000, image_url: '🐼', type: 'avatar', min_xp_required: 4000, description: 'Zen-like focus on your financial goals.' },
-          { id: 7, name: 'Dragon', price: 5000, image_url: '🐲', type: 'avatar', min_xp_required: 5000, description: 'Hoarding wealth with fire and passion.' },
-          { id: 11, name: 'Cat', price: 7500, image_url: '🐱‍💻', type: 'avatar', min_xp_required: 7500, description: 'Tech-savvy and future-ready.' },
-          { id: 17, name: 'Tiger', price: 8000, image_url: '🐯', type: 'avatar', min_xp_required: 8000, description: 'Fierce and aggressive wealth building.' },
-          { id: 8, name: 'Phoenix', price: 10000, image_url: '🐦‍🔥', type: 'avatar', min_xp_required: 10000, description: 'Rising from financial challenges stronger than ever.' },
-          { id: 9, name: 'Rocket', price: 25000, image_url: '🚀', type: 'avatar', min_xp_required: 25000, description: 'To the moon! For the ultimate high-flyers.' },
-          
-          // New Taunts
-          { id: 21, name: 'Budget Master', price: 200, image_url: 'Check your budget next time.', type: 'taunt', min_xp_required: 100, description: 'A classic taunt for the disciplined saver.' },
-          { id: 22, name: 'Not Even Close', price: 400, image_url: 'Not even close.', type: 'taunt', min_xp_required: 200, description: 'For when you dominate the duel.' },
-          { id: 23, name: 'Savings Pro', price: 600, image_url: 'Savings are my superpower.', type: 'taunt', min_xp_required: 300, description: 'Show them who is the real pro.' },
-          { id: 24, name: 'Wealth Whisperer', price: 1000, image_url: 'I speak the language of wealth.', type: 'taunt', min_xp_required: 500, description: 'A sophisticated taunt for the elite.' },
-
-          // Title Badges
-          { name: 'Savings Machine', price: 500, image_url: '💰', type: 'title', min_xp_required: 500, description: 'For those who never stop saving.' },
-          { name: 'Duel King', price: 1000, image_url: '👑', type: 'title', min_xp_required: 1000, description: 'The undisputed champion of duels.' },
-          { name: 'Budget Beast', price: 750, image_url: '👹', type: 'title', min_xp_required: 750, description: 'Crushing budgets daily.' },
-          { name: 'Untouchable', price: 2000, image_url: '👻', type: 'title', min_xp_required: 2000, description: 'A streak that never dies.' },
-
-          // Crew Identity Items
-          { name: 'Elite Banner', price: 300, image_url: 'https://picsum.photos/seed/crew1/800/200', type: 'crew_banner', min_xp_required: 0, description: 'A premium banner for your crew.' },
-          { name: 'Gold Badge', price: 500, image_url: '🏆', type: 'crew_badge', min_xp_required: 500, description: 'A prestigious badge for your crew.' }
-        ];
-
-        try {
-          const { data: existing, error: fetchError } = await supabase.from('shop_items').select('name');
-          
-          if (fetchError) {
-            if (fetchError.code === 'PGRST204' || fetchError.message?.includes('not found')) {
-              console.warn("Shop table not found in Supabase.");
-              throw new Error("Shop table not found. Please run the SQL setup.");
-            }
-            handleSupabaseError(fetchError);
+      if (isSeeding) {
+        console.log('Seeding already in progress, skipping...');
+        return;
+      }
+      isSeeding = true;
+      try {
+        console.log('Requesting shop seeding from backend...');
+        const token = localStorage.getItem('fundvora-token');
+        const response = await safeFetch('/api/shop/seed', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
           }
+        });
 
-          const existingNames = new Set((existing || []).map(item => item.name));
-          const newItems = items.filter(item => !existingNames.has(item.name))
-                               .map(({ id, ...rest }) => rest); // Remove hardcoded IDs
-
-          if (newItems.length > 0) {
-            const { error: insertError } = await supabase.from('shop_items').insert(newItems);
-            
-            if (insertError) {
-              if (insertError.code === '42501') {
-                throw new Error("RLS policy prevents client-side seeding. Please run the SQL in your Supabase dashboard.");
-              }
-              handleSupabaseError(insertError);
-            }
-            console.log(`Successfully seeded ${newItems.length} new shop items.`);
-          } else {
-            console.log("No new shop items to seed.");
-          }
-        } catch (err: any) {
-          if (err.code === '42501') return; // Silent return for RLS errors
-          console.error('Error seeding shop:', err);
-          throw err;
+        if (!response.ok) {
+          const data = await response.json();
+          throw new Error(data.error || 'Failed to seed shop from backend');
         }
-      });
+
+        console.log('Shop seeding completed successfully via backend.');
+      } catch (err: any) {
+        console.error('Error seeding shop:', err.message || err);
+        throw err;
+      } finally {
+        isSeeding = false;
+      }
     }
   },
-  vaults: {
-    getSavingsVaults: async (): Promise<any[]> => {
+  notifications: {
+    list: async (): Promise<any[]> => {
       return withRetry(async () => {
-        let { data, error } = await supabase
-          .from('savings_vaults')
-          .select('*, contributions:savings_vault_contributions!vault_id(amount, user_id, user:users!user_id(username, display_name, user_stats(current_avatar)))')
+        const { data: { session } } = await supabase.auth.getSession();
+        const user = session?.user;
+        if (!user) return [];
+        
+        const { data, error } = await supabase
+          .from('notifications')
+          .select('*')
+          .or(`user_id.eq.${user.id},user_id.eq.all`)
           .order('created_at', { ascending: false });
-        
-        if (error && error.message?.includes("relationship")) {
-          console.warn("Relationship error in getSavingsVaults, using fallback...");
-          const { data: rawVaults, error: vaultError } = await supabase
-            .from('savings_vaults')
-            .select('*')
-            .order('created_at', { ascending: false });
           
-          if (vaultError) handleSupabaseError(vaultError);
-
-          const { data: rawContributions, error: contribError } = await supabase
-            .from('savings_vault_contributions')
-            .select('*, user:users!user_id(username, display_name, user_stats(current_avatar))');
-          
-          if (contribError) {
-            const { data: basicContribs } = await supabase.from('savings_vault_contributions').select('*');
-            const userIds = [...new Set((basicContribs || []).map(c => c.user_id))];
-            let users: any[] = [];
-            if (userIds.length > 0) {
-              const { data: userData } = await supabase.from('users').select('id, username, display_name, user_stats(current_avatar)').in('id', userIds);
-              users = userData || [];
-            }
-            
-            data = (rawVaults || []).map(p => ({
-              ...p,
-              contributions: (basicContribs || [])
-                .filter(c => c.vault_id === p.id)
-                .map(c => ({
-                  ...c,
-                  user: (users || []).find(u => u.id === c.user_id)
-                }))
-            }));
-          } else {
-            data = (rawVaults || []).map(p => ({
-              ...p,
-              contributions: (rawContributions || []).filter(c => c.vault_id === p.id)
-            }));
-          }
-        } else if (error) {
-          if (error.code === 'PGRST204') return [];
-          handleSupabaseError(error);
-        }
-        
-        return (data || []).map(vault => {
-          const memberMap: Record<string, any> = {};
-          (vault.contributions || []).forEach((c: any) => {
-            const userId = String(c.user_id);
-            if (!memberMap[userId]) {
-              memberMap[userId] = {
-                vault_id: c.vault_id,
-                user_id: c.user_id,
-                contribution_amount: 0,
-                username: c.user?.display_name || c.user?.username,
-                avatar_url: c.user?.user_stats?.[0]?.current_avatar
-              };
-            }
-            memberMap[userId].contribution_amount += c.amount;
-          });
-
-          return {
-            ...vault,
-            created_by: vault.creator_id,
-            members: Object.values(memberMap)
-          };
-        });
+        if (error) handleSupabaseError(error);
+        return data || [];
       });
     },
-    createSavingsVault: async (name: string, target_amount: number, type: string = 'Vault', deadline: string = ''): Promise<void> => {
+    create: async (notification: any): Promise<any> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired");
-        
-        const { data: vault, error } = await supabase
-          .from('savings_vaults')
-          .insert([{ 
-            name, 
-            target_amount, 
-            creator_id: user.id, 
-            current_amount: 0,
-            type,
-            deadline: deadline || null
-          }])
+        const { data, error } = await supabase
+          .from('notifications')
+          .insert([{ ...notification, created_at: new Date().toISOString() }])
           .select()
           .single();
           
         if (error) handleSupabaseError(error);
-        
-        if (vault) {
-          const { error: memberError } = await supabase
-            .from('savings_vault_contributions')
-            .insert([{
-              vault_id: vault.id,
-              user_id: user.id,
-              amount: 0
-            }]);
-          if (memberError) handleSupabaseError(memberError);
-        }
+        return data;
       });
     },
-    contributeToSavingsVault: async (vaultId: string | number, amount: number): Promise<void> => {
+    markAsRead: async (id: string | number): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired");
-        
-        const { error: contribError } = await supabase
-          .from('savings_vault_contributions')
-          .insert([{ vault_id: vaultId, user_id: user.id, amount }]);
-        if (contribError) handleSupabaseError(contribError);
- 
-        const { data: vault } = await supabase.from('savings_vaults').select('current_amount').eq('id', vaultId).single();
-        const { error: updateError } = await supabase
-          .from('savings_vaults')
-          .update({ current_amount: (vault?.current_amount || 0) + amount })
-          .eq('id', vaultId);
-        if (updateError) handleSupabaseError(updateError);
+        const { error } = await supabase
+          .from('notifications')
+          .update({ is_read: true })
+          .eq('id', id);
+          
+        if (error) handleSupabaseError(error);
       });
-    }
-  }
+    },
+    delete: async (id: string | number): Promise<void> => {
+      return withRetry(async () => {
+        const { error } = await supabase
+          .from('notifications')
+          .delete()
+          .eq('id', id);
+          
+        if (error) handleSupabaseError(error);
+      });
+    },
+  },
 };

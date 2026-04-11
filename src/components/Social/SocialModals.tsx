@@ -9,8 +9,8 @@ import {
   MessageSquare, Settings, Share2, Download, 
   Image as ImageIcon, Loader2
 } from 'lucide-react';
-import { User, UserStats, SavingsVault } from '../../types';
-import { UserAvatar } from './UserAvatar';
+import { User, UserStats } from '../../types';
+import UserAvatar from './UserAvatar';
 import { clsx } from 'clsx';
 
 interface SocialModalsProps {
@@ -59,24 +59,6 @@ interface SocialModalsProps {
   friends: User[];
   myCrew: any;
   onInviteToCrew: (friendId: string | number) => void;
-  
-  // Vault Modals
-  showSavingsVaultModal: boolean;
-  onCloseSavingsVaultModal: () => void;
-  newVaultName: string;
-  onNewVaultNameChange: (name: string) => void;
-  newVaultTarget: number;
-  onNewVaultTargetChange: (target: number) => void;
-  newVaultDeadline: string;
-  onNewVaultDeadlineChange: (deadline: string) => void;
-  onCreateVault: () => void;
-  
-  showContributeModal: boolean;
-  onCloseContributeModal: () => void;
-  selectedVault: SavingsVault | null;
-  contributionAmount: number;
-  onContributionAmountChange: (amount: number) => void;
-  onContributeToVault: () => void;
   
   // Challenge Modals
   challengeSelector: { friendId: string | number; friendName: string } | null;
@@ -151,23 +133,6 @@ export const SocialModals = React.memo(({
   onCloseCrewInviteModal,
   friends,
   onInviteToCrew,
-  
-  showSavingsVaultModal,
-  onCloseSavingsVaultModal,
-  newVaultName,
-  onNewVaultNameChange,
-  newVaultTarget,
-  onNewVaultTargetChange,
-  newVaultDeadline,
-  onNewVaultDeadlineChange,
-  onCreateVault,
-  
-  showContributeModal,
-  onCloseContributeModal,
-  selectedVault,
-  contributionAmount,
-  onContributionAmountChange,
-  onContributeToVault,
   
   challengeSelector,
   onCloseChallengeSelector,
@@ -460,119 +425,6 @@ export const SocialModals = React.memo(({
                     <p className="text-sm font-bold">No friends to invite</p>
                   </div>
                 )}
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* New Savings Vault Modal */}
-      <AnimatePresence>
-        {showSavingsVaultModal && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-main-bg/80 backdrop-blur-sm">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md bg-navy-900 border border-white/10 rounded-[2.5rem] p-8 shadow-2xl relative"
-            >
-              <button onClick={onCloseSavingsVaultModal} className="absolute top-6 right-6 text-muted-text hover:text-main-text">
-                <X size={24} />
-              </button>
-              <h3 className="text-2xl font-display font-bold text-main-text mb-6">Create New Vault</h3>
-              <div className="space-y-6">
-                <div>
-                  <label className="block text-xs font-bold text-muted-text uppercase tracking-widest mb-2">Vault Name</label>
-                  <input
-                    type="text"
-                    value={newVaultName}
-                    onChange={(e) => onNewVaultNameChange(e.target.value)}
-                    placeholder="Summer Trip 2024"
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-6 text-sm text-main-text focus:ring-gold focus:border-gold transition-all"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-muted-text uppercase tracking-widest mb-2">Target Amount ({currency})</label>
-                  <input
-                    type="number"
-                    value={newVaultTarget}
-                    onChange={(e) => onNewVaultTargetChange(Number(e.target.value))}
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-6 text-sm text-main-text focus:ring-gold focus:border-gold transition-all"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-muted-text uppercase tracking-widest mb-2">Deadline</label>
-                  <input
-                    type="date"
-                    value={newVaultDeadline}
-                    onChange={(e) => onNewVaultDeadlineChange(e.target.value)}
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-6 text-sm text-main-text focus:ring-gold focus:border-gold transition-all"
-                  />
-                </div>
-                <button
-                  onClick={onCreateVault}
-                  disabled={!newVaultName || !newVaultTarget || !newVaultDeadline}
-                  className="w-full py-4 bg-gold text-navy-900 font-bold rounded-2xl hover:bg-yellow-400 transition-all shadow-lg shadow-gold/20 disabled:opacity-50"
-                >
-                  Create Vault
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Contribute to Vault Modal */}
-      <AnimatePresence>
-        {showContributeModal && selectedVault && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-main-bg/80 backdrop-blur-sm">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md bg-navy-900 border border-white/10 rounded-[2.5rem] p-8 shadow-2xl relative"
-            >
-              <button onClick={onCloseContributeModal} className="absolute top-6 right-6 text-muted-text hover:text-main-text">
-                <X size={24} />
-              </button>
-              <h3 className="text-2xl font-display font-bold text-main-text mb-2">Contribute</h3>
-              <p className="text-muted-text text-sm mb-8">Adding funds to <span className="text-gold font-bold">{selectedVault.name}</span></p>
-              
-              <div className="space-y-6">
-                <div>
-                  <label className="block text-xs font-bold text-muted-text uppercase tracking-widest mb-2">Amount ({currency})</label>
-                  <div className="relative">
-                    <span className="absolute left-6 top-1/2 -translate-y-1/2 text-2xl font-bold text-gold">{currency}</span>
-                    <input
-                      type="number"
-                      value={contributionAmount}
-                      onChange={(e) => onContributionAmountChange(Number(e.target.value))}
-                      autoFocus
-                      className="w-full bg-white/5 border border-white/10 rounded-2xl py-6 pl-12 pr-6 text-4xl font-display font-bold text-main-text focus:ring-gold focus:border-gold transition-all"
-                    />
-                  </div>
-                </div>
-                
-                <div className="grid grid-cols-3 gap-2">
-                  {[10, 20, 50].map(amount => (
-                    <button
-                      key={amount}
-                      onClick={() => onContributionAmountChange(amount)}
-                      className="py-3 bg-white/5 border border-white/10 rounded-xl text-sm font-bold text-muted-text hover:bg-white/10 transition-all"
-                    >
-                      +{currency}{amount}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  onClick={onContributeToVault}
-                  disabled={contributionAmount <= 0}
-                  className="w-full py-4 bg-gold text-navy-900 font-bold rounded-2xl hover:bg-yellow-400 transition-all shadow-lg shadow-gold/20 disabled:opacity-50 flex items-center justify-center gap-2"
-                >
-                  <Coins size={18} />
-                  Confirm Contribution
-                </button>
               </div>
             </motion.div>
           </div>

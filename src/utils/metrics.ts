@@ -211,6 +211,15 @@ export function calculateFinancialMetrics(transactions: Transaction[], goals: Go
     expenseConcentration: { rating: concentrationRating, description: concentrationDesc },
     spendingVolatility: { rating: volatilityRating, description: volatilityDesc },
     financialAwareness: { rating: awarenessRating, description: awarenessDesc },
-    lifestyleInflation: { rating: inflationRating, description: inflationDesc }
+    lifestyleInflation: { rating: inflationRating, description: inflationDesc },
+    financialHealthIndex: {
+      score: Math.round(
+        (disciplineScore * 0.4) + 
+        ((cashFlowRating === "Strong" ? 100 : cashFlowRating === "Moderate" ? 60 : 20) * 0.3) + 
+        (awarenessScore * 0.15) + 
+        ((100 - impulseScore) * 0.15)
+      )
+    },
+    savingsRate: Math.round(savingsRate * 10) / 10
   };
 }

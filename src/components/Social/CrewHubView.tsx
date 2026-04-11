@@ -6,7 +6,7 @@ import {
   UserPlus, Crown, Star, Zap, Swords, Target
 } from 'lucide-react';
 import { User, UserStats } from '../../types';
-import { UserAvatar } from './UserAvatar';
+import UserAvatar from './UserAvatar';
 import { CrewItem } from './CrewItem';
 import { clsx } from 'clsx';
 import { toast } from 'sonner';

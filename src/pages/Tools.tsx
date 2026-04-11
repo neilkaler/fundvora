@@ -58,6 +58,8 @@ export default function Tools({ transactions, goals, userStats, onGoPremium }: T
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           <AffordabilityTool balance={balance} goals={goals} userStats={userStats} />
           <HabitCostTool userStats={userStats} />
+          <BNPLCalculator monthlySavings={totalIncome - totalExpenses} userStats={userStats} />
+          <BreakEvenFinder monthlySavings={totalIncome - totalExpenses} userStats={userStats} />
         </div>
       </section>
 
@@ -68,33 +70,27 @@ export default function Tools({ transactions, goals, userStats, onGoPremium }: T
           <span>Planning Tools</span>
         </h3>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <FutureSimulationEngine balance={balance} income={totalIncome} expenses={totalExpenses} userStats={userStats} />
+          <FutureSimulationEngine balance={balance} userStats={userStats} />
           <BudgetBuilder income={totalIncome} expenses={totalExpenses} userStats={userStats} />
         </div>
       </section>
 
-      {/* Optimization & Social Tools */}
+      {/* Social Tools */}
       <section className="space-y-6 pb-20">
         <h3 className="text-xl font-display font-bold flex items-center space-x-2">
-          <Zap className="text-orange-accent" size={24} />
-          <span>Optimization & Social Tools</span>
+          <Users className="text-orange-accent" size={24} />
+          <span>Social Tools</span>
         </h3>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <SavingsOptimizer goals={goals} monthlySavings={totalIncome - totalExpenses} userStats={userStats} transactions={transactions} />
           <BillSplitter userStats={userStats} />
           <DebtTracker userStats={userStats} />
-          <div className="relative">
-            {!isPremium && (
-              <div className="absolute inset-0 z-10 glass-premium rounded-3xl flex flex-col items-center justify-center text-center p-6">
-                <Lock size={24} className="text-premium-purple mb-2" />
-                <h4 className="text-sm font-bold mb-1">Financial Risk Meter</h4>
-                <button onClick={onGoPremium} className="text-[10px] bg-premium-purple px-3 py-1 rounded-lg font-bold">Unlock</button>
-              </div>
-            )}
-            <div className={!isPremium ? 'blur-sm pointer-events-none' : ''}>
-              <RiskMeter balance={balance} expenses={totalExpenses} monthlySavings={totalIncome - totalExpenses} />
-            </div>
-          </div>
+          <RiskMeter 
+            balance={balance} 
+            expenses={totalExpenses} 
+            monthlySavings={totalIncome - totalExpenses} 
+            isPremium={isPremium} 
+            onGoPremium={onGoPremium} 
+          />
         </div>
       </section>
     </div>
@@ -224,18 +220,22 @@ function HabitCostTool({ userStats }: { userStats: UserStats | null }) {
   );
 }
 
-function FutureSimulationEngine({ balance, income, expenses, userStats }: { balance: number, income: number, expenses: number, userStats: UserStats | null }) {
-  const [monthlySavings, setMonthlySavings] = useState((income - expenses).toFixed(2));
+function FutureSimulationEngine({ balance, userStats }: { balance: number, userStats: UserStats | null }) {
+  const [startBalance, setStartBalance] = useState(balance.toString());
+  const [monthlySavings, setMonthlySavings] = useState('0');
   const [interestRate, setInterestRate] = useState('5');
+  const [years, setYears] = useState('5');
   const currency = userStats?.currency || '$';
   
+  const initial = Number(startBalance) || 0;
   const savings = Number(monthlySavings) || 0;
   const rate = (Number(interestRate) || 0) / 100 / 12;
-  const months = 12;
+  const totalMonths = Number(years) * 12;
   
   // Future Value Formula: FV = P * (1 + r)^n + PMT * [((1 + r)^n - 1) / r]
-  const futureValue = balance * Math.pow(1 + rate, months) + 
-                     savings * ((Math.pow(1 + rate, months) - 1) / rate);
+  const futureValue = rate > 0 
+    ? initial * Math.pow(1 + rate, totalMonths) + savings * ((Math.pow(1 + rate, totalMonths) - 1) / rate)
+    : initial + (savings * totalMonths);
 
   return (
     <div className="glass rounded-3xl p-8 relative overflow-hidden">
@@ -247,14 +247,26 @@ function FutureSimulationEngine({ balance, income, expenses, userStats }: { bala
       </h4>
       
       <div className="space-y-6 relative z-10">
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <label className="text-xs text-muted-text uppercase font-bold">Monthly Savings</label>
+            <label className="text-xs text-muted-text uppercase font-bold">Starting Balance</label>
             <div className="relative">
               <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text/40 text-xs">{currency}</span>
               <input 
                 type="number"
-                className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-3 pl-16 pr-4 focus:outline-none focus:border-gold/50 transition-all text-sm text-main-text"
+                className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-3 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-sm text-main-text"
+                value={startBalance}
+                onChange={(e) => setStartBalance(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <label className="text-xs text-muted-text uppercase font-bold">Monthly Addition</label>
+            <div className="relative">
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text/40 text-xs">{currency}</span>
+              <input 
+                type="number"
+                className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-3 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-sm text-main-text"
                 value={monthlySavings}
                 onChange={(e) => {
                   setMonthlySavings(e.target.value);
@@ -263,8 +275,11 @@ function FutureSimulationEngine({ balance, income, expenses, userStats }: { bala
               />
             </div>
           </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <label className="text-xs text-muted-text uppercase font-bold">APY (%)</label>
+            <label className="text-xs text-muted-text uppercase font-bold">Growth Rate (%)</label>
             <input 
               type="number"
               className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-3 px-4 focus:outline-none focus:border-gold/50 transition-all text-sm text-main-text"
@@ -272,14 +287,23 @@ function FutureSimulationEngine({ balance, income, expenses, userStats }: { bala
               onChange={(e) => setInterestRate(e.target.value)}
             />
           </div>
+          <div className="space-y-2">
+            <label className="text-xs text-muted-text uppercase font-bold">Years</label>
+            <input 
+              type="number"
+              className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-3 px-4 focus:outline-none focus:border-gold/50 transition-all text-sm text-main-text"
+              value={years}
+              onChange={(e) => setYears(e.target.value)}
+            />
+          </div>
         </div>
 
         <div className="p-6 rounded-[2rem] bg-gold/10 border border-gold/20 text-center">
-          <p className="text-muted-text text-sm mb-2">If you continue this, in 12 months you’ll have</p>
+          <p className="text-muted-text text-sm mb-2">In {years} years, your portfolio could grow to</p>
           <p className="text-4xl font-display font-bold text-gold">{formatCurrency(Math.round(futureValue), userStats)}</p>
           <div className="mt-4 flex items-center justify-center space-x-2 text-[10px] text-teal-accent font-bold uppercase tracking-widest">
             <TrendingUp size={12} />
-            <span>+{formatCurrency(Math.round(futureValue - balance), userStats)} Growth</span>
+            <span>+{formatCurrency(Math.round(futureValue - initial), userStats)} Total Growth</span>
           </div>
         </div>
 
@@ -315,7 +339,11 @@ function BudgetBuilder({ income, expenses, userStats }: { income: number, expens
               setSavingsPercent(Number(e.target.value));
               api.userStats.trackCalculator().catch(console.error);
             }}
-            className="w-full h-2 bg-main-text/20 rounded-lg appearance-none cursor-pointer accent-gold"
+            className="w-full h-3 rounded-full appearance-none cursor-pointer accent-gold"
+            style={{
+              background: `linear-gradient(to right, #856404 0%, #856404 ${savingsPercent}%, #4B5563 ${savingsPercent}%, #4B5563 100%)`,
+              outline: 'none'
+            }}
           />
         </div>
         <div className="space-y-4 pt-4">
@@ -324,14 +352,14 @@ function BudgetBuilder({ income, expenses, userStats }: { income: number, expens
             <span className="font-bold text-teal-accent">{formatCurrency(targetSavings, userStats)}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-muted-text">Fixed Expenses</span>
-            <span className="font-bold text-orange-accent">{formatCurrency(expenses, userStats)}</span>
-          </div>
-          <div className="flex justify-between">
             <span className="text-muted-text">Flexible Spending</span>
             <span className={`font-bold ${remainingForSpending < 0 ? 'text-red-400' : 'text-main-text'}`}>
               {formatCurrency(remainingForSpending, userStats)}
             </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-muted-text">Committed Spending</span>
+            <span className="font-bold text-orange-accent">{formatCurrency(expenses, userStats)}</span>
           </div>
         </div>
       </div>
@@ -383,129 +411,148 @@ function EmergencyFundTool({ expenses, balance, userStats }: { expenses: number,
   );
 }
 
-function SavingsOptimizer({ goals, monthlySavings, userStats, transactions }: { goals: Goal[], monthlySavings: number, userStats: UserStats | null, transactions: Transaction[] }) {
-  const activeGoal = goals[0]; // Just use the first goal for simplicity in the tool
+function BNPLCalculator({ monthlySavings, userStats }: { monthlySavings: number, userStats: UserStats | null }) {
+  const [price, setPrice] = useState('');
+  const [payment, setPayment] = useState('');
+  const [numPayments, setNumPayments] = useState('4');
+  const [frequency, setFrequency] = useState('weekly');
+  const currency = userStats?.currency || '$';
 
-  const getOptimizationSuggestions = () => {
-    if (!activeGoal) return [];
-    
-    const remaining = activeGoal.target_amount - activeGoal.current_amount;
-    const currentSavings = Math.max(0, monthlySavings);
-    const monthsToGoal = currentSavings > 0 ? remaining / currentSavings : Infinity;
-    
-    const suggestions: string[] = [];
-
-    // 1. Suggest increasing monthly savings by a specific amount
-    const boostAmount = Math.max(25, Math.round(currentSavings * 0.2 / 5) * 5 || 50);
-    const newSavings = currentSavings + boostAmount;
-    const newMonths = remaining / newSavings;
-    const monthsSaved = isFinite(monthsToGoal) ? Math.floor(monthsToGoal - newMonths) : 0;
-    
-    if (monthsSaved > 0) {
-      suggestions.push(`Increase savings by ${formatCurrency(boostAmount, userStats)}/mo to save ${monthsSaved} ${monthsSaved === 1 ? 'month' : 'months'}`);
-    } else if (!isFinite(monthsToGoal)) {
-      suggestions.push(`Start saving at least ${formatCurrency(boostAmount, userStats)}/mo to reach this goal in ${Math.ceil(remaining / boostAmount)} months`);
-    }
-
-    // 2. Suggest cutting a specific category
-    const expenses = transactions.filter(t => t.type === 'expense');
-    const categorySpending: Record<string, number> = {};
-    expenses.forEach(t => {
-      categorySpending[t.category] = (categorySpending[t.category] || 0) + t.amount;
-    });
-    
-    const topCategory = Object.entries(categorySpending).sort((a, b) => b[1] - a[1])[0];
-    if (topCategory) {
-      const cutAmount = topCategory[1] * 0.2;
-      const savingsWithCut = currentSavings + cutAmount;
-      const monthsWithCut = remaining / savingsWithCut;
-      const monthsSavedWithCut = isFinite(monthsToGoal) ? Math.floor(monthsToGoal - monthsWithCut) : 0;
-      
-      if (monthsSavedWithCut > 0) {
-        suggestions.push(`Cut ${topCategory[0]} by 20% to reach goal ${monthsSavedWithCut} ${monthsSavedWithCut === 1 ? 'month' : 'months'} earlier`);
-      } else {
-        suggestions.push(`Reducing ${topCategory[0]} spending could help you start saving for this goal`);
-      }
-    }
-
-    // 3. General suggestions if we need more
-    if (suggestions.length < 2) {
-      suggestions.push(`Switch to a high-yield savings account for faster growth`);
-      suggestions.push(`Automate a small weekly transfer to boost your speed`);
-    }
-
-    return suggestions.slice(0, 2);
-  };
-
-  const [activeSuggestions, setActiveSuggestions] = useState<string[]>([]);
-
-  useEffect(() => {
-    if (activeGoal) {
-      setActiveSuggestions(getOptimizationSuggestions());
-    }
-  }, [activeGoal, monthlySavings, transactions]);
-
-  const getTimeEstimation = () => {
-    if (!activeGoal) return 'N/A';
-    const remaining = activeGoal.target_amount - activeGoal.current_amount;
-    if (remaining <= 0) return 'Completed!';
-    if (monthlySavings <= 0) return 'Not currently saving';
-    
-    const months = Math.ceil(remaining / monthlySavings);
-    if (months > 120) return '10+ years';
-    if (months > 12) {
-      const years = Math.floor(months / 12);
-      const remainingMonths = months % 12;
-      return `${years}y ${remainingMonths}m`;
-    }
-    return `${months} ${months === 1 ? 'month' : 'months'}`;
-  };
+  const totalCost = Number(payment) * Number(numPayments);
+  const premium = totalCost - Number(price);
+  const waitTimeMonths = monthlySavings > 0 ? Number(price) / monthlySavings : Infinity;
 
   return (
-    <div className="glass rounded-3xl p-8">
-      <div className="flex items-center justify-between mb-6">
-        <h4 className="text-lg font-display font-bold">Savings Speed Optimizer</h4>
-      </div>
+    <div className="glass rounded-3xl p-8 border border-orange-accent/20">
+      <h4 className="text-lg font-display font-bold mb-2 flex items-center space-x-2">
+        <ShieldAlert size={20} className="text-orange-accent" />
+        <span>BNPL True Cost Calculator</span>
+      </h4>
+      <p className="text-xs text-muted-text mb-6">See the hidden cost of "Buy Now, Pay Later" offers.</p>
+      
       <div className="space-y-6">
-        {!activeGoal ? (
-          <p className="text-muted-text/40 text-center py-8">Create a goal first to use this optimizer.</p>
-        ) : (
-          <>
-            <div className="p-4 bg-gold/5 border border-gold/10 rounded-2xl">
-              <p className="text-sm text-gold font-bold mb-1">Target: {activeGoal.name}</p>
-              <p className="text-xs text-muted-text">Remaining: {formatCurrency(activeGoal.target_amount - activeGoal.current_amount, userStats)}</p>
+        <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <label className="text-xs text-muted-text uppercase font-bold">Item Price</label>
+            <div className="relative">
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text/40 text-xs">{currency}</span>
+              <input 
+                type="number"
+                className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-3 pl-12 pr-4 focus:outline-none focus:border-orange-accent/50 transition-all text-sm text-main-text"
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+              />
             </div>
-            <div className="space-y-4">
-              <div className="flex justify-between">
-                <span className="text-muted-text">Current Monthly Saving</span>
-                <span className="font-bold text-main-text">{formatCurrency(Math.max(0, monthlySavings), userStats)}</span>
+          </div>
+          <div className="space-y-2">
+            <label className="text-xs text-muted-text uppercase font-bold">Payment Amount</label>
+            <div className="relative">
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text/40 text-xs">{currency}</span>
+              <input 
+                type="number"
+                className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-3 pl-12 pr-4 focus:outline-none focus:border-orange-accent/50 transition-all text-sm text-main-text"
+                value={payment}
+                onChange={(e) => setPayment(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <label className="text-xs text-muted-text uppercase font-bold"># of Payments</label>
+            <input 
+              type="number"
+              className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-3 px-4 focus:outline-none focus:border-orange-accent/50 transition-all text-sm text-main-text"
+              value={numPayments}
+              onChange={(e) => setNumPayments(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <label className="text-xs text-muted-text uppercase font-bold">Frequency</label>
+            <select 
+              className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-3 px-4 focus:outline-none focus:border-orange-accent/50 transition-all text-sm text-main-text appearance-none"
+              value={frequency}
+              onChange={(e) => setFrequency(e.target.value)}
+            >
+              <option value="weekly" className="bg-main-bg">Weekly</option>
+              <option value="biweekly" className="bg-main-bg">Bi-weekly</option>
+              <option value="monthly" className="bg-main-bg">Monthly</option>
+            </select>
+          </div>
+        </div>
+
+        {Number(price) > 0 && Number(payment) > 0 && (
+          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
+            <div className="p-4 bg-orange-accent/10 border border-orange-accent/20 rounded-2xl">
+              <div className="flex justify-between mb-2">
+                <span className="text-xs text-muted-text">Total You Pay</span>
+                <span className="font-bold text-orange-accent">{formatCurrency(totalCost, userStats)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-text">Time to Completion</span>
-                <span className="font-bold text-gold">
-                  {getTimeEstimation()}
+                <span className="text-xs text-muted-text">Premium Over Retail</span>
+                <span className={`font-bold ${premium > 0 ? 'text-red-400' : 'text-teal-accent'}`}>
+                  {formatCurrency(premium, userStats)} ({((premium / Number(price)) * 100).toFixed(1)}%)
                 </span>
               </div>
             </div>
-            <div className="pt-4">
-              <p className="text-xs text-muted-text/40 mb-3 uppercase font-bold">Optimization Suggestions</p>
-              <div className="space-y-3">
-                {activeSuggestions.map((suggestion, idx) => (
-                  <div key={idx} className="flex items-start space-x-2 text-sm text-teal-accent">
-                    <ArrowRight size={14} className="mt-1 shrink-0" />
-                    <span>{suggestion}</span>
-                  </div>
-                ))}
-              </div>
+            <div className="p-4 bg-teal-accent/10 border border-teal-accent/20 rounded-2xl">
+              <p className="text-[10px] text-teal-accent font-bold uppercase tracking-widest mb-1">Better Move</p>
+              <p className="text-xs text-main-text leading-relaxed">
+                Wait {isFinite(waitTimeMonths) ? Math.ceil(waitTimeMonths * 4.33) : '∞'} weeks to buy outright at your current savings rate. You'll save {formatCurrency(premium, userStats)} in fees.
+              </p>
             </div>
-          </>
+          </motion.div>
         )}
       </div>
     </div>
   );
 }
 
-function RiskMeter({ balance, expenses, monthlySavings }: { balance: number, expenses: number, monthlySavings: number }) {
+function BreakEvenFinder({ monthlySavings, userStats }: { monthlySavings: number, userStats: UserStats | null }) {
+  const [price, setPrice] = useState('');
+  const currency = userStats?.currency || '$';
+  
+  const dailySavings = monthlySavings / 30.44;
+  const daysToRecover = dailySavings > 0 ? Number(price) / dailySavings : Infinity;
+
+  return (
+    <div className="glass rounded-3xl p-8 border border-teal-accent/20">
+      <h4 className="text-lg font-display font-bold mb-2 flex items-center space-x-2">
+        <TrendingUp size={20} className="text-teal-accent" />
+        <span>Break Even Finder</span>
+      </h4>
+      <p className="text-xs text-muted-text mb-6">Calculate how many days of work it takes to "recover" a spend.</p>
+      
+      <div className="space-y-6">
+        <div className="space-y-2">
+          <label className="text-xs text-muted-text uppercase font-bold">Purchase Price</label>
+          <div className="relative">
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text/40 text-xs">{currency}</span>
+            <input 
+              type="number"
+              className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-3 pl-12 pr-4 focus:outline-none focus:border-teal-accent/50 transition-all text-sm text-main-text"
+              placeholder="0.00"
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+            />
+          </div>
+        </div>
+
+        {Number(price) > 0 && (
+          <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="p-6 rounded-[2rem] bg-teal-accent/10 border border-teal-accent/20 text-center">
+            <p className="text-muted-text text-sm mb-1">Recovery Time</p>
+            <p className="text-4xl font-display font-bold text-teal-accent">
+              {isFinite(daysToRecover) ? Math.ceil(daysToRecover) : '∞'} Days
+            </p>
+            <p className="mt-4 text-[10px] text-muted-text/60 italic leading-relaxed">
+              Buying this today means {Math.ceil(daysToRecover)} days until your net worth is back where it was before the purchase.
+            </p>
+          </motion.div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function RiskMeter({ balance, expenses, monthlySavings, isPremium, onGoPremium }: { balance: number, expenses: number, monthlySavings: number, isPremium: boolean, onGoPremium: () => void }) {
   // Survival months is how long the current balance lasts if income stops
   const survivalMonths = expenses > 0 ? Math.max(0, balance / expenses) : (balance > 0 ? 12 : 0);
   
@@ -541,40 +588,58 @@ function RiskMeter({ balance, expenses, monthlySavings }: { balance: number, exp
   }
 
   return (
-    <div className="glass rounded-3xl p-8">
-      <h4 className="text-lg font-display font-bold mb-6 flex items-center space-x-2">
-        <Gauge size={20} className="text-orange-accent" />
-        <span>Financial Risk Meter</span>
-      </h4>
-      <div className="flex flex-col items-center text-center space-y-6">
-        <div className={`px-6 py-2 rounded-full font-bold uppercase tracking-widest text-sm ${bg} ${color}`}>
-          {riskLevel} Risk
-        </div>
-        
-        <div className="grid grid-cols-2 gap-8 w-full">
-          <div className="space-y-1">
-            <p className="text-3xl font-display font-bold text-main-text">{survivalMonths.toFixed(1)}</p>
-            <p className="text-muted-text text-[10px] uppercase font-bold">Survival Months</p>
+    <div className="relative">
+      {!isPremium && (
+        <div className="absolute inset-0 z-10 glass-premium rounded-3xl flex flex-col items-center justify-center text-center p-6">
+          <div className="w-12 h-12 bg-premium-purple/20 rounded-full flex items-center justify-center text-premium-purple mb-3">
+            <Lock size={24} />
           </div>
-          <div className="space-y-1">
-            <p className={`text-3xl font-display font-bold ${monthlySavings >= 0 ? 'text-teal-accent' : 'text-red-400'}`}>
-              {monthlySavings >= 0 ? 'Positive' : 'Negative'}
-            </p>
-            <p className="text-muted-text text-[10px] uppercase font-bold">Cash Flow</p>
+          <h4 className="text-lg font-display font-bold mb-1 text-main-text">Financial Risk Meter</h4>
+          <p className="text-[10px] text-muted-text mb-4 max-w-[200px]">Analyze your financial stability and survival buffer with premium risk assessment.</p>
+          <button 
+            onClick={onGoPremium}
+            className="bg-premium-purple text-white text-[10px] font-bold px-4 py-2 rounded-xl hover:opacity-90 transition-all premium-glow"
+          >
+            Upgrade to Premium
+          </button>
+        </div>
+      )}
+      
+      <div className={`glass rounded-3xl p-8 ${!isPremium ? 'blur-sm pointer-events-none' : ''}`}>
+        <h4 className="text-lg font-display font-bold mb-6 flex items-center space-x-2">
+          <Gauge size={20} className="text-orange-accent" />
+          <span>Financial Risk Meter</span>
+        </h4>
+        <div className="flex flex-col items-center text-center space-y-6">
+          <div className={`px-6 py-2 rounded-full font-bold uppercase tracking-widest text-sm ${bg} ${color}`}>
+            {riskLevel} Risk
           </div>
-        </div>
+          
+          <div className="grid grid-cols-2 gap-8 w-full">
+            <div className="space-y-1">
+              <p className="text-3xl font-display font-bold text-main-text">{survivalMonths.toFixed(1)}</p>
+              <p className="text-muted-text text-[10px] uppercase font-bold">Survival Months</p>
+            </div>
+            <div className="space-y-1">
+              <p className={`text-3xl font-display font-bold ${monthlySavings >= 0 ? 'text-teal-accent' : 'text-red-400'}`}>
+                {monthlySavings >= 0 ? 'Positive' : 'Negative'}
+              </p>
+              <p className="text-muted-text text-[10px] uppercase font-bold">Cash Flow</p>
+            </div>
+          </div>
 
-        <div className="w-full h-2 bg-main-text/5 rounded-full overflow-hidden">
-          <motion.div 
-            initial={{ width: 0 }}
-            animate={{ width: `${riskScore}%` }}
-            className={`h-full ${bg.replace('/10', '')}`}
-          />
-        </div>
+          <div className="w-full h-2 bg-main-text/5 rounded-full overflow-hidden">
+            <motion.div 
+              initial={{ width: 0 }}
+              animate={{ width: `${riskScore}%` }}
+              className={`h-full ${bg.replace('/10', '')}`}
+            />
+          </div>
 
-        <p className="text-xs text-muted-text/60 italic">
-          "{advice}"
-        </p>
+          <p className="text-xs text-muted-text/60 italic">
+            "{advice}"
+          </p>
+        </div>
       </div>
     </div>
   );

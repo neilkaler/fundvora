@@ -1,8 +1,8 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Trophy, Users, Target, ArrowRight, Share2, Swords, UserPlus, Gift, Check, X, Shield } from 'lucide-react';
-import { User, UserStats, FriendRequest, Challenge, SavingsVault } from '../../types';
-import { UserAvatar } from './UserAvatar';
+import { User, UserStats, FriendRequest, Challenge } from '../../types';
+import UserAvatar from './UserAvatar';
 import { FriendItem } from './FriendItem';
 import { WeeklyRecapCard } from './WeeklyRecapCard';
 import { toast } from 'sonner';
@@ -14,7 +14,6 @@ interface SocialOverviewProps {
   requests: FriendRequest[];
   challenges: Challenge[];
   myCrew: any;
-  savingsVaults: SavingsVault[];
   weeklyRecap: any;
   currency: string;
   referralCode: string;
@@ -24,7 +23,7 @@ interface SocialOverviewProps {
   onRespondToRequest: (id: string | number, status: 'accepted' | 'rejected') => void;
   onStartDuel: (id: string | number) => void;
   onCancelChallenge: (id: string | number) => void;
-  onSwitchView: (view: 'overview' | 'crews' | 'pools' | 'crew_hub') => void;
+  onSwitchView: (view: 'overview' | 'crews' | 'crew_hub') => void;
 }
 
 export const SocialOverview = React.memo(({
@@ -34,7 +33,6 @@ export const SocialOverview = React.memo(({
   requests,
   challenges,
   myCrew,
-  savingsVaults,
   weeklyRecap,
   currency,
   referralCode,
@@ -48,7 +46,6 @@ export const SocialOverview = React.memo(({
 }: SocialOverviewProps) => {
   const pendingChallenges = challenges.filter(c => c.status === 'pending' && c.receiver_id === user.id);
   const sentChallenges = challenges.filter(c => c.status === 'pending' && c.sender_id === user.id);
-  const activeVaults = savingsVaults.filter(v => v.current_amount < v.target_amount);
 
   return (
     <div className="space-y-8 pb-32">
@@ -246,7 +243,7 @@ export const SocialOverview = React.memo(({
           </section>
         </div>
 
-        {/* Right Column: Crew & Vaults */}
+        {/* Right Column: Crew */}
         <div className="space-y-8">
           {/* My Crew Card */}
           <section>
@@ -283,48 +280,6 @@ export const SocialOverview = React.memo(({
                 <span className="text-xs font-bold text-purple-400 uppercase tracking-widest">Explore Crews</span>
               </div>
             )}
-          </section>
-
-          {/* Active Vaults Quick View */}
-          <section>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-xl font-display font-bold text-main-text flex items-center gap-2">
-                <Target size={20} className="text-gold" />
-                Active Vaults
-              </h3>
-              <button 
-                onClick={() => onSwitchView('pools')}
-                className="text-xs font-bold text-gold hover:underline"
-              >
-                View All
-              </button>
-            </div>
-            <div className="space-y-4">
-              {activeVaults.length > 0 ? (
-                activeVaults.slice(0, 3).map(vault => {
-                  const progress = (vault.current_amount / vault.target_amount) * 100;
-                  return (
-                    <div key={vault.id} className="p-4 bg-white/5 rounded-2xl border border-white/10">
-                      <div className="flex justify-between items-center mb-2">
-                        <span className="text-sm font-bold text-main-text">{vault.name}</span>
-                        <span className="text-xs font-bold text-gold">{Math.round(progress)}%</span>
-                      </div>
-                      <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
-                        <motion.div 
-                          initial={{ width: 0 }}
-                          animate={{ width: `${progress}%` }}
-                          className="h-full bg-gold"
-                        />
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="p-6 text-center bg-white/5 rounded-2xl border border-dashed border-white/10">
-                  <p className="text-xs text-muted-text">No active vaults</p>
-                </div>
-              )}
-            </div>
           </section>
 
           {/* Referral Card */}

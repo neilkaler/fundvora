@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../services/api';
-import { User, UserStats, Transaction, FriendRequest, Challenge, SavingsVault } from '../types';
+import { User, UserStats, Transaction, FriendRequest, Challenge } from '../types';
 import { toast } from 'sonner';
 
 export function useSocialData(user: User, userStats: UserStats | null, transactions: Transaction[], onRefresh: () => void) {
@@ -11,7 +11,6 @@ export function useSocialData(user: User, userStats: UserStats | null, transacti
   const [crews, setCrews] = useState<any[]>([]);
   const [myCrew, setMyCrew] = useState<any>(null);
   const [crewInvites, setCrewInvites] = useState<any[]>([]);
-  const [savingsVaults, setSavingsVaults] = useState<SavingsVault[]>([]);
   const [weeklyRecap, setWeeklyRecap] = useState<any>({
     savings: 0,
     duelsWon: 0,
@@ -70,11 +69,10 @@ export function useSocialData(user: User, userStats: UserStats | null, transacti
   const fetchEssentialSocialData = useCallback(async () => {
     if (!user) return;
     try {
-      const [refResult, recapResult, myCrewResult, vaultResult, invResult] = await Promise.allSettled([
+      const [refResult, recapResult, myCrewResult, invResult] = await Promise.allSettled([
         api.social.getReferralCode(),
         api.social.getWeeklyRecap(),
         api.social.getMyCrew(),
-        api.vaults.getSavingsVaults(),
         api.shop.getInventory()
       ]);
       
@@ -90,10 +88,6 @@ export function useSocialData(user: User, userStats: UserStats | null, transacti
         }
       }
 
-      if (vaultResult.status === 'fulfilled') {
-        setSavingsVaults(vaultResult.value);
-      }
-      
       if (invResult.status === 'fulfilled') {
         setUserInventory(invResult.value.filter((i: any) => i.type === 'taunt'));
       }
@@ -320,31 +314,6 @@ export function useSocialData(user: User, userStats: UserStats | null, transacti
     }
   };
 
-  const createVault = async (name: string, target: number, deadline: string) => {
-    try {
-      await api.vaults.createSavingsVault(name, target, 'Trip', deadline);
-      toast.success('Vault created!');
-      fetchEssentialSocialData();
-      return true;
-    } catch (err) {
-      toast.error('Failed to create vault');
-      return false;
-    }
-  };
-
-  const contributeToVault = async (vaultId: string | number, amount: number) => {
-    try {
-      await api.vaults.contributeToSavingsVault(vaultId, amount);
-      toast.success('Contribution added!');
-      fetchEssentialSocialData();
-      onRefresh();
-      return true;
-    } catch (err) {
-      toast.error('Failed to contribute');
-      return false;
-    }
-  };
-
   const deleteChallenge = async (id: string | number) => {
     try {
       await api.challenges.delete(id);
@@ -383,7 +352,6 @@ export function useSocialData(user: User, userStats: UserStats | null, transacti
     crews,
     myCrew,
     crewInvites,
-    savingsVaults,
     weeklyRecap,
     loading,
     refreshing,
@@ -415,8 +383,6 @@ export function useSocialData(user: User, userStats: UserStats | null, transacti
     inviteToCrew,
     sendCrewChat,
     memberAction,
-    createVault,
-    contributeToVault,
     deleteChallenge
   };
 }

@@ -86,9 +86,7 @@ export default function App() {
                                  (import.meta as any).env?.VITE_SUPABASE_URL.startsWith('http');
 
   useEffect(() => {
-    if (isSupabaseConfigured) {
-      api.shop.seedShop().catch(console.error);
-    }
+    // Seeding is now handled by the backend on startup and by the XPShop page if needed
   }, [isSupabaseConfigured]);
 
   useEffect(() => {
@@ -410,9 +408,9 @@ export default function App() {
           />
         );
       case 'wallet':
-        return <Wallet transactions={transactions} userStats={userStats} onRefresh={fetchData} />;
+        return <Wallet transactions={transactions} userStats={userStats} onRefresh={() => fetchData(0, true)} />;
       case 'goals':
-        return <Goals goals={goals} transactions={transactions} userStats={userStats} onRefresh={fetchData} />;
+        return <Goals goals={goals} transactions={transactions} userStats={userStats} onRefresh={() => fetchData(0, true)} />;
       case 'tools':
         return (
           <Tools 

@@ -67,25 +67,6 @@ service cloud.firestore {
     //   - created_at: timestamp (optional)
     //   - updated_at: timestamp (optional)
     //
-    // Collection: savings_vaults
-    // Document ID: vaultId
-    // Fields:
-    //   - name: string (required)
-    //   - target_amount: number (required)
-    //   - current_amount: number (optional)
-    //   - creator_id: string (required)
-    //   - type: string (optional)
-    //   - deadline: timestamp (optional)
-    //   - created_at: timestamp (optional)
-    //
-    // Collection: savings_vaults/{vaultId}/contributions
-    // Document ID: contributionId
-    // Fields:
-    //   - vault_id: string (required, must match vaultId)
-    //   - user_id: string (required)
-    //   - amount: number (required)
-    //   - created_at: timestamp (optional)
-    //
     // Collection: shop_items
     // Document ID: itemId
     // Fields:
@@ -193,23 +174,6 @@ service cloud.firestore {
         (!('data' in data) || data.data is map);
     }
 
-    function isValidSavingsVault(data) {
-      return hasRequiredFields(['name', 'target_amount', 'creator_id']) &&
-        data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
-        data.target_amount is number && data.target_amount > 0 &&
-        data.creator_id is string &&
-        (!('current_amount' in data) || data.current_amount is number) &&
-        (!('type' in data) || data.type is string) &&
-        (!('deadline' in data) || data.deadline is timestamp);
-    }
-
-    function isValidContribution(data) {
-      return hasRequiredFields(['vault_id', 'user_id', 'amount']) &&
-        data.vault_id is string &&
-        data.user_id is string &&
-        data.amount is number && data.amount > 0;
-    }
-
     function isValidShopItem(data) {
       return hasRequiredFields(['name', 'price', 'type']) &&
         data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
@@ -272,23 +236,16 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    match /savings_vaults/{vaultId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && isValidSavingsVault(request.resource.data) && request.resource.data.creator_id == request.auth.uid;
-      allow update: if isAuthenticated() && isValidSavingsVault(request.resource.data);
-      allow delete: if isAdmin() || resource.data.creator_id == request.auth.uid;
-
-      match /contributions/{contributionId} {
-        allow read: if isAuthenticated();
-        allow create: if isAuthenticated() && isValidContribution(request.resource.data) && request.resource.data.user_id == request.auth.uid;
-        allow update: if isAdmin();
-        allow delete: if isAdmin();
-      }
-    }
-
     match /shop_items/{itemId} {
       allow read: if isAuthenticated();
       allow write: if isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated() && (resource.data.user_id == request.auth.uid || resource.data.user_id == 'all');
+      allow create: if isAdmin();
+      allow update: if isAuthenticated() && resource.data.user_id == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['is_read']);
+      allow delete: if isAdmin();
     }
 
     // Default deny

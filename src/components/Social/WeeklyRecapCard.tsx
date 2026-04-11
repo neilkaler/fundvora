@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Trophy, X, Download, Image as ImageIcon, Loader2, Check } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { toast } from 'sonner';
+import { safeFetch } from '../../services/fetchUtils';
 
 interface WeeklyRecapCardProps {
   recap: any;
@@ -57,7 +58,7 @@ export const WeeklyRecapCard = ({ recap, onClose, currency }: WeeklyRecapCardPro
     setShareStatus('copying');
     try {
       const dataUrl = await toPng(captureRef.current, { quality: 0.95, pixelRatio: 2 });
-      const response = await fetch(dataUrl);
+      const response = await safeFetch(dataUrl);
       const blob = await response.blob();
       await navigator.clipboard.write([
         new ClipboardItem({ 'image/png': blob })

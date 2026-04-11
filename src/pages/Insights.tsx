@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 import { 
   PieChart as PieChartIcon, 
   TrendingUp, 
@@ -10,7 +10,8 @@ import {
   Sparkles,
   Crown,
   Lock,
-  Loader2
+  Loader2,
+  ArrowRight
 } from 'lucide-react';
 import { 
   PieChart, 
@@ -30,6 +31,8 @@ import { format, startOfMonth, subMonths } from 'date-fns';
 import { GoogleGenAI } from "@google/genai";
 import { api } from '../services/api';
 import { formatCurrency } from '../utils/format';
+import { calculateFinancialMetrics } from '../utils/metrics';
+import { clsx } from 'clsx';
 
 interface InsightsProps {
   transactions: Transaction[];
@@ -39,10 +42,12 @@ interface InsightsProps {
 }
 
 const COLORS = ['#d4af37', '#14b8a6', '#f97316', '#ef4444', '#8b5cf6', '#ec4899', '#3b82f6'];
+const INCOME_COLORS = ['#10b981', '#3b82f6', '#06b6d4', '#84cc16', '#6366f1', '#8b5cf6', '#0ea5e9', '#14b8a6', '#a855f7', '#22c55e'];
 
 export default function Insights({ transactions, goals, userStats, onGoPremium }: InsightsProps) {
   const [aiPersonality, setAiPersonality] = useState<{ name: string; description: string } | null>(null);
   const [loadingAi, setLoadingAi] = useState(false);
+  const [activeTab, setActiveTab] = useState<'spending' | 'income'>('spending');
 
   const isPremium = userStats?.is_premium === 1;
 
@@ -53,11 +58,23 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
 
   // Spending by Category
   const expenseTransactions = transactions.filter(t => t.type === 'expense');
-  const categories = Array.from(new Set(expenseTransactions.map(t => t.category)));
-  const pieData = categories.map(cat => ({
+  const expenseCategories = Array.from(new Set(expenseTransactions.map(t => t.category)));
+  const spendingData = expenseCategories.map(cat => ({
     name: cat,
     value: expenseTransactions.filter(t => t.category === cat).reduce((acc, t) => acc + t.amount, 0)
   })).sort((a, b) => b.value - a.value);
+
+  // Income by Category
+  const incomeTransactions = transactions.filter(t => t.type === 'income');
+  const incomeCategories = Array.from(new Set(incomeTransactions.map(t => t.category)));
+  const incomeData = incomeCategories.map(cat => ({
+    name: cat,
+    value: incomeTransactions.filter(t => t.category === cat).reduce((acc, t) => acc + t.amount, 0)
+  })).sort((a, b) => b.value - a.value);
+
+  const activePieData = activeTab === 'spending' ? spendingData : incomeData;
+  const activeColor = activeTab === 'spending' ? 'text-gold' : 'text-teal-accent';
+  const activeIconColor = activeTab === 'spending' ? '#d4af37' : '#14b8a6';
 
   // Monthly Comparison (Last 6 months + 1 projected)
   const monthlyData = Array.from({ length: 7 }).map((_, i) => {
@@ -92,7 +109,7 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
     }
   }, [isPremium, transactions.length]);
 
-  const fetchAiInsights = async () => {
+  const fetchAiInsights = async (retryCount = 0) => {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       console.error('Gemini API key is not configured.');
@@ -101,16 +118,25 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
 
     setLoadingAi(true);
     try {
+      // Add a small delay for retries
+      if (retryCount > 0) {
+        await new Promise(resolve => setTimeout(resolve, 1000 * retryCount));
+      }
+
       const ai = new GoogleGenAI({ apiKey });
+      const currency = userStats?.currency || '$';
       const prompt = `Based on these financial habits, provide a simple "Spender Personality" name and a 1-sentence overview:
       Total Income: ${transactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0)}
       Total Expenses: ${transactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0)}
-      Top Category: ${pieData[0]?.name || 'None'}
+      Top Spending Category: ${spendingData[0]?.name || 'None'}
+      Top Income Category: ${incomeData[0]?.name || 'None'}
+      Currency: ${currency}
       
+      IMPORTANT: Use the currency symbol "${currency}" for any monetary values in the description.
       Format as JSON: { "personality": { "name": "...", "description": "..." } }`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-3-flash-preview",
+        model: "gemini-2.0-flash",
         contents: prompt,
         config: { responseMimeType: "application/json" }
       });
@@ -118,29 +144,54 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
       const data = JSON.parse(response.text || '{}');
       setAiPersonality(data.personality);
     } catch (err) {
-      console.error('AI Error:', err);
+      console.error('AI Personality Error:', err);
+      if (retryCount < 2) {
+        return fetchAiInsights(retryCount + 1);
+      }
     } finally {
       setLoadingAi(false);
     }
   };
 
+  // Financial Metrics
+  const metrics = calculateFinancialMetrics(transactions, goals, userStats);
+  const currentSavingsRate = metrics.savingsRate;
+
   // Fallback personality logic if not premium or AI fails
   const fallbackPersonality = () => {
-    let personality = "The Strategist";
-    let description = "You balance your spending and savings with precision.";
-    
-    const totalIncome = transactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
-    const totalExpense = transactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
-    const savingsRate = totalIncome > 0 ? ((totalIncome - totalExpense) / totalIncome) * 100 : 0;
+    const savingsRate = currentSavingsRate;
 
-    if (savingsRate > 50) {
-      personality = "The Wealth Builder";
-      description = "You prioritize your future self with a high savings rate.";
-    } else if (savingsRate < 10) {
-      personality = "The Experience Seeker";
-      description = "You live in the moment and enjoy your experiences.";
+    if (savingsRate >= 50) {
+      return { 
+        name: "The Wealth Architect", 
+        description: "You're building a fortress. Your high savings rate is setting you up for massive long-term freedom." 
+      };
+    } else if (savingsRate >= 30) {
+      return { 
+        name: "The Strategist", 
+        description: "You balance your spending and savings with precision, ensuring growth while enjoying the present." 
+      };
+    } else if (savingsRate >= 15) {
+      return { 
+        name: "The Steady Climber", 
+        description: "You're making consistent progress. A solid foundation that will grow steadily over time." 
+      };
+    } else if (savingsRate > 0) {
+      return { 
+        name: "The Experience Seeker", 
+        description: "You live in the moment. While you enjoy your experiences, consider boosting your buffer for future adventures." 
+      };
+    } else if (savingsRate === 0 && transactions.filter(t => t.type === 'income').length > 0) {
+      return { 
+        name: "The Break-Even Artist", 
+        description: "You're perfectly balanced, but have no margin for error. Try to find small wins to start your stack." 
+      };
+    } else {
+      return { 
+        name: "The Spender", 
+        description: "Your expenses are outpacing your income. It's time to audit your habits and reclaim your financial power." 
+      };
     }
-    return { name: personality, description };
   };
 
   const personality = aiPersonality || fallbackPersonality();
@@ -180,75 +231,132 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
               <div className="flex justify-between items-center mb-2">
                 <span className="text-xs text-muted-text uppercase font-bold">Savings Rate</span>
                 <span className="text-gold font-bold">
-                  {(transactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0) > 0 
-                    ? ((transactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0) - transactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0)) / transactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0)) * 100 
-                    : 0).toFixed(1)}%
+                  {currentSavingsRate.toFixed(1)}%
                 </span>
               </div>
               <div className="h-2 w-full bg-main-text/5 rounded-full overflow-hidden">
-                <div className="h-full bg-gold rounded-full" style={{ width: '30%' }} />
+                <div 
+                  className="h-full bg-gold rounded-full transition-all duration-1000" 
+                  style={{ width: `${Math.max(0, Math.min(100, currentSavingsRate))}%` }} 
+                />
               </div>
             </div>
           )}
         </div>
 
-        {/* Spending Breakdown */}
-        <div className="lg:col-span-2">
-          <div className="glass rounded-3xl p-8 h-full">
-            <h3 className="text-xl font-display font-bold mb-8 flex items-center space-x-2 text-main-text">
-              <PieChartIcon className="text-gold" size={24} />
-              <span>Spending Breakdown</span>
+        {/* Breakdown Breakdown */}
+        <div className="lg:col-span-2 glass rounded-3xl p-8 h-full flex flex-col">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+            <h3 className="text-xl font-display font-bold flex items-center space-x-2 text-main-text">
+              <PieChartIcon className={activeColor} size={24} />
+              <span>Breakdown</span>
             </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
-              <div className="h-[250px] w-full flex items-center justify-center">
-                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-                  <PieChart key={pieData.length}>
-                    <Pie
-                      data={pieData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={60}
-                      outerRadius={80}
-                      paddingAngle={5}
-                      dataKey="value"
-                      isAnimationActive={false}
-                    >
-                      {pieData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                      ))}
-                    </Pie>
-                    <Tooltip 
-                      contentStyle={{ 
-                        backgroundColor: 'var(--color-bg-secondary)', 
-                        border: '1px solid var(--color-gold)', 
-                        borderRadius: '12px',
-                        color: 'var(--color-text)'
-                      }}
-                      itemStyle={{ color: 'var(--color-text)' }}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-              <div className="space-y-4 max-h-[250px] overflow-y-auto pr-2 custom-scrollbar">
-                {pieData.map((item, index) => (
-                  <div key={item.name} className="flex items-center justify-between">
-                    <div className="flex items-center space-x-3">
-                      <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }} />
-                      <span className="text-sm text-main-text">{item.name}</span>
-                    </div>
-                    <span className="text-sm font-bold text-main-text">{formatCurrency(item.value, userStats)}</span>
-                  </div>
-                ))}
-                {pieData.length === 0 && (
-                  <div className="text-center py-10 text-muted-text">
-                    No expenses logged yet.
-                  </div>
+            
+            <div className="flex p-1 bg-main-text/5 rounded-xl self-start">
+              <button 
+                onClick={() => setActiveTab('spending')}
+                className={clsx(
+                  "px-4 py-1.5 rounded-lg text-xs font-bold transition-all relative",
+                  activeTab === 'spending' ? "text-main-bg" : "text-muted-text hover:text-main-text"
                 )}
-              </div>
+              >
+                {activeTab === 'spending' && (
+                  <motion.div 
+                    layoutId="activeTab"
+                    className="absolute inset-0 bg-gold rounded-lg"
+                    transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
+                  />
+                )}
+                <span className="relative z-10">Spending</span>
+              </button>
+              <button 
+                onClick={() => setActiveTab('income')}
+                className={clsx(
+                  "px-4 py-1.5 rounded-lg text-xs font-bold transition-all relative",
+                  activeTab === 'income' ? "text-main-bg" : "text-muted-text hover:text-main-text"
+                )}
+              >
+                {activeTab === 'income' && (
+                  <motion.div 
+                    layoutId="activeTab"
+                    className="absolute inset-0 bg-teal-accent rounded-lg"
+                    transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
+                  />
+                )}
+                <span className="relative z-10">Income</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center flex-1">
+            <div className="h-[250px] w-full flex items-center justify-center">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
+                <PieChart key={`${activeTab}-${activePieData.length}`}>
+                  <Pie
+                    data={activePieData}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={60}
+                    outerRadius={80}
+                    paddingAngle={5}
+                    dataKey="value"
+                    isAnimationActive={true}
+                    animationDuration={800}
+                  >
+                    {activePieData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={activeTab === 'spending' ? COLORS[index % COLORS.length] : INCOME_COLORS[index % INCOME_COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip 
+                    contentStyle={{ 
+                      backgroundColor: 'var(--color-bg-secondary)', 
+                      border: `1px solid ${activeIconColor}`, 
+                      borderRadius: '12px',
+                      color: 'var(--color-text)'
+                    }}
+                    itemStyle={{ color: 'var(--color-text)' }}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="space-y-4 max-h-[250px] overflow-y-auto pr-2 custom-scrollbar">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeTab}
+                  initial={{ opacity: 0, x: 20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -20 }}
+                  transition={{ duration: 0.3 }}
+                  className="space-y-4"
+                >
+                  {activePieData.map((item, index) => (
+                    <div key={item.name} className="flex items-center justify-between">
+                      <div className="flex items-center space-x-3">
+                        <div className="w-3 h-3 rounded-full" style={{ backgroundColor: activeTab === 'spending' ? COLORS[index % COLORS.length] : INCOME_COLORS[index % INCOME_COLORS.length] }} />
+                        <span className="text-sm text-main-text">{item.name}</span>
+                      </div>
+                      <span className="text-sm font-bold text-main-text">{formatCurrency(item.value, userStats)}</span>
+                    </div>
+                  ))}
+                  {activePieData.length === 0 && (
+                    <div className="text-center py-10 text-muted-text">
+                      No {activeTab} logged yet.
+                    </div>
+                  )}
+                </motion.div>
+              </AnimatePresence>
             </div>
           </div>
         </div>
       </div>
+
+      <SavingsOptimizer 
+        goals={goals} 
+        monthlySavings={transactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0) - transactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0)} 
+        userStats={userStats} 
+        transactions={transactions} 
+        isPremium={isPremium}
+      />
 
       {/* Advanced Analytics Section (Premium Only) */}
       <div className="relative">
@@ -307,6 +415,7 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
           isPremium={isPremium} 
           transactions={transactions} 
           goals={goals} 
+          userStats={userStats}
           onGoPremium={onGoPremium} 
         />
       </div>
@@ -314,11 +423,11 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
   );
 }
 
-function AIFinancialCoach({ isPremium, transactions, goals, onGoPremium }: { isPremium: boolean, transactions: Transaction[], goals: Goal[], onGoPremium: () => void }) {
+function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremium }: { isPremium: boolean, transactions: Transaction[], goals: Goal[], userStats: UserStats | null, onGoPremium: () => void }) {
   const [advice, setAdvice] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const getAdvice = async () => {
+  const getAdvice = async (retryCount = 0) => {
     if (!isPremium) return;
     
     const apiKey = process.env.GEMINI_API_KEY;
@@ -326,17 +435,25 @@ function AIFinancialCoach({ isPremium, transactions, goals, onGoPremium }: { isP
 
     setLoading(true);
     try {
+      // Add a small delay for retries
+      if (retryCount > 0) {
+        await new Promise(resolve => setTimeout(resolve, 1000 * retryCount));
+      }
+
       const ai = new GoogleGenAI({ apiKey });
+      const currency = userStats?.currency || '$';
       const prompt = `You are an elite financial coach for a high-achiever. 
       Analyze these transactions: ${JSON.stringify(transactions.slice(0, 20))}
       And these goals: ${JSON.stringify(goals)}
+      Currency: ${currency}
       
       Provide 3 highly specific, actionable, and slightly aggressive financial tips to reach their goals faster.
       Keep each tip under 20 words.
+      IMPORTANT: Use the currency symbol "${currency}" for any monetary values in the tips.
       Format as JSON: { "tips": ["...", "...", "..."] }`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-3-flash-preview",
+        model: "gemini-2.0-flash",
         contents: prompt,
         config: { responseMimeType: "application/json" }
       });
@@ -344,7 +461,10 @@ function AIFinancialCoach({ isPremium, transactions, goals, onGoPremium }: { isP
       const data = JSON.parse(response.text || '{}');
       setAdvice(data.tips || []);
     } catch (err) {
-      console.error(err);
+      console.error('AI Coach Error:', err);
+      if (retryCount < 2) {
+        return getAdvice(retryCount + 1);
+      }
     } finally {
       setLoading(false);
     }
@@ -383,7 +503,7 @@ function AIFinancialCoach({ isPremium, transactions, goals, onGoPremium }: { isP
           </div>
           
           <button 
-            onClick={getAdvice}
+            onClick={() => getAdvice(0)}
             disabled={loading}
             className="bg-main-text/5 hover:bg-main-text/10 px-6 py-3 rounded-2xl font-bold text-sm transition-all flex items-center space-x-2 disabled:opacity-50 text-main-text"
           >
@@ -414,6 +534,183 @@ function AIFinancialCoach({ isPremium, transactions, goals, onGoPremium }: { isP
             </div>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+function SavingsOptimizer({ goals, monthlySavings, userStats, transactions, isPremium }: { goals: Goal[], monthlySavings: number, userStats: UserStats | null, transactions: Transaction[], isPremium: boolean }) {
+  const activeGoal = goals[0];
+  const [activeSuggestions, setActiveSuggestions] = useState<string[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const getAiSuggestions = async (retryCount = 0) => {
+    if (!activeGoal) return;
+    
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      // Fallback to static logic if no API key
+      setActiveSuggestions(getFallbackSuggestions());
+      return;
+    }
+
+    setLoading(true);
+    try {
+      // Add a small delay for retries or initial load to avoid transient proxy issues
+      if (retryCount > 0) {
+        await new Promise(resolve => setTimeout(resolve, 1000 * retryCount));
+      } else {
+        // Small initial delay to ensure network is stable
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+
+      const ai = new GoogleGenAI({ apiKey });
+      const currency = userStats?.currency || '$';
+      const remaining = activeGoal.target_amount - activeGoal.current_amount;
+      const currentSavings = Math.max(0, monthlySavings);
+      
+      const prompt = `You are a financial optimization engine. 
+      Goal: ${activeGoal.name}
+      Target Amount: ${activeGoal.target_amount}
+      Current Amount: ${activeGoal.current_amount}
+      Remaining: ${remaining}
+      Current Monthly Savings: ${currentSavings}
+      Recent Transactions: ${JSON.stringify(transactions.slice(0, 10))}
+      Currency: ${currency}
+
+      Provide 2 highly specific, creative, and varied suggestions to reach this goal faster. 
+      One should be about increasing income or savings rate, and one should be a behavioral or spending hack based on their transactions.
+      Keep each suggestion under 15 words.
+      IMPORTANT: Use the currency symbol "${currency}" for any monetary values in the suggestions.
+      Format as JSON: { "suggestions": ["...", "..."] }`;
+
+      const response = await ai.models.generateContent({
+        model: "gemini-2.0-flash",
+        contents: prompt,
+        config: { responseMimeType: "application/json" }
+      });
+
+      const data = JSON.parse(response.text || '{}');
+      setActiveSuggestions(data.suggestions || getFallbackSuggestions());
+    } catch (err) {
+      console.error('AI Optimizer Error:', err);
+      if (retryCount < 2) {
+        return getAiSuggestions(retryCount + 1);
+      }
+      setActiveSuggestions(getFallbackSuggestions());
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getFallbackSuggestions = () => {
+    if (!activeGoal) return [];
+    
+    const remaining = activeGoal.target_amount - activeGoal.current_amount;
+    const currentSavings = Math.max(0, monthlySavings);
+    const monthsToGoal = currentSavings > 0 ? remaining / currentSavings : Infinity;
+    
+    const suggestions: string[] = [];
+
+    const boostAmount = Math.max(25, Math.round(currentSavings * 0.2 / 5) * 5 || 50);
+    const newSavings = currentSavings + boostAmount;
+    const newMonths = remaining / newSavings;
+    const monthsSaved = isFinite(monthsToGoal) ? Math.floor(monthsToGoal - newMonths) : 0;
+    
+    if (monthsSaved > 0) {
+      suggestions.push(`Increase savings by ${formatCurrency(boostAmount, userStats)}/mo to save ${monthsSaved} months`);
+    } else {
+      suggestions.push(`Start saving at least ${formatCurrency(boostAmount, userStats)}/mo to reach this goal`);
+    }
+
+    const expenses = transactions.filter(t => t.type === 'expense');
+    const categorySpending: Record<string, number> = {};
+    expenses.forEach(t => {
+      categorySpending[t.category] = (categorySpending[t.category] || 0) + t.amount;
+    });
+    
+    const topCategory = Object.entries(categorySpending).sort((a, b) => b[1] - a[1])[0];
+    if (topCategory) {
+      suggestions.push(`Cut ${topCategory[0]} by 20% to reach goal faster`);
+    } else {
+      suggestions.push(`Automate a small weekly transfer to boost your speed`);
+    }
+
+    return suggestions.slice(0, 2);
+  };
+
+  useEffect(() => {
+    if (activeGoal) {
+      getAiSuggestions();
+    }
+  }, [activeGoal?.id, monthlySavings]);
+
+  const getTimeEstimation = () => {
+    if (!activeGoal) return 'N/A';
+    const remaining = activeGoal.target_amount - activeGoal.current_amount;
+    if (remaining <= 0) return 'Completed!';
+    if (monthlySavings <= 0) return 'Not currently saving';
+    
+    const months = Math.ceil(remaining / monthlySavings);
+    if (months > 120) return '10+ years';
+    if (months > 12) {
+      const years = Math.floor(months / 12);
+      const remainingMonths = months % 12;
+      return `${years}y ${remainingMonths}m`;
+    }
+    return `${months} ${months === 1 ? 'month' : 'months'}`;
+  };
+
+  return (
+    <div className="glass rounded-3xl p-8 relative overflow-hidden">
+      {loading && (
+        <div className="absolute inset-0 bg-main-bg/20 backdrop-blur-[2px] z-10 flex items-center justify-center">
+          <Loader2 className="animate-spin text-gold" size={24} />
+        </div>
+      )}
+      <div className="flex items-center justify-between mb-6">
+        <h4 className="text-lg font-display font-bold text-main-text">Savings Speed Optimizer</h4>
+      </div>
+      <div className="space-y-6">
+        {!activeGoal ? (
+          <p className="text-muted-text/40 text-center py-8">Create a goal first to use this optimizer.</p>
+        ) : (
+          <>
+            <div className="p-4 bg-gold/5 border border-gold/10 rounded-2xl">
+              <p className="text-sm text-gold font-bold mb-1">Target: {activeGoal.name}</p>
+              <p className="text-xs text-muted-text">Remaining: {formatCurrency(activeGoal.target_amount - activeGoal.current_amount, userStats)}</p>
+            </div>
+            <div className="space-y-4">
+              <div className="flex justify-between">
+                <span className="text-muted-text">Current Monthly Saving</span>
+                <span className="font-bold text-main-text">{formatCurrency(Math.max(0, monthlySavings), userStats)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-text">Time to Completion</span>
+                <span className="font-bold text-gold">
+                  {getTimeEstimation()}
+                </span>
+              </div>
+            </div>
+            <div className="pt-4">
+              <p className="text-xs text-muted-text/40 mb-3 uppercase font-bold">Optimization Suggestions</p>
+              <div className="space-y-3">
+                {activeSuggestions.map((suggestion, idx) => (
+                  <motion.div 
+                    key={idx} 
+                    initial={{ opacity: 0, x: -10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: idx * 0.1 }}
+                    className="flex items-start space-x-2 text-sm text-teal-accent"
+                  >
+                    <ArrowRight size={14} className="mt-1 shrink-0" />
+                    <span>{suggestion}</span>
+                  </motion.div>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

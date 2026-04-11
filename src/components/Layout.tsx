@@ -14,12 +14,61 @@ import {
   Bell,
   Trophy,
   Users,
-  ShoppingBag
+  ShoppingBag,
+  UserPlus,
+  Swords,
+  Check,
+  Loader2,
+  Trash2,
+  AlertCircle,
+  Sparkles
 } from 'lucide-react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { Badge, UserStats, Transaction, Goal } from '../types';
+import { Badge, UserStats, Transaction, Goal, FriendRequest, Challenge, Alert } from '../types';
 import StarBackground from './StarBackground';
+import UserAvatar from './Social/UserAvatar';
+import { api } from '../services/api';
+import NotificationModal from './NotificationModal';
+
+function NotificationBadge() {
+  const [hasUnread, setHasUnread] = React.useState(false);
+
+  React.useEffect(() => {
+    const checkNotifications = async () => {
+      try {
+        const [requests, challenges, invites] = await Promise.all([
+          api.social.getRequests(),
+          api.challenges.list(),
+          api.social.getCrewInvites()
+        ]);
+
+        const lastViewed = localStorage.getItem('fundvora_last_notifications_view');
+        const lastViewedDate = lastViewed ? new Date(lastViewed) : new Date(0);
+
+        const hasNew = [
+          ...requests.filter((r: any) => r.status === 'pending'),
+          ...challenges.filter((c: any) => c.status === 'pending'),
+          ...invites.filter((i: any) => i.status === 'pending')
+        ].some(item => new Date(item.created_at) > lastViewedDate);
+
+        setHasUnread(hasNew);
+      } catch (err) {
+        console.warn('Failed to check notifications:', err);
+      }
+    };
+
+    checkNotifications();
+    const interval = setInterval(checkNotifications, 60000); // Check every minute
+    return () => clearInterval(interval);
+  }, []);
+
+  if (!hasUnread) return null;
+
+  return (
+    <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border border-navy-950 shadow-[0_0_5px_rgba(239,68,68,0.5)]" />
+  );
+}
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -44,11 +93,11 @@ const navItems = [
   { id: 'social', label: 'Social', icon: Users },
   { id: 'gamification', label: 'Achievements', icon: Trophy },
   { id: 'shop', label: 'XP Shop', icon: ShoppingBag },
-  { id: 'profile', label: 'Profile', icon: User },
 ];
 
 export default function Layout({ children, activePage, setActivePage, user, userStats, onLogout, isPremium }: LayoutProps) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
+  const [showNotifications, setShowNotifications] = React.useState(false);
 
   return (
     <div className="flex min-h-screen relative">
@@ -108,21 +157,36 @@ export default function Layout({ children, activePage, setActivePage, user, user
         </nav>
 
         <div className="p-4 space-y-2">
-          <div className="flex items-center space-x-3 px-4 py-3 mb-2">
-            <div className="w-10 h-10 rounded-full bg-gold/20 border border-gold/30 flex items-center justify-center relative">
-              {userStats?.current_avatar ? (
-                userStats.current_avatar.startsWith('http') ? (
-                  <img src={userStats.current_avatar} alt={user?.username} className="w-full h-full object-contain" referrerPolicy="no-referrer" />
-                ) : (
-                  <span className="text-2xl select-none">{userStats.current_avatar}</span>
-                )
-              ) : (
-                <span className="text-main-text font-bold">{(user?.display_name || user?.username)?.[0]?.toUpperCase()}</span>
-              )}
-            </div>
+          <div className="flex items-center space-x-3 px-4 py-3 mb-2 relative group cursor-pointer" onClick={() => setActivePage('profile')}>
+            <UserAvatar 
+              user={{
+                username: user?.username,
+                display_name: user?.display_name,
+                current_avatar: userStats?.current_avatar,
+                current_frame: userStats?.current_frame
+              }}
+              size="sm"
+            />
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-main-text truncate">{user?.display_name || user?.username}</p>
+              <p className="text-sm font-bold text-main-text truncate group-hover:text-gold transition-colors">{user?.display_name || user?.username}</p>
               <p className="text-[10px] text-gold font-bold uppercase tracking-wider">{userStats?.xp || 0} XP</p>
+            </div>
+            
+            {/* Notification Bell */}
+            <div className="relative">
+              <button 
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowNotifications(true);
+                }}
+                className={cn(
+                  "p-2 rounded-xl transition-all relative",
+                  showNotifications ? "bg-gold/20 text-gold" : "text-muted-text hover:bg-main-text/5 hover:text-main-text"
+                )}
+              >
+                <Bell size={18} />
+                <NotificationBadge />
+              </button>
             </div>
           </div>
           <button 
@@ -163,6 +227,20 @@ export default function Layout({ children, activePage, setActivePage, user, user
         <button onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} className="text-main-text">
           {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
         </button>
+        
+        {/* Mobile Notification Bell */}
+        <div className="relative">
+          <button 
+            onClick={() => setShowNotifications(true)}
+            className={cn(
+              "p-2 rounded-xl transition-all relative ml-2",
+              showNotifications ? "text-gold" : "text-muted-text"
+            )}
+          >
+            <Bell size={24} />
+            <NotificationBadge />
+          </button>
+        </div>
       </div>
 
       {/* Mobile Menu Overlay */}
@@ -218,6 +296,12 @@ export default function Layout({ children, activePage, setActivePage, user, user
           </motion.div>
         </AnimatePresence>
       </main>
+
+      <NotificationModal 
+        isOpen={showNotifications} 
+        onClose={() => setShowNotifications(false)} 
+        userEmail={user?.email}
+      />
     </div>
   );
 }

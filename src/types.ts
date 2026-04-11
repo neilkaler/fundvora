@@ -4,6 +4,9 @@ export interface User {
   username: string;
   display_name?: string;
   current_avatar?: string;
+  current_frame?: string;
+  current_title?: string;
+  crew?: { name: string; tag: string } | null;
   user_type?: 'regular' | 'crew_user';
 }
 
@@ -53,6 +56,7 @@ export interface UserStats {
   streak_days: number;
   xp: number;
   current_avatar: string;
+  current_frame?: string;
   current_title?: string;
   current_taunt?: string;
   last_login_date: string;
@@ -146,7 +150,7 @@ export interface Crew {
   banner_url?: string;
   badge_url?: string;
   founder_id: string | number;
-  rank: 'Bronze' | 'Silver' | 'Gold' | 'Diamond';
+  rank: string;
   xp: number;
   streak: number;
   created_at: string;
@@ -160,6 +164,7 @@ export interface CrewMember {
   status: 'pending' | 'accepted';
   username?: string;
   current_avatar?: string;
+  current_frame?: string;
   title?: string;
 }
 
@@ -187,25 +192,4 @@ export interface CrewRivalry {
   crew_id_2: string | number;
   status: 'active' | 'ended';
   created_at: string;
-}
-
-export interface SavingsVault {
-  id: string | number;
-  name: string;
-  target_amount: number;
-  current_amount: number;
-  type?: string;
-  deadline?: string;
-  is_struggling?: boolean;
-  created_by: string | number;
-  created_at: string;
-  members?: SavingsVaultMember[];
-}
-
-export interface SavingsVaultMember {
-  vault_id: string | number;
-  user_id: string | number;
-  contribution_amount: number;
-  username?: string;
-  avatar_url?: string;
 }

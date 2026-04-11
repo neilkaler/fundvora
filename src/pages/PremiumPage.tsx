@@ -76,10 +76,10 @@ export default function PremiumPage({ isPremium, onUpgrade }: PremiumPageProps) 
               <ComparisonRow title="Financial Trend Charts" free={true} premium={true} />
               <ComparisonRow title="Financial Health Index" free={true} premium={true} />
               <ComparisonRow title="Money Calendar" free={false} premium={true} />
-              <ComparisonRow title="Financial Health Report" free={true} premium={true} />
+              <ComparisonRow title="Financial Health Report" free={false} premium={true} />
               
               <ComparisonSection title="Insights & AI" />
-              <ComparisonRow title="Spending Breakdown" free={true} premium={true} />
+              <ComparisonRow title="Breakdown (Spending & Income)" free={true} premium={true} />
               <ComparisonRow title="AI Spender Personality" free={true} premium={true} />
               <ComparisonRow title="Predictive Spending Trends" free={false} premium={true} />
               <ComparisonRow title="AI Financial Coach" free={false} premium={true} />
@@ -139,7 +139,6 @@ export default function PremiumPage({ isPremium, onUpgrade }: PremiumPageProps) 
             </button>
           )}
           <p className="mt-6 text-muted-text/20 text-sm italic">Cancel anytime. No hidden fees.</p>
-          <p className="mt-2 text-[10px] text-muted-text/30 uppercase tracking-widest">Billing day is the day of the month you started your subscription</p>
         </div>
         
         {/* Decorative elements */}

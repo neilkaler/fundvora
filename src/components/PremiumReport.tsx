@@ -16,6 +16,8 @@ interface PremiumReportProps {
 }
 
 export default function PremiumReport({ transactions, goals, userStats, isPremium, onGoPremium }: PremiumReportProps) {
+  const metrics = calculateFinancialMetrics(transactions, goals, userStats);
+
   const generatePDF = () => {
     const doc = new jsPDF();
     const pageWidth = doc.internal.pageSize.getWidth();
@@ -42,6 +44,7 @@ export default function PremiumReport({ transactions, goals, userStats, isPremiu
       startY: 50,
       head: [['Metric', 'Value']],
       body: [
+        ['Financial Health Index', `${metrics.financialHealthIndex.score}/100`],
         ['Total Income', formatCurrency(totalIncome, userStats)],
         ['Total Expenses', formatCurrency(totalExpenses, userStats)],
         ['Net Balance', formatCurrency(balance, userStats)],
@@ -56,21 +59,16 @@ export default function PremiumReport({ transactions, goals, userStats, isPremiu
     doc.setFontSize(16);
     doc.text('2. Behavioral Analysis', 20, finalY + 15);
     
-    const metrics = calculateFinancialMetrics(transactions, goals, userStats);
-    
     autoTable(doc, {
       startY: finalY + 20,
       head: [['Metric', 'Score/Rating', 'Analysis']],
       body: [
         ['Risk Profile', metrics.riskProfile.rating, metrics.riskProfile.description],
         ['Impulse Score', `${metrics.impulseScore.score}/100`, metrics.impulseScore.description],
-        ['Discipline Index', `${metrics.disciplineIndex.score}/100`, metrics.disciplineIndex.description],
-        ['Long-Term Rating', metrics.longTermRating.rating, metrics.longTermRating.description],
         ['Financial Blind Spots', metrics.blindSpots.count.toString(), metrics.blindSpots.description],
         ['Cash Flow Stability', metrics.cashFlowStability.rating, metrics.cashFlowStability.description],
         ['Expense Concentration', metrics.expenseConcentration.rating, metrics.expenseConcentration.description],
         ['Spending Volatility', metrics.spendingVolatility.rating, metrics.spendingVolatility.description],
-        ['Financial Awareness', metrics.financialAwareness.rating, metrics.financialAwareness.description],
         ['Lifestyle Inflation', metrics.lifestyleInflation.rating, metrics.lifestyleInflation.description],
       ],
       theme: 'grid',
@@ -100,11 +98,28 @@ export default function PremiumReport({ transactions, goals, userStats, isPremiu
     doc.save('FundVora_Financial_Report.pdf');
   };
 
-  const metrics = calculateFinancialMetrics(transactions, goals, userStats);
-
   return (
     <div className="relative overflow-hidden glass rounded-3xl p-8">
-      <div>
+      {!isPremium && (
+        <div className="absolute inset-0 z-10 glass-premium rounded-3xl flex flex-col items-center justify-center text-center p-8">
+          <div className="w-16 h-16 bg-premium-purple/20 rounded-full flex items-center justify-center text-premium-purple mb-6">
+            <Crown size={32} />
+          </div>
+          <h3 className="text-2xl font-display font-bold mb-3 text-main-text">Financial Health Report</h3>
+          <p className="text-muted-text text-base mb-8 max-w-md">
+            Get a deep-dive analysis of your spending habits, risk profile, and behavioral patterns with our AI-powered report.
+          </p>
+          <button 
+            onClick={onGoPremium}
+            className="bg-premium-purple text-white font-bold px-10 py-4 rounded-2xl hover:opacity-90 transition-all premium-glow flex items-center space-x-3"
+          >
+            <Zap size={20} />
+            <span>Unlock Premium Report</span>
+          </button>
+        </div>
+      )}
+      
+      <div className={!isPremium ? 'blur-xl pointer-events-none opacity-50' : ''}>
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
           <div className="flex items-center space-x-4">
             <div className="w-12 h-12 bg-gold/10 rounded-2xl flex items-center justify-center text-gold">
@@ -126,6 +141,13 @@ export default function PremiumReport({ transactions, goals, userStats, isPremiu
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           <MetricCard 
+            icon={Gauge} 
+            title="Overall Health Index" 
+            value={`${metrics.financialHealthIndex.score}/100`} 
+            description="Your master score based on discipline, stability, awareness, and behavior."
+            color="gold"
+          />
+          <MetricCard 
             icon={Shield} 
             title="Risk Profile" 
             value={metrics.riskProfile.rating} 
@@ -138,20 +160,6 @@ export default function PremiumReport({ transactions, goals, userStats, isPremiu
             value={`${metrics.impulseScore.score}/100`} 
             description={metrics.impulseScore.description}
             color="orange"
-          />
-          <MetricCard 
-            icon={Brain} 
-            title="Discipline Index" 
-            value={`${metrics.disciplineIndex.score}/100`} 
-            description={metrics.disciplineIndex.description}
-            color="gold"
-          />
-          <MetricCard 
-            icon={Target} 
-            title="Long-Term Thinking" 
-            value={metrics.longTermRating.rating} 
-            description={metrics.longTermRating.description}
-            color="teal"
           />
           <MetricCard 
             icon={Eye} 
@@ -180,13 +188,6 @@ export default function PremiumReport({ transactions, goals, userStats, isPremiu
             value={metrics.spendingVolatility.rating} 
             description={metrics.spendingVolatility.description}
             color="gold"
-          />
-          <MetricCard 
-            icon={Gauge} 
-            title="Financial Awareness" 
-            value={metrics.financialAwareness.rating} 
-            description={metrics.financialAwareness.description}
-            color="teal"
           />
           <MetricCard 
             icon={TrendingDown} 

@@ -15,6 +15,7 @@ import {
   Crown,
   Flame,
   Zap,
+  Coins,
   Info
 } from 'lucide-react';
 import { 
@@ -32,6 +33,7 @@ import CalendarView from '../components/CalendarView';
 import PremiumReport from '../components/PremiumReport';
 import { TransactionModal } from './Wallet';
 import { formatCurrency } from '../utils/format';
+import { calculateFinancialMetrics } from '../utils/metrics';
 
 interface DashboardProps {
   transactions: Transaction[];
@@ -89,20 +91,6 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
   const lastMonthlySavings = lastMonthlyIncome - lastMonthlyExpenses;
   const lastMonthlySavingsRate = lastMonthlyIncome > 0 ? (lastMonthlySavings / lastMonthlyIncome) * 100 : 0;
 
-  // Logic for "New Month" grace period:
-  // Don't update savings rate until new income is added.
-  // Don't show critical health until new income is added and is out of range.
-  const hasCurrentMonthIncome = monthlyIncome > 0;
-  const displaySavingsRate = hasCurrentMonthIncome ? monthlySavingsRate : (lastMonthlyIncome > 0 ? lastMonthlySavingsRate : 0);
-  
-  // Calculate Health Index (Based on Savings Rate)
-  let healthIndex = Math.min(100, Math.max(0, displaySavingsRate));
-  
-  // If no income yet this month, don't show as Critical or Warning
-  if (!hasCurrentMonthIncome && healthIndex < 50) {
-    healthIndex = 50; // Default to Stable (50) during grace period
-  }
-
   // Overall Stats
   const totalIncome = transactions
     .filter(t => t.type === 'income')
@@ -113,6 +101,10 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
     .reduce((acc, t) => acc + t.amount, 0);
 
   const balance = totalIncome - totalExpenses;
+
+  const metrics = calculateFinancialMetrics(transactions, goals, userStats);
+  let healthIndex = metrics.financialHealthIndex.score;
+  const displaySavingsRate = metrics.savingsRate;
 
   // Calculate Trends
   const calculateTrend = (current: number, previous: number) => {
@@ -156,10 +148,10 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
         <div className="flex flex-col md:flex-row md:items-center gap-4">
           <div className="flex items-center space-x-4 glass rounded-2xl px-6 py-3 border border-gold/20">
             <div className="w-10 h-10 bg-gold/20 rounded-xl flex items-center justify-center text-gold">
-              <Zap size={24} />
+              <Coins size={24} />
             </div>
             <div>
-              <p className="text-xs text-muted-text uppercase font-bold tracking-wider">Experience</p>
+              <p className="text-xs text-muted-text uppercase font-bold tracking-wider">Balance</p>
               <p className="text-xl font-display font-bold text-main-text">{userStats?.xp || 0} XP</p>
             </div>
           </div>
@@ -216,7 +208,7 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
             trend="20% Target"
             isPositive={displaySavingsRate >= 20}
             color="teal"
-            subtitle={hasCurrentMonthIncome ? "Current vs recommended" : "Previous month's rate (Pending new income)"}
+            subtitle={monthlyIncome > 0 ? "Current vs recommended" : "Previous month's rate (Pending new income)"}
           />
         </div>
       </div>
@@ -318,54 +310,56 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
         </div>
 
         {/* Health Index Card */}
-        <div className="glass-gold rounded-3xl p-8 flex flex-col items-center justify-center text-center">
-          <h3 className="text-xl font-display font-bold mb-6">Financial Health Index</h3>
-          <div className="relative w-48 h-48 flex items-center justify-center">
-            <svg className="w-full h-full transform -rotate-90">
-              <circle
-                cx="96"
-                cy="96"
-                r="80"
-                stroke="currentColor"
-                strokeWidth="12"
-                fill="transparent"
-                className="text-muted-text/10"
-              />
-              <circle
-                cx="96"
-                cy="96"
-                r="80"
-                stroke="currentColor"
-                strokeWidth="12"
-                fill="transparent"
-                strokeDasharray={502.4}
-                strokeDashoffset={502.4 - (502.4 * healthIndex) / 100}
-                className="text-gold transition-all duration-1000 ease-out"
-                strokeLinecap="round"
-              />
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-5xl font-display font-bold text-gold">{Math.round(healthIndex)}</span>
-              <span className="text-muted-text text-sm uppercase tracking-widest">Score</span>
-            </div>
-          </div>
-          <p className="mt-6 text-muted-text text-sm">
-            {healthIndex > 80 ? "You're a financial rockstar! Keep it up." : 
-             healthIndex > 50 ? "Good progress. Focus on increasing your savings rate." : 
-             "Time to review your spending habits."}
-          </p>
-
-          <div className="mt-8 pt-8 border-t border-gold/10 w-full text-left">
-            <div className="flex items-start space-x-3">
-              <div className="p-2 bg-gold/10 rounded-lg text-gold shrink-0">
-                <Info size={16} />
+        <div className="relative glass-gold rounded-3xl p-8 flex flex-col items-center justify-center text-center overflow-hidden">
+          <div>
+            <h3 className="text-xl font-display font-bold mb-6">Financial Health Index</h3>
+            <div className="relative w-48 h-48 flex items-center justify-center mx-auto">
+              <svg className="w-full h-full transform -rotate-90">
+                <circle
+                  cx="96"
+                  cy="96"
+                  r="80"
+                  stroke="currentColor"
+                  strokeWidth="12"
+                  fill="transparent"
+                  className="text-muted-text/10"
+                />
+                <circle
+                  cx="96"
+                  cy="96"
+                  r="80"
+                  stroke="currentColor"
+                  strokeWidth="12"
+                  fill="transparent"
+                  strokeDasharray={502.4}
+                  strokeDashoffset={502.4 - (502.4 * healthIndex) / 100}
+                  className="text-gold transition-all duration-1000 ease-out"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-5xl font-display font-bold text-gold">{Math.round(healthIndex)}</span>
+                <span className="text-muted-text text-sm uppercase tracking-widest">Score</span>
               </div>
-              <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-gold mb-1">How it's calculated</h4>
-                <p className="text-[11px] text-muted-text leading-relaxed">
-                  Based on your <strong>savings rate</strong>, <strong>consistency</strong>, 
-                  <strong>goal progress</strong>, and <strong>emergency buffer</strong>.
-                </p>
+            </div>
+            <p className="mt-6 text-muted-text text-sm">
+              {healthIndex > 80 ? "You're a financial rockstar! Keep it up." : 
+               healthIndex > 50 ? "Good progress. Focus on increasing your savings rate." : 
+               "Time to review your spending habits."}
+            </p>
+
+            <div className="mt-8 pt-8 border-t border-gold/10 w-full text-left">
+              <div className="flex items-start space-x-3">
+                <div className="p-2 bg-gold/10 rounded-lg text-gold shrink-0">
+                  <Info size={16} />
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-gold mb-1">How it's calculated</h4>
+                  <p className="text-[11px] text-muted-text leading-relaxed">
+                    Based on your <strong>savings rate</strong>, <strong>consistency</strong>, 
+                    <strong>goal progress</strong>, and <strong>emergency buffer</strong>.
+                  </p>
+                </div>
               </div>
             </div>
           </div>
@@ -571,39 +565,84 @@ function StreakFire({ days, isActive }: { days: number, isActive?: boolean }) {
   let size = 24;
   let extraEffects = "";
   let containerClass = "bg-main-text/5";
+  let particleCount = 0;
 
   if (days >= 730) {
-    // Super strong + yellow color
     color = "text-yellow-400";
     glow = "shadow-yellow-400/80";
     size = 36;
     extraEffects = "animate-pulse drop-shadow-[0_0_20px_rgba(250,204,21,1)]";
     containerClass = "bg-yellow-400/10 border border-yellow-400/30";
+    particleCount = 15;
   } else if (days >= 365) {
-    // Super strong + purple effects
     color = "text-purple-500";
     glow = "shadow-purple-500/80";
     size = 36;
     extraEffects = "animate-pulse drop-shadow-[0_0_20px_rgba(168,85,247,1)]";
     containerClass = "bg-purple-500/10 border border-purple-500/30";
-  } else if (days >= 200) {
-    // Very strong
-    color = "text-red-500";
-    glow = "shadow-red-500/60";
+    particleCount = 12;
+  } else if (days >= 100) {
+    // Purple Tier: 100+ days
+    color = "text-purple-500";
+    glow = "shadow-purple-500/40";
     size = 32;
-    extraEffects = "animate-bounce drop-shadow-[0_0_12px_rgba(239,68,68,0.8)]";
+    extraEffects = "animate-pulse drop-shadow-[0_0_10px_rgba(168,85,247,0.6)]";
+    containerClass = "bg-purple-500/10 border border-purple-500/20";
+    // Particles low to high (e.g., 3 to 10)
+    particleCount = Math.min(10, Math.floor(3 + (days - 100) / 10));
+  } else if (days >= 50) {
+    // Red Tier: 50-99 days
+    color = "text-red-500";
+    glow = "shadow-red-500/40";
+    size = 30;
+    extraEffects = "animate-pulse drop-shadow-[0_0_8px_rgba(239,68,68,0.5)]";
     containerClass = "bg-red-500/10 border border-red-500/20";
-  } else if (days >= 75) {
-    // Stronger
-    color = "text-orange-600";
-    glow = "shadow-orange-600/40";
-    size = 28;
-    extraEffects = "drop-shadow-[0_0_8px_rgba(234,88,12,0.6)]";
-    containerClass = "bg-orange-600/10 border border-orange-600/20";
+    // Particles low to high (e.g., 2 to 8)
+    particleCount = Math.min(8, Math.floor(2 + (days - 50) / 8));
+  } else if (days >= 10) {
+    // Orange Tier: 10-49 days
+    color = "text-orange-500";
+    glow = "shadow-orange-500/30";
+    size = 26;
+    extraEffects = "animate-pulse drop-shadow-[0_0_5px_rgba(249,115,22,0.4)]";
+    containerClass = "bg-orange-500/5 border border-orange-500/10";
+    // Particles low to high (e.g., 1 to 5)
+    particleCount = Math.min(5, Math.floor(1 + (days - 10) / 10));
   }
+
+  const particleColor = color.replace('text-', 'bg-');
 
   return (
     <div className={cn("w-12 h-12 rounded-2xl flex items-center justify-center transition-all duration-700 relative", containerClass, glow)}>
+      {particleCount > 0 && (
+        <div className="absolute inset-0 pointer-events-none rounded-2xl">
+          {[...Array(particleCount)].map((_, i) => (
+            <motion.div
+              key={i}
+              className={cn("absolute w-1 h-1 rounded-full", particleColor)}
+              initial={{ 
+                left: "50%",
+                bottom: "30%",
+                opacity: 0, 
+                scale: 0 
+              }}
+              animate={{ 
+                bottom: ["30%", "130%"],
+                left: ["50%", `${20 + Math.random() * 60}%`],
+                opacity: [0, 1, 1, 0],
+                scale: [0, 1.2, 0.8, 0]
+              }}
+              transition={{ 
+                duration: 2 + Math.random() * 2, 
+                repeat: Infinity, 
+                repeatDelay: Math.random() * 5,
+                delay: Math.random() * 4,
+                ease: "easeOut"
+              }}
+            />
+          ))}
+        </div>
+      )}
       <Flame 
         size={size} 
         className={cn(color, extraEffects, "transition-all duration-500")} 

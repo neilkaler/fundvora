@@ -1,6 +1,6 @@
 import React from 'react';
 import { User } from '../../types';
-import { UserAvatar } from './UserAvatar';
+import UserAvatar from './UserAvatar';
 import { Swords } from 'lucide-react';
 
 interface FriendItemProps {

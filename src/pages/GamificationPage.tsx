@@ -67,27 +67,38 @@ interface GamificationPageProps {
 }
 
 export default function GamificationPage({ transactions, goals, userStats, onRefresh }: GamificationPageProps) {
-  const [unlockedBadges, setUnlockedBadges] = useState<Badge[]>([]);
+  const [unlockedBadges, setUnlockedBadges] = useState<Badge[]>(() => {
+    const cached = localStorage.getItem('fundvora_unlocked_badges');
+    return cached ? JSON.parse(cached) : [];
+  });
   const [loading, setLoading] = useState(true);
   const currency = userStats?.currency || '$';
 
-  useEffect(() => {
-    fetchBadges();
-  }, []);
-
-  const getBadgesWithCurrency = () => {
+  const badgesWithCurrency = React.useMemo(() => {
     return ALL_BADGES.map(badge => ({
       ...badge,
       name: badge.name.replace('$', currency),
       description: badge.description.replace('$', currency)
     }));
-  };
+  }, [currency]);
+
+  const uniqueBadges = React.useMemo(() => {
+    return badgesWithCurrency.filter((badge, index, self) => 
+      index === self.findIndex((b) => b.name === badge.name)
+    );
+  }, [badgesWithCurrency]);
+
+  useEffect(() => {
+    fetchBadges();
+  }, []);
 
   const fetchBadges = async () => {
     try {
-      setLoading(true);
+      // Don't set loading to true if we already have cached data to prevent flash
+      if (unlockedBadges.length === 0) setLoading(true);
       const data = await api.badges.list();
       setUnlockedBadges(data);
+      localStorage.setItem('fundvora_unlocked_badges', JSON.stringify(data));
     } catch (err: any) {
       const msg = err.message || String(err);
       const isNetwork = msg.includes('Network') || msg.includes('fetch') || msg.includes('connection');
@@ -106,8 +117,6 @@ export default function GamificationPage({ transactions, goals, userStats, onRef
     return income - expense;
   };
 
-  const badgesWithCurrency = getBadgesWithCurrency();
-
   return (
     <div className="space-y-12">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -121,12 +130,10 @@ export default function GamificationPage({ transactions, goals, userStats, onRef
       <section className="space-y-6">
         <h3 className="text-xl font-display font-bold flex items-center space-x-2 text-main-text">
           <Award className="text-teal-accent" size={24} />
-          <span>Badges ({unlockedBadges.length} / {ALL_BADGES.length})</span>
+          <span>Badges ({unlockedBadges.length} / {uniqueBadges.length})</span>
         </h3>
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
-          {badgesWithCurrency.filter((badge, index, self) => 
-            index === self.findIndex((b) => b.name === badge.name)
-          ).map((badgeDef, index) => {
+          {uniqueBadges.map((badgeDef, index) => {
             const isUnlocked = unlockedBadges.some(b => b.name === badgeDef.name);
             return (
               <div 

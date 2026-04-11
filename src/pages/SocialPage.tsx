@@ -6,6 +6,7 @@ import { clsx } from 'clsx';
 import { cn } from '../lib/utils';
 import { toPng, toBlob } from 'html-to-image';
 import { api } from '../services/api';
+import fundvoraLogo from '../assets/fundvora.png';
 import { User, FriendRequest, Challenge, UserStats, Transaction, Goal } from '../types';
 import { UserPlus, Check, X, Search, Trophy, Swords, Loader2, RefreshCw, MessageSquare, Sparkles, Brain, Zap, Target, Shield, BarChart3, Clock, Activity, Share2, ArrowUpRight, Copy, Download, Image as ImageIcon, Gift, MessageCircle, Send, Camera, LogOut, Home, Users, Layout, Plus, ShoppingBag, Plane, ShieldAlert, Coins, Lock, Pencil, Settings } from 'lucide-react';
 import { DUEL_QUESTIONS } from '../constants/duelQuestions';
@@ -193,7 +194,16 @@ const WeeklyRecapCard = ({ recap, onClose, currency = '$' }: { recap: any, onClo
           >
             <div className="mb-6 relative group">
               <div className="absolute inset-0 bg-gold/20 blur-2xl rounded-full scale-150 opacity-50" />
-              <img src="/fundvora.png" alt="Logo" className="w-32 h-32 object-contain relative z-10 drop-shadow-[0_0_15px_rgba(212,175,55,0.3)]" referrerPolicy="no-referrer" />
+              <img 
+                src={fundvoraLogo} 
+                alt="Logo" 
+                className="w-32 h-32 object-contain relative z-10 drop-shadow-[0_0_15px_rgba(212,175,55,0.3)]" 
+                onError={(e) => {
+                  console.warn('SocialPage: Recap logo failed to load, using fallback');
+                  (e.target as HTMLImageElement).src = 'https://picsum.photos/seed/fundvora/200/200';
+                }}
+                referrerPolicy="no-referrer" 
+              />
             </div>
             <h3 className="text-4xl font-display font-bold text-gold mb-2">Fundvora</h3>
             <p className="text-muted-text font-bold tracking-[0.2em] uppercase text-[10px]">{recap.weekRange}</p>

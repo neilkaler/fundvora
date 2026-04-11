@@ -61,7 +61,7 @@ export const CrewItem = React.memo(({ crew, userId, onSelect }: CrewItemProps) =
               : "bg-white/5 text-white/40 border-white/10"
           )}>
             {(crew.badge_url || crew.badge) ? (
-              (crew.badge_url?.startsWith('http') || crew.badge?.startsWith('http')) ? (
+              (crew.badge_url?.startsWith('http') || crew.badge?.startsWith('http') || crew.badge_url?.startsWith('/') || crew.badge?.startsWith('/')) ? (
                 <img 
                   src={crew.badge_url || crew.badge} 
                   alt={crew.name} 

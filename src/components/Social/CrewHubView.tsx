@@ -109,8 +109,19 @@ export const CrewHubView = React.memo(({
             {crewInvites.map(invite => (
               <div key={invite.id} className="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-white/10">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-purple-500/20 flex items-center justify-center text-xl">
-                    {invite.crew?.badge_url || '🛡️'}
+                  <div className="w-10 h-10 rounded-lg bg-purple-500/20 flex items-center justify-center text-xl overflow-hidden">
+                    {(invite.crew?.badge_url || invite.crew?.badge) ? (
+                      (invite.crew?.badge_url?.startsWith('http') || invite.crew?.badge?.startsWith('http') || invite.crew?.badge_url?.startsWith('/') || invite.crew?.badge?.startsWith('/')) ? (
+                        <img 
+                          src={invite.crew?.badge_url || invite.crew?.badge} 
+                          alt={invite.crew?.name} 
+                          className="w-full h-full object-cover"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <span>{invite.crew?.badge_url || invite.crew?.badge}</span>
+                      )
+                    ) : '🛡️'}
                   </div>
                   <div>
                     <p className="text-sm font-bold text-main-text">{invite.crew?.name}</p>
@@ -143,8 +154,19 @@ export const CrewHubView = React.memo(({
           <div className="lg:col-span-1 space-y-6">
             <div className="p-6 rounded-3xl bg-navy-900/40 border border-white/5 space-y-6">
               <div className="text-center">
-                <div className="w-24 h-24 mx-auto rounded-2xl bg-purple-500/20 flex items-center justify-center text-5xl border border-purple-500/30 mb-4 shadow-lg shadow-purple-500/10">
-                  {myCrew.badge_url || '🛡️'}
+                <div className="w-24 h-24 mx-auto rounded-2xl bg-purple-500/20 flex items-center justify-center text-5xl border border-purple-500/30 mb-4 shadow-lg shadow-purple-500/10 overflow-hidden">
+                  {(myCrew.badge_url || myCrew.badge) ? (
+                    (myCrew.badge_url?.startsWith('http') || myCrew.badge?.startsWith('http') || myCrew.badge_url?.startsWith('/') || myCrew.badge?.startsWith('/')) ? (
+                      <img 
+                        src={myCrew.badge_url || myCrew.badge} 
+                        alt={myCrew.name} 
+                        className="w-full h-full object-cover"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <span>{myCrew.badge_url || myCrew.badge}</span>
+                    )
+                  ) : '🛡️'}
                 </div>
                 <h3 className="text-2xl font-display font-bold text-main-text mb-1">{myCrew.name}</h3>
                 <span className="text-xs font-black text-purple-400 bg-purple-400/10 px-3 py-1 rounded-full border border-purple-400/20 uppercase tracking-widest">

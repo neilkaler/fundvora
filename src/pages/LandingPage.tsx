@@ -29,6 +29,8 @@ import {
   Building2
 } from 'lucide-react';
 import { useInView, useScroll, useTransform } from 'motion/react';
+import fundvoraLogo from '../assets/fundvora.png';
+import dashboardPreview from '../assets/dashboard_preview.png';
 import { clsx } from 'clsx';
 
 interface LandingPageProps {
@@ -156,7 +158,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
             <div className="flex items-center space-x-4 cursor-pointer group" onClick={() => onNavigate('home')}>
               <div className="w-10 h-10 flex items-center justify-center overflow-hidden transition-transform group-hover:scale-110">
                 <img 
-                  src="/fundvora.png" 
+                  src={fundvoraLogo} 
                   alt="Logo" 
                   className="w-full h-full object-contain border border-gold/40 rounded-full p-1"
                   onError={(e) => {
@@ -246,7 +248,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
           >
             {/* Mockup Image */}
             <img 
-              src="/dashboard_preview.png" 
+              src={dashboardPreview} 
               alt="Dashboard Mockup" 
               className="w-full h-auto opacity-95 transition-opacity duration-700 block"
               onError={(e) => {
@@ -645,9 +647,13 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
           {/* Row 1 Left: Logo & Name */}
           <div className="flex items-center space-x-3 opacity-50 pointer-events-auto cursor-pointer" onClick={() => onNavigate('home')}>
             <img 
-              src="/fundvora.png" 
+              src={fundvoraLogo} 
               alt="Fundvora Logo" 
               className="w-8 h-8 object-contain"
+              onError={(e) => {
+                console.warn('LandingPage: Footer logo failed to load, using fallback');
+                (e.target as HTMLImageElement).src = 'https://picsum.photos/seed/fundvora/100/100';
+              }}
               referrerPolicy="no-referrer"
             />
             <span className="font-display font-bold text-xl tracking-tight text-main-text uppercase">FUNDVORA</span>

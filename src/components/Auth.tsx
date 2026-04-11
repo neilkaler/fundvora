@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import fundvoraLogo from '../assets/fundvora.png';
 import { api } from '../services/api';
 import { LogIn, UserPlus, Mail, Lock, User as UserIcon, Loader2, ArrowLeft } from 'lucide-react';
 
@@ -225,7 +226,7 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
           <div className="flex items-center justify-center space-x-3 mb-4">
             <div className="w-10 h-10 flex items-center justify-center overflow-hidden">
               <img 
-                src="/fundvora.png" 
+                src={fundvoraLogo} 
                 alt="Logo" 
                 className="w-full h-full object-contain"
                 onError={(e) => {

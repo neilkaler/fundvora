@@ -28,6 +28,7 @@ import { twMerge } from 'tailwind-merge';
 import { Badge, UserStats, Transaction, Goal, FriendRequest, Challenge, Alert } from '../types';
 import StarBackground from './StarBackground';
 import UserAvatar from './Social/UserAvatar';
+import fundvoraLogo from '../assets/fundvora.png';
 import { api } from '../services/api';
 import NotificationModal from './NotificationModal';
 
@@ -110,7 +111,7 @@ export default function Layout({ children, activePage, setActivePage, user, user
         <div className="p-8 flex items-center space-x-3">
           <div className="w-8 h-8 flex items-center justify-center overflow-hidden border border-gold/40 rounded-full p-0.5">
             <img 
-              src="/fundvora.png" 
+              src={fundvoraLogo} 
               alt="Logo" 
               className="w-full h-full object-contain"
               onError={(e) => {
@@ -218,9 +219,13 @@ export default function Layout({ children, activePage, setActivePage, user, user
       <div className="md:hidden fixed top-0 left-0 right-0 h-16 glass z-50 flex items-center justify-between px-6">
         <div className="flex items-center space-x-2">
           <img 
-            src="/fundvora.png" 
+            src={fundvoraLogo} 
             alt="Fundvora Logo" 
             className="w-6 h-6 object-contain border border-gold/40 rounded-full p-0.5"
+            onError={(e) => {
+              console.warn('Layout: Mobile logo failed to load, using fallback');
+              (e.target as HTMLImageElement).src = 'https://picsum.photos/seed/fundvora/100/100';
+            }}
             referrerPolicy="no-referrer"
           />
           <h1 className="text-xl font-display font-bold text-gradient-gold">FUNDVORA</h1>

@@ -37,10 +37,11 @@ function NotificationBadge() {
   React.useEffect(() => {
     const checkNotifications = async () => {
       try {
-        const [requests, challenges, invites] = await Promise.all([
+        const [requests, challenges, invites, customNotifications] = await Promise.all([
           api.social.getRequests(),
           api.challenges.list(),
-          api.social.getCrewInvites()
+          api.social.getCrewInvites(),
+          api.notifications.list()
         ]);
 
         const lastViewed = localStorage.getItem('fundvora_last_notifications_view');
@@ -49,8 +50,9 @@ function NotificationBadge() {
         const hasNew = [
           ...requests.filter((r: any) => r.status === 'pending'),
           ...challenges.filter((c: any) => c.status === 'pending'),
-          ...invites.filter((i: any) => i.status === 'pending')
-        ].some(item => new Date(item.created_at) > lastViewedDate);
+          ...invites.filter((i: any) => i.status === 'pending'),
+          ...customNotifications.filter((n: any) => !n.is_read)
+        ].some(item => new Date(item.created_at || item.timestamp) > lastViewedDate);
 
         setHasUnread(hasNew);
       } catch (err) {
@@ -220,7 +222,6 @@ export default function Layout({ children, activePage, setActivePage, user, user
             alt="Fundvora Logo" 
             className="w-6 h-6 object-contain border border-gold/40 rounded-full p-0.5"
             referrerPolicy="no-referrer"
-            crossOrigin="anonymous"
           />
           <h1 className="text-xl font-display font-bold text-gradient-gold">FUNDVORA</h1>
         </div>

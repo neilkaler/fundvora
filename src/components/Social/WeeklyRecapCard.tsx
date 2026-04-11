@@ -133,7 +133,7 @@ export const WeeklyRecapCard = ({ recap, onClose, currency }: WeeklyRecapCardPro
           >
             <div className="mb-6 relative group">
               <div className="absolute inset-0 bg-gold/20 blur-2xl rounded-full scale-150 opacity-50" />
-              <img src="/fundvora.png" alt="Logo" className="w-32 h-32 object-contain relative z-10 drop-shadow-[0_0_15px_rgba(212,175,55,0.3)]" />
+              <img src="/fundvora.png" alt="Logo" className="w-32 h-32 object-contain relative z-10 drop-shadow-[0_0_15px_rgba(212,175,55,0.3)]" referrerPolicy="no-referrer" />
             </div>
             <h3 className="text-4xl font-display font-bold text-gold mb-2">Fundvora</h3>
             <p className="text-muted-text font-bold tracking-[0.2em] uppercase text-[10px]">{recap.weekRange}</p>

@@ -649,7 +649,6 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
               alt="Fundvora Logo" 
               className="w-8 h-8 object-contain"
               referrerPolicy="no-referrer"
-              crossOrigin="anonymous"
             />
             <span className="font-display font-bold text-xl tracking-tight text-main-text uppercase">FUNDVORA</span>
           </div>

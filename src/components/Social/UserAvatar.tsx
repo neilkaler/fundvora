@@ -116,7 +116,7 @@ export const UserAvatar = React.memo(({ user, size = "md" }: UserAvatarProps) =>
     xl: "p-[6px]"
   };
 
-  const isUrl = (str: any) => typeof str === 'string' && (str.startsWith('http') || str.startsWith('data:image'));
+  const isUrl = (str: any) => typeof str === 'string' && (str.startsWith('http') || str.startsWith('data:image') || str.startsWith('/'));
 
   const avatar = user?.current_avatar || user?.avatar_url;
   const frame = user?.current_frame || 'Bronze Ring';
@@ -142,7 +142,18 @@ export const UserAvatar = React.memo(({ user, size = "md" }: UserAvatarProps) =>
       )}>
         {avatar ? (
           isUrl(avatar) ? (
-            <img src={avatar} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+            <img 
+              src={avatar} 
+              alt="" 
+              className="w-full h-full object-cover" 
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                const target = e.target as HTMLImageElement;
+                if (!target.src.includes('picsum.photos')) {
+                  target.src = `https://picsum.photos/seed/${user?.username || 'user'}/100/100`;
+                }
+              }}
+            />
           ) : (
             avatar
           )

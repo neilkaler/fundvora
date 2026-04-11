@@ -193,7 +193,7 @@ const WeeklyRecapCard = ({ recap, onClose, currency = '$' }: { recap: any, onClo
           >
             <div className="mb-6 relative group">
               <div className="absolute inset-0 bg-gold/20 blur-2xl rounded-full scale-150 opacity-50" />
-              <img src="/fundvora.png" alt="Logo" className="w-32 h-32 object-contain relative z-10 drop-shadow-[0_0_15px_rgba(212,175,55,0.3)]" />
+              <img src="/fundvora.png" alt="Logo" className="w-32 h-32 object-contain relative z-10 drop-shadow-[0_0_15px_rgba(212,175,55,0.3)]" referrerPolicy="no-referrer" />
             </div>
             <h3 className="text-4xl font-display font-bold text-gold mb-2">Fundvora</h3>
             <p className="text-muted-text font-bold tracking-[0.2em] uppercase text-[10px]">{recap.weekRange}</p>
@@ -351,7 +351,7 @@ const CrewItem = React.memo(({ crew, userId, onSelect }: { crew: any, userId: st
               : "bg-white/5 text-white/40 border-white/10"
           )}>
             {(crew.badge_url || crew.badge) ? (
-              (crew.badge_url?.startsWith('http') || crew.badge?.startsWith('http')) ? (
+              (crew.badge_url?.startsWith('http') || crew.badge?.startsWith('http') || crew.badge_url?.startsWith('/') || crew.badge?.startsWith('/')) ? (
                 <img 
                   src={crew.badge_url || crew.badge} 
                   alt={crew.name} 
@@ -1383,7 +1383,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                   COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.shadow || 'shadow-blue-400/20'
                 )}>
                   {myCrew.badge_url ? (
-                    myCrew.badge_url.startsWith('http') ? (
+                    (myCrew.badge_url.startsWith('http') || myCrew.badge_url.startsWith('/')) ? (
                       <img src={myCrew.badge_url} alt={myCrew.name} className="w-full h-full object-cover rounded-[3rem]" referrerPolicy="no-referrer" />
                     ) : (
                       <span className="relative z-10">{myCrew.badge_url}</span>

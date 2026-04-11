@@ -257,8 +257,16 @@ export const SocialOverview = React.memo(({
                 className="p-6 rounded-[2rem] bg-gradient-to-br from-purple-500/10 to-blue-500/10 border border-purple-500/20 cursor-pointer hover:scale-[1.02] transition-all group"
               >
                 <div className="flex items-center gap-4 mb-6">
-                  <div className="w-16 h-16 rounded-2xl bg-purple-500/20 flex items-center justify-center text-3xl border border-purple-500/30">
-                    {myCrew.badge_url || '🛡️'}
+                  <div className="w-16 h-16 rounded-2xl bg-purple-500/20 flex items-center justify-center text-3xl border border-purple-500/30 overflow-hidden">
+                    {myCrew.badge_url ? (
+                      myCrew.badge_url.startsWith('http') ? (
+                        <img src={myCrew.badge_url} alt={myCrew.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                      ) : (
+                        myCrew.badge_url
+                      )
+                    ) : (
+                      '🛡️'
+                    )}
                   </div>
                   <div>
                     <h4 className="text-xl font-bold text-main-text group-hover:text-purple-400 transition-colors">{myCrew.name}</h4>

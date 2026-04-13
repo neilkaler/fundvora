@@ -15,6 +15,7 @@ import XPShop from './pages/XPShop';
 import PrivacyPage from './pages/PrivacyPage';
 import TermsPage from './pages/TermsPage';
 import { api } from './services/api';
+import { cn } from './lib/utils';
 import { supabase } from './lib/supabase';
 import { isDeleting } from './services/supabaseService';
 import { Transaction, Goal, User, UserStats, Subscription } from './types';
@@ -306,25 +307,16 @@ export default function App() {
                          msg.includes('session_not_found') ||
                          msg.includes('invalid refresh token');
       
-      if (isAuthError) {
+      const isProxyError = msg.includes('<html>') || msg.includes('nginx') || msg.includes('cloudflare') || msg.includes('vercel');
+
+      if (isAuthError && !isProxyError) {
         setIsSessionExpired(true);
         setFetchError('Your session has expired. Please log in again.');
         setLoading(false);
         return;
       }
 
-      setFetchError(msg);
-      setLoading(false);
-                           msg.includes('failed to fetch') || msg.includes('network error') || 
-                           msg.includes('load failed') || msg.includes('unreachable') || 
-                           msg.includes('connection') || msg.includes('bad gateway') ||
-                           msg.includes('502') || msg.includes('503') || msg.includes('504');
-
-      if (isAuthError && !isProxyError) {
-        console.log('Auth error in fetchData, logging out...');
-        setFetchError("Session expired. Please log in again.");
-        handleLogout();
-      } else if (msg.includes('currency')) {
+      if (msg.includes('currency')) {
         setFetchError("Database schema mismatch detected (missing 'currency' column). Please refresh the page.");
       } else if (isNetworkError || isProxyError) {
         setFetchError("Connection unstable. Please check your internet connection.");

@@ -540,9 +540,22 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
 }
 
 function SavingsOptimizer({ goals, monthlySavings, userStats, transactions, isPremium }: { goals: Goal[], monthlySavings: number, userStats: UserStats | null, transactions: Transaction[], isPremium: boolean }) {
-  const activeGoal = goals[0];
+  const [selectedGoalId, setSelectedGoalId] = useState<string | null>(goals[0]?.id ? String(goals[0].id) : null);
+  const activeGoal = goals.find(g => String(g.id) === selectedGoalId) || goals[0];
   const [activeSuggestions, setActiveSuggestions] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (goals.length > 0 && !selectedGoalId) {
+      setSelectedGoalId(String(goals[0].id));
+    }
+  }, [goals]);
+
+  useEffect(() => {
+    if (activeGoal) {
+      getAiSuggestions();
+    }
+  }, [selectedGoalId]);
 
   const getAiSuggestions = async (retryCount = 0) => {
     if (!activeGoal) return;
@@ -668,8 +681,22 @@ function SavingsOptimizer({ goals, monthlySavings, userStats, transactions, isPr
           <Loader2 className="animate-spin text-gold" size={24} />
         </div>
       )}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
         <h4 className="text-lg font-display font-bold text-main-text">Savings Speed Optimizer</h4>
+        
+        {goals.length > 1 && (
+          <select
+            value={selectedGoalId || ''}
+            onChange={(e) => setSelectedGoalId(e.target.value)}
+            className="bg-main-text/5 border border-main-text/10 rounded-xl py-1.5 px-3 focus:outline-none focus:border-gold/50 transition-all text-main-text text-xs font-bold cursor-pointer"
+          >
+            {goals.map((goal) => (
+              <option key={goal.id} value={goal.id} className="bg-navy-900 text-main-text">
+                {goal.name}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       <div className="space-y-6">
         {!activeGoal ? (

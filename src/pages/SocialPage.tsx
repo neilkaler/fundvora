@@ -360,18 +360,7 @@ const CrewItem = React.memo(({ crew, userId, onSelect }: { crew: any, userId: st
                 )
               : "bg-white/5 text-white/40 border-white/10"
           )}>
-            {(crew.badge_url || crew.badge) ? (
-              (crew.badge_url?.startsWith('http') || crew.badge?.startsWith('http') || crew.badge_url?.startsWith('/') || crew.badge?.startsWith('/')) ? (
-                <img 
-                  src={crew.badge_url || crew.badge} 
-                  alt={crew.name} 
-                  className="w-full h-full object-cover"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <span>{crew.badge_url || crew.badge}</span>
-              )
-            ) : "🛡️"}
+            <span>{crew.badge_url || crew.badge || "🛡️"}</span>
           </div>
           <div>
             <div className="flex items-center gap-2 mb-1">
@@ -474,8 +463,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [editCrewMotto, setEditCrewMotto] = useState('');
   const [editCrewIcon, setEditCrewIcon] = useState('🛡️');
   const [editCrewColor, setEditCrewColor] = useState('bg-blue-500');
-  const [editCrewBadgeFile, setEditCrewBadgeFile] = useState<File | null>(null);
-  const [editCrewBadgePreview, setEditCrewBadgePreview] = useState<string | null>(null);
   const [selectedMemberForAction, setSelectedMemberForAction] = useState<any>(null);
   const [showMemberActionMenu, setShowMemberActionMenu] = useState(false);
 
@@ -483,26 +470,16 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     if (!myCrew) return;
     setCreatingCrew(true);
     try {
-      let badgeUrl = editCrewIcon;
-      
-      if (editCrewBadgeFile) {
-        toast.loading('Uploading badge...', { id: 'crew-upload' });
-        badgeUrl = await api.storage.uploadImage('crews', `badges/${myCrew.id}_${Date.now()}`, editCrewBadgeFile);
-        toast.success('Badge uploaded!', { id: 'crew-upload' });
-      }
-
       await api.social.updateCrew(myCrew.id, { 
         motto: editCrewMotto, 
-        badge_url: badgeUrl, 
+        badge_url: editCrewIcon, 
         banner_url: editCrewColor
       });
       toast.success('Crew details updated!');
       setShowEditCrewModal(false);
-      setEditCrewBadgeFile(null);
-      setEditCrewBadgePreview(null);
       await fetchStaticSocialData();
     } catch (err: any) {
-      toast.error(err.message, { id: 'crew-upload' });
+      toast.error(err.message);
     } finally {
       setCreatingCrew(false);
     }
@@ -560,8 +537,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [newCrewMotto, setNewCrewMotto] = useState('');
   const [newCrewIcon, setNewCrewIcon] = useState('🛡️');
   const [newCrewColor, setNewCrewColor] = useState('bg-blue-500');
-  const [newCrewBadgeFile, setNewCrewBadgeFile] = useState<File | null>(null);
-  const [newCrewBadgePreview, setNewCrewBadgePreview] = useState<string | null>(null);
   const [crewChat, setCrewChat] = useState<any[]>([]);
   const [crewFeed, setCrewFeed] = useState<any[]>([]);
   const [chatMessage, setChatMessage] = useState('');
@@ -1154,23 +1129,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
 
   const [creatingCrew, setCreatingCrew] = useState(false);
 
-  const handleBadgeChange = (e: React.ChangeEvent<HTMLInputElement>, isEdit = false) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        toast.error('Image size must be less than 2MB');
-        return;
-      }
-      if (isEdit) {
-        setEditCrewBadgeFile(file);
-        setEditCrewBadgePreview(URL.createObjectURL(file));
-      } else {
-        setNewCrewBadgeFile(file);
-        setNewCrewBadgePreview(URL.createObjectURL(file));
-      }
-    }
-  };
-
   const handleCreateCrew = async () => {
     if (!newCrewName || !newCrewTag || creatingCrew) return;
     
@@ -1182,15 +1140,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
 
     setCreatingCrew(true);
     try {
-      let badgeUrl = newCrewIcon;
-      
-      if (newCrewBadgeFile) {
-        toast.loading('Uploading badge...', { id: 'crew-create' });
-        // We use a temporary path since we don't have the crew ID yet
-        badgeUrl = await api.storage.uploadImage('crews', `temp/${user.id}_${Date.now()}`, newCrewBadgeFile);
-      }
-
-      await api.social.createCrew(newCrewName, newCrewTag, newCrewMotto, badgeUrl, newCrewColor);
+      await api.social.createCrew(newCrewName, newCrewTag, newCrewMotto, newCrewIcon, newCrewColor);
       toast.success('Crew formed successfully! 500 XP deducted.', { id: 'crew-create' });
       setShowCrewModal(false);
       setNewCrewName('');
@@ -1198,8 +1148,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       setNewCrewMotto('');
       setNewCrewIcon('🛡️');
       setNewCrewColor('bg-blue-500');
-      setNewCrewBadgeFile(null);
-      setNewCrewBadgePreview(null);
       await fetchStaticSocialData();
       onRefresh(); // Refresh user stats to show deducted XP
     } catch (err: any) {
@@ -1436,15 +1384,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                   COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.border || 'border-blue-400/30',
                   COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.shadow || 'shadow-blue-400/20'
                 )}>
-                  {myCrew.badge_url ? (
-                    (myCrew.badge_url.startsWith('http') || myCrew.badge_url.startsWith('/')) ? (
-                      <img src={myCrew.badge_url} alt={myCrew.name} className="w-full h-full object-cover rounded-[3rem]" referrerPolicy="no-referrer" />
-                    ) : (
-                      <span className="relative z-10">{myCrew.badge_url}</span>
-                    )
-                  ) : (
-                    <span className="relative z-10">{myCrew.tag || myCrew.name.slice(0, 2).toUpperCase()}</span>
-                  )}
+                  <span className="relative z-10">{myCrew.badge_url || myCrew.tag || myCrew.name.slice(0, 2).toUpperCase()}</span>
                   {myCrew.members?.find((m: any) => m.user_id === user.id)?.role === 'President' && (
                     <button 
                       onClick={() => {
@@ -2308,7 +2248,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-muted-text uppercase tracking-widest mb-3">Choose Icon or Upload Badge</label>
+                <label className="block text-xs font-bold text-muted-text uppercase tracking-widest mb-3">Choose Icon</label>
                 <div className="flex flex-col gap-4">
                   <div className="grid grid-cols-6 gap-2">
                     {CREW_ICONS.map(icon => (
@@ -2316,43 +2256,15 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                         key={icon}
                         onClick={() => {
                           setNewCrewIcon(icon);
-                          setNewCrewBadgeFile(null);
-                          setNewCrewBadgePreview(null);
                         }}
                         className={clsx(
                           "w-10 h-10 rounded-xl flex items-center justify-center text-xl transition-all",
-                          newCrewIcon === icon && !newCrewBadgePreview ? "bg-gold text-navy-900 scale-110" : "bg-white/5 hover:bg-white/10"
+                          newCrewIcon === icon ? "bg-gold text-navy-900 scale-110" : "bg-white/5 hover:bg-white/10"
                         )}
                       >
                         {icon}
                       </button>
                     ))}
-                  </div>
-                  
-                  <div className="relative group">
-                    <input 
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => handleBadgeChange(e, false)}
-                      className="hidden"
-                      id="crew-badge-upload"
-                    />
-                    <label 
-                      htmlFor="crew-badge-upload"
-                      className="w-full py-3 rounded-xl bg-white/5 border border-dashed border-white/20 flex items-center justify-center gap-2 cursor-pointer hover:bg-white/10 transition-all"
-                    >
-                      {newCrewBadgePreview ? (
-                        <div className="flex items-center gap-3">
-                          <img src={newCrewBadgePreview} alt="Preview" className="w-8 h-8 rounded-lg object-cover" />
-                          <span className="text-xs font-bold text-gold">Custom Badge Selected</span>
-                        </div>
-                      ) : (
-                        <>
-                          <Camera size={16} className="text-muted-text" />
-                          <span className="text-xs font-bold text-muted-text uppercase tracking-widest">Upload Custom Badge</span>
-                        </>
-                      )}
-                    </label>
                   </div>
                 </div>
               </div>
@@ -2418,7 +2330,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-muted-text uppercase tracking-widest mb-3">Change Icon or Upload Badge</label>
+                <label className="block text-xs font-bold text-muted-text uppercase tracking-widest mb-3">Change Icon</label>
                 <div className="flex flex-col gap-4">
                   <div className="grid grid-cols-6 gap-2">
                     {CREW_ICONS.map(icon => (
@@ -2426,43 +2338,15 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                         key={icon}
                         onClick={() => {
                           setEditCrewIcon(icon);
-                          setEditCrewBadgeFile(null);
-                          setEditCrewBadgePreview(null);
                         }}
                         className={clsx(
                           "w-10 h-10 rounded-xl flex items-center justify-center text-xl transition-all",
-                          editCrewIcon === icon && !editCrewBadgePreview ? "bg-gold text-navy-900 scale-110" : "bg-white/5 hover:bg-white/10"
+                          editCrewIcon === icon ? "bg-gold text-navy-900 scale-110" : "bg-white/5 hover:bg-white/10"
                         )}
                       >
                         {icon}
                       </button>
                     ))}
-                  </div>
-
-                  <div className="relative group">
-                    <input 
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => handleBadgeChange(e, true)}
-                      className="hidden"
-                      id="edit-crew-badge-upload"
-                    />
-                    <label 
-                      htmlFor="edit-crew-badge-upload"
-                      className="w-full py-3 rounded-xl bg-white/5 border border-dashed border-white/20 flex items-center justify-center gap-2 cursor-pointer hover:bg-white/10 transition-all"
-                    >
-                      {editCrewBadgePreview ? (
-                        <div className="flex items-center gap-3">
-                          <img src={editCrewBadgePreview} alt="Preview" className="w-8 h-8 rounded-lg object-cover" />
-                          <span className="text-xs font-bold text-gold">Custom Badge Selected</span>
-                        </div>
-                      ) : (
-                        <>
-                          <Camera size={16} className="text-muted-text" />
-                          <span className="text-xs font-bold text-muted-text uppercase tracking-widest">Upload Custom Badge</span>
-                        </>
-                      )}
-                    </label>
                   </div>
                 </div>
               </div>
@@ -2559,15 +2443,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                      COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.border || 'border-blue-400/30',
                      COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.shadow || 'shadow-blue-400/10'
                    )}>
-                     {myCrew.badge_url ? (
-                       myCrew.badge_url.startsWith('http') ? (
-                         <img src={myCrew.badge_url} alt={myCrew.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                       ) : (
-                         <span className="relative z-10">{myCrew.badge_url}</span>
-                       )
-                     ) : (
-                       <span className="relative z-10">{myCrew.tag || myCrew.name.slice(0, 2).toUpperCase()}</span>
-                     )}
+                     <span className="relative z-10">{myCrew.badge_url || myCrew.tag || myCrew.name.slice(0, 2).toUpperCase()}</span>
                    </div>
                    <div>
                      <div className="flex items-center gap-2 mb-1">

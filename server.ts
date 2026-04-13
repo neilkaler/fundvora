@@ -24,8 +24,9 @@ if (!supabaseUrl || !supabaseKey) {
   console.error("Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Settings > Secrets.");
 } else {
   try {
+    const isServiceKey = !!process.env.SUPABASE_SERVICE_ROLE_KEY;
     supabase = createClient(supabaseUrl, supabaseKey);
-    console.log("Supabase client initialized successfully.");
+    console.log(`Supabase client initialized successfully (${isServiceKey ? "Service Role" : "Anon Key"}).`);
   } catch (err) {
     console.error("Failed to initialize Supabase client:", err);
   }
@@ -458,6 +459,48 @@ async function startServer() {
   };
 
   // Auth Routes
+  app.get("/api/auth/check-email", checkSupabase, async (req, res) => {
+    const { email } = req.query;
+    if (!email || typeof email !== 'string') {
+      return res.status(400).json({ error: "Email is required" });
+    }
+    
+    try {
+      const { data, error } = await supabase
+        .from("users")
+        .select("email")
+        .ilike("email", email.trim())
+        .maybeSingle();
+      
+      if (error && error.code !== 'PGRST116') throw error;
+      res.json({ available: !data });
+    } catch (error: any) {
+      console.error("Check email error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/auth/check-username", checkSupabase, async (req, res) => {
+    const { username } = req.query;
+    if (!username || typeof username !== 'string') {
+      return res.status(400).json({ error: "Username is required" });
+    }
+    
+    try {
+      const { data, error } = await supabase
+        .from("users")
+        .select("username")
+        .ilike("username", username.trim())
+        .maybeSingle();
+      
+      if (error && error.code !== 'PGRST116') throw error;
+      res.json({ available: !data });
+    } catch (error: any) {
+      console.error("Check username error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.post("/api/auth/signup", checkSupabase, async (req, res) => {
     const { email, username, password, display_name, referral_code } = req.body;
     try {

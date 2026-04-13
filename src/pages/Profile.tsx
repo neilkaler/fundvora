@@ -17,9 +17,12 @@ import {
   Trash2,
   Sparkles,
   Palette,
-  Coins
+  Coins,
+  Camera
 } from 'lucide-react';
+import PasswordStrengthMeter from '../components/Auth/PasswordStrengthMeter';
 import { api } from '../services/api';
+import { toast } from 'sonner';
 import { motion, AnimatePresence } from 'motion/react';
 import UserAvatar from '../components/Social/UserAvatar';
 
@@ -371,10 +374,12 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
       setError("New passwords don't match");
       return;
     }
-    if (passwords.new.length < 6) {
-      setError("Password must be at least 6 characters");
+    
+    if (passwords.new.length < 8 || !/\d/.test(passwords.new) || !/[^A-Za-z0-9]/.test(passwords.new)) {
+      setError("Password must be at least 8 characters and include a number and a symbol");
       return;
     }
+
     setLoading(true);
     setError('');
     try {
@@ -845,6 +850,7 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
                     value={passwords.new}
                     onChange={(e) => setPasswords({ ...passwords, new: e.target.value })}
                   />
+                  <PasswordStrengthMeter password={passwords.new} />
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-muted-text ml-1">Confirm New Password</label>

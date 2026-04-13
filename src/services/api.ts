@@ -83,14 +83,26 @@ const handleResponse = async (res: Response) => {
 
 export const api = {
   auth: {
-    signup: async (data: any): Promise<AuthResponse> => {
-      if (isSupabaseConfigured) return supabaseService.auth.signup(data);
-      const res = await safeFetch(`${API_BASE}/auth/signup`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-      return handleResponse(res);
+    signup: (data: any) => supabaseService.auth.signup(data),
+    checkEmailAvailability: async (email: string): Promise<boolean> => {
+      try {
+        const res = await safeFetch(`${API_BASE}/auth/check-email?email=${encodeURIComponent(email)}`);
+        const data = await handleResponse(res);
+        return data.available;
+      } catch (e) {
+        console.error("Email check failed, falling back to client-side check:", e);
+        return supabaseService.auth.checkEmailAvailability(email);
+      }
+    },
+    checkUsernameAvailability: async (username: string): Promise<boolean> => {
+      try {
+        const res = await safeFetch(`${API_BASE}/auth/check-username?username=${encodeURIComponent(username)}`);
+        const data = await handleResponse(res);
+        return data.available;
+      } catch (e) {
+        console.error("Username check failed, falling back to client-side check:", e);
+        return supabaseService.auth.checkUsernameAvailability(username);
+      }
     },
     login: async (data: any): Promise<AuthResponse> => {
       if (isSupabaseConfigured) return supabaseService.auth.login(data);

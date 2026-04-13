@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import fundvoraLogo from '../assets/fundvora.png';
 import { api } from '../services/api';
-import { LogIn, UserPlus, Mail, Lock, User as UserIcon, Loader2, ArrowLeft } from 'lucide-react';
+import { LogIn, UserPlus, Mail, Lock, User as UserIcon, Loader2, ArrowLeft, Check, X, AlertCircle, Sparkles } from 'lucide-react';
+import PasswordStrengthMeter from './Auth/PasswordStrengthMeter';
+import { cn } from '../lib/utils';
 
 interface AuthProps {
   onAuthSuccess: (user: any, token: string) => void;
@@ -25,6 +27,11 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
     referral_code: ''
   });
 
+  const [checkingEmail, setCheckingEmail] = useState(false);
+  const [emailAvailable, setEmailAvailable] = useState<boolean | null>(null);
+  const [checkingUsername, setCheckingUsername] = useState(false);
+  const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
+
   const [signUpStep, setSignUpStep] = useState(0);
   const signUpSteps = [
     { field: 'email', label: 'What is your email?', placeholder: 'Enter your email', type: 'email', icon: Mail },
@@ -35,12 +42,108 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
     { field: 'referral_code', label: 'Have a referral code?', placeholder: 'Enter referral code (optional)', type: 'text', icon: UserPlus, optional: true }
   ];
 
-  const handleNextStep = () => {
+  // Real-time email validation
+  useEffect(() => {
+    if (!isLogin && signUpStep === 0 && formData.email && formData.email.includes('@')) {
+      const timer = setTimeout(async () => {
+        setCheckingEmail(true);
+        try {
+          const available = await api.auth.checkEmailAvailability(formData.email);
+          setEmailAvailable(available);
+        } catch (err) {
+          console.error('Email check error:', err);
+        } finally {
+          setCheckingEmail(false);
+        }
+      }, 500);
+      return () => clearTimeout(timer);
+    } else {
+      setEmailAvailable(null);
+    }
+  }, [formData.email, isLogin, signUpStep]);
+
+  // Real-time username validation
+  useEffect(() => {
+    if (!isLogin && signUpStep === 2 && formData.username && formData.username.length >= 3) {
+      const timer = setTimeout(async () => {
+        setCheckingUsername(true);
+        try {
+          const available = await api.auth.checkUsernameAvailability(formData.username);
+          setUsernameAvailable(available);
+        } catch (err) {
+          console.error('Username check error:', err);
+        } finally {
+          setCheckingUsername(false);
+        }
+      }, 500);
+      return () => clearTimeout(timer);
+    } else {
+      setUsernameAvailable(null);
+    }
+  }, [formData.username, isLogin, signUpStep]);
+
+  const handleNextStep = async () => {
     const currentField = signUpSteps[signUpStep].field as keyof typeof formData;
     if (!signUpSteps[signUpStep].optional && !formData[currentField] && signUpSteps[signUpStep].type !== 'select') {
       setError('This field is required');
       return;
     }
+
+    // Email validation at Step 0
+    if (signUpStep === 0) {
+      const email = formData.email.toLowerCase().trim();
+      if (!email.includes('@')) {
+        setError('Please enter a valid email');
+        return;
+      }
+
+      setLoading(true);
+      try {
+        const available = await api.auth.checkEmailAvailability(email);
+        setEmailAvailable(available);
+        if (!available) {
+          setError('This email is already registered');
+          setLoading(false);
+          return;
+        }
+      } catch (err) {
+        console.error('Email check error:', err);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    if (signUpStep === 1) {
+      const password = formData.password;
+      if (password.length < 8 || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
+        setError('Password must be at least 8 characters and include a number and a symbol');
+        return;
+      }
+    }
+
+    // Username validation at Step 2
+    if (signUpStep === 2) {
+      if (formData.username.length < 3) {
+        setError('Username must be at least 3 characters');
+        return;
+      }
+
+      setLoading(true);
+      try {
+        const available = await api.auth.checkUsernameAvailability(formData.username);
+        setUsernameAvailable(available);
+        if (!available) {
+          setError('This username is already taken');
+          setLoading(false);
+          return;
+        }
+      } catch (err) {
+        console.error('Username check error:', err);
+      } finally {
+        setLoading(false);
+      }
+    }
+
     setError('');
     if (signUpStep < signUpSteps.length - 1) {
       setSignUpStep(signUpStep + 1);
@@ -335,18 +438,76 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
                     </div>
                   </div>
                 ) : (
-                  <div className="relative">
-                    {signUpSteps[signUpStep].icon && React.createElement(signUpSteps[signUpStep].icon as any, { className: "absolute left-4 top-1/2 -translate-y-1/2 text-muted-text", size: 18 })}
-                    <input
-                      type={signUpSteps[signUpStep].type}
-                      required={!signUpSteps[signUpStep].optional}
-                      className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
-                      placeholder={signUpSteps[signUpStep].placeholder}
-                      value={formData[signUpSteps[signUpStep].field as keyof typeof formData]}
-                      onChange={(e) => setFormData({ ...formData, [signUpSteps[signUpStep].field]: e.target.value })}
-                      onKeyDown={(e) => e.key === 'Enter' && handleNextStep()}
-                      autoFocus
-                    />
+                  <div className="space-y-4">
+                    <div className="relative">
+                      {signUpSteps[signUpStep].icon && React.createElement(signUpSteps[signUpStep].icon as any, { 
+                        className: cn(
+                          "absolute left-4 top-1/2 -translate-y-1/2 transition-colors",
+                          (signUpStep === 0 && emailAvailable === false) || (signUpStep === 2 && usernameAvailable === false) ? "text-red-400" : "text-muted-text"
+                        ), 
+                        size: 18 
+                      })}
+                      <input
+                        type={signUpSteps[signUpStep].type}
+                        required={!signUpSteps[signUpStep].optional}
+                        className={cn(
+                          "w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-12 focus:outline-none focus:border-gold/50 transition-all text-main-text",
+                          signUpStep === 0 && emailAvailable === false && "border-red-500/50 focus:border-red-500",
+                          signUpStep === 0 && emailAvailable === true && "border-emerald-500/50 focus:border-emerald-500",
+                          signUpStep === 2 && usernameAvailable === false && "border-red-500/50 focus:border-red-500",
+                          signUpStep === 2 && usernameAvailable === true && "border-emerald-500/50 focus:border-emerald-500"
+                        )}
+                        placeholder={signUpSteps[signUpStep].placeholder}
+                        value={formData[signUpSteps[signUpStep].field as keyof typeof formData]}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (signUpSteps[signUpStep].field === 'email') {
+                            setFormData({ ...formData, email: val.toLowerCase().trim() });
+                          } else if (signUpSteps[signUpStep].field === 'username') {
+                            setFormData({ ...formData, username: val.toLowerCase().replace(/[^a-z0-9_]/g, '') });
+                          } else {
+                            setFormData({ ...formData, [signUpSteps[signUpStep].field]: val });
+                          }
+                        }}
+                        onKeyDown={(e) => e.key === 'Enter' && handleNextStep()}
+                        autoFocus
+                      />
+                      <div className="absolute right-4 top-1/2 -translate-y-1/2">
+                        {signUpStep === 0 && (
+                          checkingEmail ? (
+                            <Loader2 className="animate-spin text-gold" size={16} />
+                          ) : emailAvailable === true ? (
+                            <Check className="text-emerald-500" size={16} />
+                          ) : emailAvailable === false ? (
+                            <X className="text-red-500" size={16} />
+                          ) : null
+                        )}
+                        {signUpStep === 2 && (
+                          checkingUsername ? (
+                            <Loader2 className="animate-spin text-gold" size={16} />
+                          ) : usernameAvailable === true ? (
+                            <Check className="text-emerald-500" size={16} />
+                          ) : usernameAvailable === false ? (
+                            <X className="text-red-500" size={16} />
+                          ) : null
+                        )}
+                      </div>
+                    </div>
+                    {signUpStep === 1 && (
+                      <PasswordStrengthMeter password={formData.password} />
+                    )}
+                    {signUpStep === 0 && emailAvailable === false && (
+                      <p className="text-[10px] text-red-400 font-bold flex items-center gap-1 ml-1">
+                        <AlertCircle size={10} />
+                        This email is already registered
+                      </p>
+                    )}
+                    {signUpStep === 2 && usernameAvailable === false && (
+                      <p className="text-[10px] text-red-400 font-bold flex items-center gap-1 ml-1">
+                        <AlertCircle size={10} />
+                        This username is already taken
+                      </p>
+                    )}
                   </div>
                 )}
               </div>

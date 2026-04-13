@@ -72,6 +72,7 @@ export default function Tools({ transactions, goals, userStats, onGoPremium }: T
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           <FutureSimulationEngine balance={balance} userStats={userStats} />
           <BudgetBuilder income={totalIncome} expenses={totalExpenses} userStats={userStats} />
+          <EmergencyFundTool expenses={totalExpenses} balance={balance} userStats={userStats} />
         </div>
       </section>
 

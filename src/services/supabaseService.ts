@@ -168,15 +168,26 @@ export const supabaseService = {
   auth: {
     signup: async (data: any): Promise<AuthResponse> => {
       return withRetry(async () => {
-        // Check if username is already taken in the users table
-        const { data: existingUser } = await supabase
+        // Check if username is already taken
+        const { data: userByUsername } = await supabase
           .from('users')
-          .select('username')
-          .eq('username', data.username)
-          .single();
+          .select('id')
+          .ilike('username', data.username)
+          .maybeSingle();
         
-        if (existingUser) {
+        if (userByUsername) {
           throw new Error("This username is already taken.");
+        }
+
+        // Check if email is already taken
+        const { data: userByEmail } = await supabase
+          .from('users')
+          .select('id')
+          .ilike('email', data.email)
+          .maybeSingle();
+        
+        if (userByEmail) {
+          throw new Error("This email is already registered.");
         }
 
         const { data: authData, error } = await supabase.auth.signUp({
@@ -193,12 +204,76 @@ export const supabaseService = {
         });
         if (error) handleSupabaseError(error);
         if (!authData.user) throw new Error("Signup failed: No user returned");
+
+        // Explicitly insert into users table to ensure search works immediately
+        const { error: insertError } = await supabase
+          .from('users')
+          .insert({
+            id: authData.user.id,
+            username: data.username,
+            display_name: data.display_name || data.username,
+            email: data.email,
+            user_type: 'regular'
+          });
+
+        if (insertError && !insertError.message.includes('already exists')) {
+          console.error('Error inserting user record on signup:', insertError);
+        }
+
+        // Initialize stats
+        const { error: statsError } = await supabase
+          .from('user_stats')
+          .insert({
+            user_id: authData.user.id,
+            xp: 0,
+            currency: data.currency || '$'
+          });
+
+        if (statsError && !statsError.message.includes('already exists')) {
+          console.error('Error initializing user stats on signup:', statsError);
+        }
         
         return {
           token: authData.session?.access_token || '',
           user: mapSupabaseUser(authData.user),
         };
       }, 3, 500, true);
+    },
+    checkEmailAvailability: async (email: string): Promise<boolean> => {
+      try {
+        const { data, error } = await supabase
+          .from('users')
+          .select('email')
+          .ilike('email', email.trim())
+          .maybeSingle();
+        
+        if (error) {
+          // If we get a permission error (RLS), we can't be sure, 
+          // but we'll return true to allow the signup attempt which will fail later if taken.
+          // However, we log it for debugging.
+          if (error.code === '42501') {
+            console.warn('Email availability check blocked by RLS. Relying on backend check.');
+          }
+          return true; 
+        }
+        return !data;
+      } catch (e) {
+        return true;
+      }
+    },
+    checkUsernameAvailability: async (username: string): Promise<boolean> => {
+      try {
+        const { data, error } = await supabase
+          .from('users')
+          .select('username')
+          .ilike('username', username.trim())
+          .maybeSingle();
+        
+        if (error) return true;
+        return !data;
+      } catch (e) {
+        return true;
+      }
     },
     login: async (data: any): Promise<AuthResponse> => {
       return withRetry(async () => {

@@ -128,7 +128,7 @@ export default function Layout({ children, user, userStats, onLogout, isPremium 
           <h1 className="text-2xl font-display font-bold text-gradient-gold">FUNDVORA</h1>
         </div>
         
-        <nav className="flex-1 px-4 space-y-2 relative">
+        <nav className="px-4 space-y-3 relative">
           <LayoutGroup>
             {navItems.map((item) => (
               <motion.button
@@ -163,7 +163,7 @@ export default function Layout({ children, user, userStats, onLogout, isPremium 
           </LayoutGroup>
         </nav>
 
-        <div className="p-4 space-y-2">
+        <div className="p-4 space-y-2 mt-4 border-t border-black/40">
           <div className="flex items-center space-x-3 px-4 py-3 mb-2 relative group cursor-pointer" onClick={() => handleNavigate('profile')}>
             <UserAvatar 
               user={{

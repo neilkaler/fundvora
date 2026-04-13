@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Layout from './components/Layout';
 import Auth from './components/Auth';
 import LandingPage from './pages/LandingPage';
@@ -25,6 +26,8 @@ import { useAchievements } from './hooks/useAchievements';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
 export default function App() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [user, setUser] = useState<User | null>(() => {
     const saved = localStorage.getItem('fundvora_user');
     try {
@@ -34,9 +37,7 @@ export default function App() {
     }
   });
   const [token, setToken] = useState<string | null>(localStorage.getItem('fundvora_token'));
-  const [activePage, setActivePage] = useState(() => {
-    return localStorage.getItem('fundvora_active_page') || 'dashboard';
-  });
+  
   const [showAuth, setShowAuth] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>(() => {
     const saved = localStorage.getItem('fundvora_transactions');
@@ -79,9 +80,8 @@ export default function App() {
   useAchievements(transactions, goals, userStats, subscriptions, () => fetchData());
 
   useEffect(() => {
-    localStorage.setItem('fundvora_active_page', activePage);
     window.scrollTo(0, 0);
-  }, [activePage]);
+  }, [location.pathname]);
 
   const isSupabaseConfigured = !!(import.meta as any).env?.VITE_SUPABASE_URL && 
                                  !!(import.meta as any).env?.VITE_SUPABASE_ANON_KEY &&
@@ -206,7 +206,8 @@ export default function App() {
   }, [user, token, isSupabaseConfigured]);
 
   useEffect(() => {
-    const isPublicPage = !user || activePage === 'privacy' || activePage === 'terms' || showAuth;
+    const activePage = location.pathname.split('/')[1] || 'dashboard';
+    const isPublicPage = !user || activePage === 'privacy' || activePage === 'terms' || showAuth || location.pathname === '/';
     
     if (isPublicPage) {
       document.body.className = ''; // Always original theme for public/landing pages
@@ -215,7 +216,7 @@ export default function App() {
     } else {
       document.body.className = '';
     }
-  }, [userStats?.current_theme, user, activePage, showAuth]);
+  }, [userStats?.current_theme, user, location.pathname, showAuth]);
 
   const fetchData = async (retryCount = 0, force = false) => {
     if (isDeleting) return;
@@ -333,6 +334,8 @@ export default function App() {
     setToken(token);
     localStorage.setItem('fundvora_token', token);
     localStorage.setItem('fundvora_user', JSON.stringify(user));
+    setShowAuth(false);
+    navigate('/dashboard');
   };
 
   const handleLogout = async () => {
@@ -361,11 +364,10 @@ export default function App() {
     localStorage.removeItem('fundvora_user_stats');
     localStorage.removeItem('fundvora_active_page');
     
-    // Reset page
-    setActivePage('dashboard');
-    
     // Clear body class
     document.body.className = '';
+
+    navigate('/');
   };
 
   if (loading) {
@@ -377,103 +379,25 @@ export default function App() {
   }
 
   if (!user) {
-    if (showAuth) {
-      return <Auth onAuthSuccess={handleAuthSuccess} onBack={() => setShowAuth(false)} />;
-    }
-    if (activePage === 'privacy') {
-      return <PrivacyPage onBack={() => setActivePage('dashboard')} />;
-    }
-    if (activePage === 'terms') {
-      return <TermsPage onBack={() => setActivePage('dashboard')} />;
-    }
     return (
-      <LandingPage 
-        onGetStarted={() => setShowAuth(true)} 
-        onNavigate={(page) => setActivePage(page)}
-      />
+      <Routes>
+        <Route path="/privacy" element={<PrivacyPage onBack={() => navigate('/')} />} />
+        <Route path="/terms" element={<TermsPage onBack={() => navigate('/')} />} />
+        <Route path="/auth" element={<Auth onAuthSuccess={handleAuthSuccess} onBack={() => navigate('/')} />} />
+        <Route path="/" element={
+          <LandingPage 
+            onGetStarted={() => navigate('/auth')} 
+            onNavigate={(page) => navigate(`/${page}`)}
+          />
+        } />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
     );
   }
-
-  const renderPage = () => {
-    switch (activePage) {
-      case 'dashboard':
-        return (
-          <Dashboard 
-            transactions={transactions} 
-            goals={goals} 
-            userStats={userStats}
-            onAddTransaction={fetchData} 
-            onGoPremium={() => setActivePage('premium')}
-            onNavigate={setActivePage}
-          />
-        );
-      case 'wallet':
-        return <Wallet transactions={transactions} userStats={userStats} onRefresh={() => fetchData(0, true)} />;
-      case 'goals':
-        return <Goals goals={goals} transactions={transactions} userStats={userStats} onRefresh={() => fetchData(0, true)} />;
-      case 'tools':
-        return (
-          <Tools 
-            transactions={transactions} 
-            goals={goals} 
-            userStats={userStats}
-            onGoPremium={() => setActivePage('premium')}
-          />
-        );
-      case 'insights':
-        return (
-          <Insights 
-            transactions={transactions} 
-            goals={goals} 
-            userStats={userStats} 
-            onGoPremium={() => setActivePage('premium')} 
-          />
-        );
-      case 'social':
-        return <SocialPage user={user} userStats={userStats} transactions={transactions} onRefresh={() => fetchData(0, true)} />;
-      case 'shop':
-        return <XPShop userStats={userStats} onUpdateStats={() => fetchData(0, true)} />;
-      case 'profile':
-        return <Profile user={user} userStats={userStats} onRefresh={() => fetchData(0, true)} onLogout={handleLogout} onNavigate={setActivePage} />;
-      case 'gamification':
-        return (
-          <GamificationPage 
-            transactions={transactions} 
-            goals={goals} 
-            userStats={userStats} 
-            onRefresh={() => fetchData(0, true)}
-          />
-        );
-      case 'premium':
-        return (
-          <PremiumPage 
-            isPremium={userStats?.is_premium === 1} 
-            onUpgrade={() => fetchData(0, true)} 
-          />
-        );
-      case 'privacy':
-        return <PrivacyPage onBack={() => setActivePage('dashboard')} />;
-      case 'terms':
-        return <TermsPage onBack={() => setActivePage('dashboard')} />;
-      default:
-        return (
-          <Dashboard 
-            transactions={transactions} 
-            goals={goals} 
-            userStats={userStats}
-            onAddTransaction={fetchData} 
-            onGoPremium={() => setActivePage('premium')}
-            onNavigate={setActivePage}
-          />
-        );
-    }
-  };
 
   return (
     <ErrorBoundary>
       <Layout 
-        activePage={activePage} 
-        setActivePage={setActivePage} 
         user={user} 
         userStats={userStats}
         onLogout={handleLogout}
@@ -493,7 +417,7 @@ export default function App() {
                   <button 
                     onClick={() => {
                       handleLogout();
-                      setShowAuth(true);
+                      navigate('/auth');
                     }}
                     className="bg-white text-orange-accent px-4 py-1.5 rounded-xl text-xs font-bold hover:bg-opacity-90 transition-all"
                   >
@@ -532,7 +456,57 @@ export default function App() {
           </div>
         )}
 
-        {renderPage()}
+        <Routes>
+          <Route path="/dashboard" element={
+            <Dashboard 
+              transactions={transactions} 
+              goals={goals} 
+              userStats={userStats}
+              onAddTransaction={fetchData} 
+              onGoPremium={() => navigate('/premium')}
+              onNavigate={(page) => navigate(`/${page}`)}
+            />
+          } />
+          <Route path="/wallet" element={<Wallet transactions={transactions} userStats={userStats} onRefresh={() => fetchData(0, true)} />} />
+          <Route path="/goals" element={<Goals goals={goals} transactions={transactions} userStats={userStats} onRefresh={() => fetchData(0, true)} />} />
+          <Route path="/tools" element={
+            <Tools 
+              transactions={transactions} 
+              goals={goals} 
+              userStats={userStats}
+              onGoPremium={() => navigate('/premium')}
+            />
+          } />
+          <Route path="/insights" element={
+            <Insights 
+              transactions={transactions} 
+              goals={goals} 
+              userStats={userStats} 
+              onGoPremium={() => navigate('/premium')} 
+            />
+          } />
+          <Route path="/social" element={<SocialPage user={user} userStats={userStats} transactions={transactions} onRefresh={() => fetchData(0, true)} />} />
+          <Route path="/shop" element={<XPShop userStats={userStats} onUpdateStats={() => fetchData(0, true)} />} />
+          <Route path="/profile" element={<Profile user={user} userStats={userStats} onRefresh={() => fetchData(0, true)} onLogout={handleLogout} onNavigate={(page) => navigate(`/${page}`)} />} />
+          <Route path="/gamification" element={
+            <GamificationPage 
+              transactions={transactions} 
+              goals={goals} 
+              userStats={userStats} 
+              onRefresh={() => fetchData(0, true)}
+            />
+          } />
+          <Route path="/premium" element={
+            <PremiumPage 
+              isPremium={userStats?.is_premium === 1} 
+              onUpgrade={() => fetchData(0, true)} 
+            />
+          } />
+          <Route path="/privacy" element={<PrivacyPage onBack={() => navigate('/dashboard')} />} />
+          <Route path="/terms" element={<TermsPage onBack={() => navigate('/dashboard')} />} />
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
       </Layout>
     </ErrorBoundary>
   );

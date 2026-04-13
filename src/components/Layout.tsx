@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence, LayoutGroup } from 'motion/react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { 
   LayoutDashboard, 
   Wallet, 
@@ -79,8 +80,6 @@ function cn(...inputs: ClassValue[]) {
 
 interface LayoutProps {
   children: React.ReactNode;
-  activePage: string;
-  setActivePage: (page: string) => void;
   user: any;
   userStats: UserStats | null;
   onLogout: () => void;
@@ -98,9 +97,18 @@ const navItems = [
   { id: 'shop', label: 'XP Shop', icon: ShoppingBag },
 ];
 
-export default function Layout({ children, activePage, setActivePage, user, userStats, onLogout, isPremium }: LayoutProps) {
+export default function Layout({ children, user, userStats, onLogout, isPremium }: LayoutProps) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
   const [showNotifications, setShowNotifications] = React.useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const activePage = location.pathname.split('/')[1] || 'dashboard';
+
+  const handleNavigate = (page: string) => {
+    navigate(`/${page}`);
+    setIsMobileMenuOpen(false);
+  };
 
   return (
     <div className="flex min-h-screen relative">
@@ -126,7 +134,7 @@ export default function Layout({ children, activePage, setActivePage, user, user
               <motion.button
                 key={item.id}
                 whileTap={{ scale: 0.98 }}
-                onClick={() => setActivePage(item.id)}
+                onClick={() => handleNavigate(item.id)}
                 className={cn(
                   "w-full flex items-center space-x-3 px-4 py-3 rounded-xl relative group outline-none",
                   activePage === item.id 
@@ -156,7 +164,7 @@ export default function Layout({ children, activePage, setActivePage, user, user
         </nav>
 
         <div className="p-4 space-y-2">
-          <div className="flex items-center space-x-3 px-4 py-3 mb-2 relative group cursor-pointer" onClick={() => setActivePage('profile')}>
+          <div className="flex items-center space-x-3 px-4 py-3 mb-2 relative group cursor-pointer" onClick={() => handleNavigate('profile')}>
             <UserAvatar 
               user={{
                 username: user?.username,
@@ -189,7 +197,7 @@ export default function Layout({ children, activePage, setActivePage, user, user
             </div>
           </div>
           <button 
-            onClick={() => setActivePage('premium')}
+            onClick={() => handleNavigate('premium')}
             className={cn(
               "w-full flex items-center space-x-3 px-4 py-3 rounded-xl transition-all duration-200 relative overflow-hidden group",
               isPremium 
@@ -258,8 +266,7 @@ export default function Layout({ children, activePage, setActivePage, user, user
                 key={item.id}
                 whileTap={{ scale: 0.98 }}
                 onClick={() => {
-                  setActivePage(item.id);
-                  setIsMobileMenuOpen(false);
+                  handleNavigate(item.id);
                 }}
                 className={cn(
                   "w-full flex items-center space-x-4 px-6 py-4 rounded-2xl transition-all",
@@ -287,7 +294,7 @@ export default function Layout({ children, activePage, setActivePage, user, user
       <main className="flex-1 p-6 md:p-10 pt-24 md:pt-10 overflow-x-hidden">
         <AnimatePresence mode="wait">
           <motion.div
-            key={activePage}
+            key={location.pathname}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}

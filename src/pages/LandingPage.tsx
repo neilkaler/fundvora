@@ -155,7 +155,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
         >
           {/* Left: Logo */}
           <div className="flex-1 flex justify-start items-center z-10">
-            <div className="flex items-center space-x-4 cursor-pointer group" onClick={() => onNavigate('home')}>
+            <div className="flex items-center space-x-4 cursor-pointer group" onClick={() => onNavigate('dashboard')}>
               <div className="w-10 h-10 flex items-center justify-center overflow-hidden transition-transform group-hover:scale-110">
                 <img 
                   src={fundvoraLogo} 
@@ -637,7 +637,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
       <footer className="relative z-10 py-20 pointer-events-none">
         <div className="max-w-7xl mx-auto px-6 grid grid-cols-1 md:grid-cols-2 gap-y-8 items-center">
           {/* Row 1 Left: Logo & Name */}
-          <div className="flex items-center space-x-3 opacity-50 pointer-events-auto cursor-pointer" onClick={() => onNavigate('home')}>
+          <div className="flex items-center space-x-3 opacity-50 pointer-events-auto cursor-pointer" onClick={() => onNavigate('dashboard')}>
             <img 
               src={fundvoraLogo} 
               alt="Fundvora Logo" 

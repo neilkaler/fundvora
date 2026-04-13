@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Trophy, X, Download, Image as ImageIcon, Loader2, Check } from 'lucide-react';
-import fundvoraLogo from '../../assets/fundvora.png';
+const fundvoraLogo = 'https://humdpngflnkhmcnbhtvg.supabase.co/storage/v1/object/public/public-assets/fundvora.png';
 import { toPng } from 'html-to-image';
 import { toast } from 'sonner';
 import { safeFetch } from '../../services/fetchUtils';

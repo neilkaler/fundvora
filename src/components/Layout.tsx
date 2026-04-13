@@ -28,7 +28,7 @@ import { twMerge } from 'tailwind-merge';
 import { Badge, UserStats, Transaction, Goal, FriendRequest, Challenge, Alert } from '../types';
 import StarBackground from './StarBackground';
 import UserAvatar from './Social/UserAvatar';
-import fundvoraLogo from '../assets/fundvora.png';
+const fundvoraLogo = 'https://humdpngflnkhmcnbhtvg.supabase.co/storage/v1/object/public/public-assets/fundvora.png';
 import { api } from '../services/api';
 import NotificationModal from './NotificationModal';
 

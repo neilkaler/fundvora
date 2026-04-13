@@ -1,6 +1,6 @@
 import React from 'react';
 import { clsx } from 'clsx';
-import fundvoraLogo from '../../assets/fundvora.png';
+const fundvoraLogo = 'https://humdpngflnkhmcnbhtvg.supabase.co/storage/v1/object/public/public-assets/fundvora.png';
 
 interface UserAvatarProps {
   user: {

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import fundvoraLogo from '../assets/fundvora.png';
+const fundvoraLogo = 'https://humdpngflnkhmcnbhtvg.supabase.co/storage/v1/object/public/public-assets/fundvora.png';
 import { api } from '../services/api';
 import { LogIn, UserPlus, Mail, Lock, User as UserIcon, Loader2, ArrowLeft, Check, X, AlertCircle, Sparkles } from 'lucide-react';
 import PasswordStrengthMeter from './Auth/PasswordStrengthMeter';

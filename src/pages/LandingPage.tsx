@@ -29,8 +29,8 @@ import {
   Building2
 } from 'lucide-react';
 import { useInView, useScroll, useTransform } from 'motion/react';
-import fundvoraLogo from '../assets/fundvora.png';
-import dashboardPreview from '../assets/dashboard_preview.png';
+const fundvoraLogo = 'https://humdpngflnkhmcnbhtvg.supabase.co/storage/v1/object/public/public-assets/fundvora.png';
+const dashboardPreview = 'https://humdpngflnkhmcnbhtvg.supabase.co/storage/v1/object/public/public-assets/dashboard_preview.png';
 import { clsx } from 'clsx';
 
 interface LandingPageProps {

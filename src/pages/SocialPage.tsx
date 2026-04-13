@@ -6,7 +6,7 @@ import { clsx } from 'clsx';
 import { cn } from '../lib/utils';
 import { toPng, toBlob } from 'html-to-image';
 import { api } from '../services/api';
-import fundvoraLogo from '../assets/fundvora.png';
+const fundvoraLogo = 'https://humdpngflnkhmcnbhtvg.supabase.co/storage/v1/object/public/public-assets/fundvora.png';
 import { User, FriendRequest, Challenge, UserStats, Transaction, Goal } from '../types';
 import { UserPlus, Check, X, Search, Trophy, Swords, Loader2, RefreshCw, MessageSquare, Sparkles, Brain, Zap, Target, Shield, BarChart3, Clock, Activity, Share2, ArrowUpRight, Copy, Download, Image as ImageIcon, Gift, MessageCircle, Send, Camera, LogOut, Home, Users, Layout, Plus, ShoppingBag, Plane, ShieldAlert, Coins, Lock, Pencil, Settings } from 'lucide-react';
 import { DUEL_QUESTIONS } from '../constants/duelQuestions';

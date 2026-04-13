@@ -1,5 +1,6 @@
 import React from 'react';
 import { clsx } from 'clsx';
+import fundvoraLogo from '../../assets/fundvora.png';
 
 interface UserAvatarProps {
   user: {
@@ -149,8 +150,8 @@ export const UserAvatar = React.memo(({ user, size = "md" }: UserAvatarProps) =>
               referrerPolicy="no-referrer"
               onError={(e) => {
                 const target = e.target as HTMLImageElement;
-                if (!target.src.includes('picsum.photos')) {
-                  target.src = `https://picsum.photos/seed/${user?.username || 'user'}/100/100`;
+                if (target.src !== fundvoraLogo) {
+                  target.src = fundvoraLogo;
                 }
               }}
             />
@@ -158,7 +159,12 @@ export const UserAvatar = React.memo(({ user, size = "md" }: UserAvatarProps) =>
             avatar
           )
         ) : (
-          '🦁'
+          <img 
+            src={fundvoraLogo} 
+            alt="" 
+            className="w-full h-full object-contain p-1" 
+            referrerPolicy="no-referrer"
+          />
         )}
       </div>
       {frameStyle?.overlay}

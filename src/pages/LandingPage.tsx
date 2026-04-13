@@ -161,10 +161,6 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
                   src={fundvoraLogo} 
                   alt="Logo" 
                   className="w-full h-full object-contain border border-gold/40 rounded-full p-1"
-                  onError={(e) => {
-                    console.warn('LandingPage: Logo failed to load, using fallback');
-                    (e.target as HTMLImageElement).src = 'https://picsum.photos/seed/fundvora/100/100';
-                  }}
                   referrerPolicy="no-referrer"
                 />
               </div>
@@ -251,10 +247,6 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
               src={dashboardPreview} 
               alt="Dashboard Mockup" 
               className="w-full h-auto opacity-95 transition-opacity duration-700 block"
-              onError={(e) => {
-                console.warn('LandingPage: Dashboard mockup failed to load, using fallback');
-                (e.target as HTMLImageElement).src = 'https://picsum.photos/seed/dashboard/1920/1080';
-              }}
               referrerPolicy="no-referrer"
             />
 

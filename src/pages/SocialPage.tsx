@@ -198,10 +198,6 @@ const WeeklyRecapCard = ({ recap, onClose, currency = '$' }: { recap: any, onClo
                 src={fundvoraLogo} 
                 alt="Logo" 
                 className="w-32 h-32 object-contain relative z-10 drop-shadow-[0_0_15px_rgba(212,175,55,0.3)]" 
-                onError={(e) => {
-                  console.warn('SocialPage: Recap logo failed to load, using fallback');
-                  (e.target as HTMLImageElement).src = 'https://picsum.photos/seed/fundvora/200/200';
-                }}
                 referrerPolicy="no-referrer" 
               />
             </div>

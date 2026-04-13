@@ -332,10 +332,6 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
                 src={fundvoraLogo} 
                 alt="Logo" 
                 className="w-full h-full object-contain"
-                onError={(e) => {
-                  console.warn('Auth: Logo failed to load, using fallback');
-                  (e.target as HTMLImageElement).src = 'https://picsum.photos/seed/fundvora/100/100';
-                }}
                 referrerPolicy="no-referrer"
               />
             </div>

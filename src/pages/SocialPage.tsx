@@ -602,6 +602,13 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       case 16: // Side Hustle Ratio
         const sideInc = thisWeekTransactions.filter(t => t.category?.toLowerCase() === 'side hustle').reduce((sum, t) => sum + t.amount, 0);
         return income > 0 && (sideInc / income) >= 0.2;
+      case 17: // Gift to Goal
+        const giftIncome = thisWeekTransactions.filter(t => t.category?.toLowerCase() === 'gift').reduce((sum, t) => sum + t.amount, 0);
+        if (giftIncome === 0) return false;
+        // User said: "if they put income as gift this week, they need to spend less than half of what that gift was"
+        // We'll assume "spend" means total expenses this week or specifically spending from that gift? 
+        // Usually "spend less than half" means expenses < giftIncome * 0.5
+        return expenses < (giftIncome * 0.5);
       case 18: // Log Streak
         const daysWithLogs = new Set(thisWeekTransactions.map(t => new Date(t.date).toDateString()));
         return daysWithLogs.size >= 7;
@@ -2941,7 +2948,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                   </div>
                   <div>
                     <h3 className="text-xs font-black text-gold uppercase tracking-[0.2em]">Weekly Social Challenge</h3>
-                    <p className="text-[10px] text-muted-text font-bold uppercase tracking-widest">Week {getWeekNumber(new Date())[1]}</p>
                   </div>
                 </div>
 
@@ -2968,9 +2974,14 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                     <button
                       onClick={handleClaimWeeklyChallengeXP}
                       disabled={isClaimingXP}
-                      className="w-full py-3 rounded-xl bg-gold text-navy-900 font-bold text-sm hover:bg-gold/90 transition-all shadow-lg shadow-gold/20 flex items-center justify-center gap-2 disabled:opacity-50"
+                      className={cn(
+                        "w-full py-3 rounded-xl font-bold text-sm transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-50",
+                        checkWeeklyChallengeCondition() 
+                          ? "bg-emerald-500 text-white shadow-emerald-500/20 hover:bg-emerald-600" 
+                          : "bg-gold text-navy-900 shadow-gold/20 hover:bg-gold/90"
+                      )}
                     >
-                      {isClaimingXP ? <Loader2 className="animate-spin" size={18} /> : <Zap size={18} className="fill-navy-900" />}
+                      {isClaimingXP ? <Loader2 className="animate-spin" size={18} /> : <Coins size={18} className={checkWeeklyChallengeCondition() ? "fill-white" : "fill-navy-900"} />}
                       Claim {currentWeeklyChallenge.xpReward} XP
                     </button>
                   )}
@@ -3098,72 +3109,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               )}
             </section>
 
-            {/* Active Social Challenges (Audit, Budget, Survivor) */}
-            <section className="glass rounded-3xl p-6">
-              <h2 className="text-xl font-bold text-main-text mb-4 flex items-center gap-2">
-                <Target size={20} className="text-gold" />
-                Social Challenges
-              </h2>
-              {challenges.filter(c => c.status === 'pending' && c.type !== 'quiz').length === 0 ? (
-                <p className="text-muted-text text-sm text-center py-4">No active challenges</p>
-              ) : (
-                <div className="space-y-4">
-                  {challenges.filter(c => c.status === 'pending' && c.type !== 'quiz').map(challenge => {
-                    const isSender = challenge.sender_id === user.id;
-                    const myScore = isSender ? challenge.sender_score : challenge.receiver_score;
-                    const hasFinished = myScore !== null && myScore !== undefined;
-
-                    const typeLabel = challenge.type === 'spending_audit' ? 'Spending Audit' : 
-                                     challenge.type === 'budget_showdown' ? 'Budget Builder' : 'Survivor';
-                    
-                    const TypeIcon = challenge.type === 'spending_audit' ? Shield : 
-                                    challenge.type === 'budget_showdown' ? BarChart3 : Clock;
-
-                    return (
-                      <div key={challenge.id} className="p-4 bg-main-text/5 rounded-2xl border border-main-text/5 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <TypeIcon size={14} className="text-gold" />
-                            <span className="text-xs font-bold text-gold uppercase tracking-wider">
-                              {typeLabel}
-                            </span>
-                          </div>
-                          <span className={`text-[10px] px-2 py-0.5 rounded-full ${hasFinished ? 'bg-emerald-500/20 text-emerald-400' : 'bg-gold/20 text-gold'}`}>
-                            {hasFinished ? 'Waiting for opponent' : 'Pending'}
-                          </span>
-                          {isSender && !hasFinished && (
-                            <button
-                              onClick={() => cancelChallenge(String(challenge.id))}
-                              className="p-1 text-muted-text hover:text-red-400 transition-colors"
-                              title="Cancel Challenge"
-                            >
-                              <X size={14} />
-                            </button>
-                          )}
-                        </div>
-                        <p className="text-sm text-main-text">
-                          {challenge.sender_username} vs {challenge.receiver_username}
-                        </p>
-                        {!hasFinished && (
-                          <button
-                            onClick={() => startDuel(String(challenge.id))}
-                            className="w-full bg-gold text-navy-900 text-xs font-bold py-2 rounded-lg transition-all hover:opacity-90"
-                          >
-                            Play Challenge
-                          </button>
-                        )}
-                        {hasFinished && (
-                          <div className="text-center py-2 text-xs text-muted-text italic">
-                            Your Score: {myScore}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-
             {/* Duel History */}
             <section className="glass rounded-3xl p-6">
               <h2 className="text-xl font-bold text-main-text mb-4 flex items-center gap-2">
@@ -3187,71 +3132,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                           <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest">
                             {new Date(challenge.completed_at!).toLocaleDateString()}
                           </span>
-                          {isWinner !== 'Draw' && (
-                            <div className="flex items-center gap-1 text-emerald-400 text-[10px] font-bold uppercase">
-                              <Trophy size={10} />
-                              Winner: {isWinner}
-                            </div>
-                          )}
-                          {isWinner === 'Draw' && (
-                            <span className="text-muted-text text-[10px] font-bold uppercase">Draw</span>
-                          )}
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <div className="text-center flex-1">
-                            <p className="text-xs text-muted-text mb-1">{challenge.sender_username}</p>
-                            <p className="text-lg font-display font-bold text-main-text">{challenge.sender_score}</p>
-                          </div>
-                          <div className="px-4 text-muted-text/20 font-bold italic">VS</div>
-                          <div className="text-center flex-1">
-                            <p className="text-xs text-muted-text mb-1">{challenge.receiver_username}</p>
-                            <p className="text-lg font-display font-bold text-main-text">{challenge.receiver_score}</p>
-                          </div>
-                        </div>
-                        {challenge.winner_taunt && (
-                          <div className="mt-3 p-3 bg-gold/10 border border-gold/20 rounded-xl text-center">
-                            <p className="text-[10px] text-gold font-bold uppercase tracking-widest mb-1">Winner's Taunt</p>
-                            <p className="text-xs text-main-text italic">"{challenge.winner_taunt}"</p>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-
-            {/* Social Challenge History */}
-            <section className="glass rounded-3xl p-6">
-              <h2 className="text-xl font-bold text-main-text mb-4 flex items-center gap-2">
-                <Activity size={20} className="text-gold" />
-                Challenge History
-              </h2>
-              {challenges.filter(c => c.status === 'completed' && c.type !== 'quiz').length === 0 ? (
-                <p className="text-muted-text text-sm text-center py-4">No completed challenges yet</p>
-              ) : (
-                <div className="space-y-4">
-                  {challenges.filter(c => c.status === 'completed' && c.type !== 'quiz').map(challenge => {
-                    const isWinner = (challenge.sender_score || 0) > (challenge.receiver_score || 0) 
-                      ? challenge.sender_username 
-                      : (challenge.receiver_score || 0) > (challenge.sender_score || 0)
-                        ? challenge.receiver_username
-                        : 'Draw';
-
-                    const typeLabel = challenge.type === 'spending_audit' ? 'Spending Audit' : 
-                                     challenge.type === 'budget_showdown' ? 'Budget Builder' : 'Survivor';
-                    
-                    return (
-                      <div key={challenge.id} className="p-4 bg-main-text/5 rounded-2xl border border-main-text/5 space-y-2">
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-[10px] font-bold text-gold uppercase tracking-widest">
-                            {typeLabel}
-                          </span>
-                          <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest">
-                            {new Date(challenge.completed_at!).toLocaleDateString()}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between mb-1">
                           {isWinner !== 'Draw' && (
                             <div className="flex items-center gap-1 text-emerald-400 text-[10px] font-bold uppercase">
                               <Trophy size={10} />

@@ -60,19 +60,21 @@ const handleSupabaseError = (error: any) => {
 
   // Handle RLS errors
   if (error.code === '42501' || msg.toLowerCase().includes("permission denied") || msg.toLowerCase().includes("rls policy")) {
-    msg = "Missing database permissions. Please go to the XP Shop and run the SQL setup to grant 'UPDATE' permissions.";
+    msg = "Missing database permissions. Please run the SQL setup script provided in the chat to grant the necessary permissions.";
   }
 
-  // Handle missing columns or tables (400 Bad Request / 42P01)
+  // Handle missing columns or tables (400 Bad Request / 42P01 / PGRST100 / PGRST204)
   if ((msg.includes("column") && msg.includes("does not exist")) || 
       (msg.includes("relation") && msg.includes("does not exist")) ||
+      (msg.includes("schema cache") && msg.includes("Could not find the table")) ||
       error.code === 'PGRST100' || 
+      error.code === 'PGRST204' ||
       error.code === '42P01') {
-    msg = `Database schema mismatch: ${msg}. Please go to the XP Shop and run the updated SQL setup in the "Database Tables Missing" section at the bottom.`;
+    msg = `Database schema mismatch: ${msg}. Please run the SQL setup script provided in the chat to initialize your database tables.`;
   }
 
-  // Ignore schema cache errors as they are often handled by fallbacks or are transient
-  if (msg.includes("schema cache") || error.code === 'PGRST204' || error.code === '42P01') {
+  // Ignore transient schema cache errors that aren't missing tables
+  if (msg.includes("schema cache") && !msg.includes("does not exist") && !msg.includes("Could not find the table")) {
     console.warn("Supabase Schema/Table Error (handled):", msg);
     return;
   }
@@ -857,11 +859,13 @@ export const supabaseService = {
           if (referralCode) {
             try {
               // Find the referrer by their code (first 8 chars of their ID)
+              // We use ilike for case-insensitive matching
               const { data: referrer } = await supabase
                 .from('users')
                 .select('id')
                 .filter('id', 'ilike', `${referralCode}%`)
-                .single();
+                .limit(1)
+                .maybeSingle();
               
               if (referrer && referrer.id !== user.id) {
                 // Check if referral already exists
@@ -869,7 +873,7 @@ export const supabaseService = {
                   .from('referrals')
                   .select('id')
                   .eq('invitee_id', user.id)
-                  .single();
+                  .maybeSingle();
                 
                 if (!existingReferral) {
                   await supabase.from('referrals').insert([{
@@ -877,7 +881,7 @@ export const supabaseService = {
                     invitee_id: user.id,
                     rewarded: false
                   }]);
-                  console.log('Referral recorded successfully for user:', user.id);
+                  console.log('Referral recorded successfully for user:', user.id, 'referred by:', referrer.id);
                 }
               }
             } catch (referralErr) {
@@ -1148,18 +1152,82 @@ export const supabaseService = {
       return withRetry(async () => {
         const { data: { session } } = await supabase.auth.getSession();
         const currentUser = session?.user;
+        
+        // Clean query
+        const q = query.trim();
+        if (!q) return [];
+
+        // Try exact match first for better UX
+        const { data: exactMatch } = await supabase
+          .from('users')
+          .select(`
+            id, 
+            username, 
+            display_name,
+            user_stats(current_avatar, current_frame, current_title, streak_days),
+            crew_members!left(crew_id, status, crews(name, tag))
+          `)
+          .ilike('username', q)
+          .neq('id', currentUser?.id)
+          .maybeSingle();
+
         const { data, error } = await supabase
           .from('users')
           .select(`
             id, 
             username, 
             display_name,
-            user_stats(current_avatar, current_frame, current_title),
+            user_stats(current_avatar, current_frame, current_title, streak_days),
             crew_members!left(crew_id, status, crews(name, tag))
           `)
-          .ilike('username', `%${query}%`)
+          .or(`username.ilike.%${q}%,display_name.ilike.%${q}%`)
           .neq('id', currentUser?.id)
-          .limit(20);
+          .limit(50);
+        
+        if (error) handleSupabaseError(error);
+        
+        let results = data as any[] || [];
+        if (exactMatch) {
+          // Move exact match to the top
+          results = [exactMatch, ...results.filter(u => u.id !== exactMatch.id)];
+        }
+        
+        return results.map(u => {
+          const stats = u.user_stats?.[0] || {};
+          const crewMember = (u.crew_members || []).find((m: any) => m.status === 'accepted');
+          
+          return { 
+            id: u.id, 
+            username: u.username, 
+            display_name: u.display_name, 
+            email: '',
+            current_avatar: stats.current_avatar || '🦁',
+            current_frame: stats.current_frame || 'Bronze Ring',
+            current_title: stats.current_title || 'Newcomer',
+            streak_days: stats.streak_days || 0,
+            crew: crewMember?.crews ? {
+              name: crewMember.crews.name,
+              tag: crewMember.crews.tag
+            } : null
+          } as any;
+        });
+      });
+    },
+    getSuggestedUsers: async (): Promise<User[]> => {
+      return withRetry(async () => {
+        const { data: { session } } = await supabase.auth.getSession();
+        const currentUser = session?.user;
+        const { data, error } = await supabase
+          .from('users')
+          .select(`
+            id, 
+            username, 
+            display_name,
+            user_stats(current_avatar, current_frame, current_title, streak_days),
+            crew_members!left(crew_id, status, crews(name, tag))
+          `)
+          .neq('id', currentUser?.id)
+          .limit(10);
         
         if (error) handleSupabaseError(error);
         
@@ -1175,6 +1243,7 @@ export const supabaseService = {
             current_avatar: stats.current_avatar || '🦁',
             current_frame: stats.current_frame || 'Bronze Ring',
             current_title: stats.current_title || 'Newcomer',
+            streak_days: stats.streak_days || 0,
             crew: crewMember?.crews ? {
               name: crewMember.crews.name,
               tag: crewMember.crews.tag
@@ -1204,7 +1273,7 @@ export const supabaseService = {
         // Fetch user profiles for friends
         const { data: userData, error: userError } = await supabase
           .from('users')
-          .select('id, username, display_name, user_stats(current_avatar, current_frame)')
+          .select('id, username, display_name, user_stats(current_avatar, current_frame, current_title, streak_days)')
           .in('id', friendIds);
         
         if (userError) handleSupabaseError(userError);
@@ -1215,7 +1284,9 @@ export const supabaseService = {
           display_name: u.display_name,
           email: '',
           current_avatar: u.user_stats?.[0]?.current_avatar || '🦁',
-          current_frame: u.user_stats?.[0]?.current_frame || ''
+          current_frame: u.user_stats?.[0]?.current_frame || '',
+          current_title: u.user_stats?.[0]?.current_title || 'Newcomer',
+          streak_days: u.user_stats?.[0]?.streak_days || 0
         }));
       });
     },
@@ -1349,6 +1420,12 @@ export const supabaseService = {
         if (!user) throw new Error("Session expired");
         return user.id.substring(0, 8).toUpperCase();
       });
+    },
+    getWeeklyChallengeCompletions: async (): Promise<any[]> => {
+      return [];
+    },
+    claimWeeklyChallengeXP: async (challengeId: number, week: number, year: number, xp: number): Promise<void> => {
+      return Promise.resolve();
     },
     getWeeklyRecap: async (dateStr?: string): Promise<any> => {
       return withRetry(async () => {
@@ -1871,6 +1948,33 @@ export const supabaseService = {
           .from('crew_chat')
           .insert([{ crew_id: crewId, user_id: user.id, message }]);
         if (error) handleSupabaseError(error);
+
+        // Notify other crew members
+        try {
+          const { data: members } = await supabase
+            .from('crew_members')
+            .select('user_id')
+            .eq('crew_id', crewId)
+            .eq('status', 'accepted');
+          
+          if (members && members.length > 0) {
+            const { data: sender } = await supabase.from('users').select('username').eq('id', user.id).single();
+            const { data: crew } = await supabase.from('crews').select('name').eq('id', crewId).single();
+            
+            const notifications = members.map(m => ({
+              user_id: m.user_id,
+              type: 'update',
+              category: 'crew',
+              title: `New Message in ${crew?.name || 'Crew'}`,
+              message: `${sender?.username || 'Someone'}: ${message.substring(0, 50)}${message.length > 50 ? '...' : ''}`,
+              data: { crew_id: crewId }
+            }));
+
+            await supabase.from('notifications').insert(notifications);
+          }
+        } catch (err) {
+          console.error('Failed to send crew chat notifications:', err);
+        }
       });
     },
     getCrewFeed: async (crewId: string | number): Promise<any[]> => {
@@ -2044,18 +2148,29 @@ export const supabaseService = {
           if (invite?.crew) {
             try {
               const { data: member } = await supabase.from('users').select('username').eq('id', user.id).single();
-              await supabase.from('notifications').insert([{
-                user_id: invite.crew.founder_id,
-                type: 'update',
-                category: 'crew',
-                title: 'New Crew Member',
-                message: `${member?.username || 'Someone'} joined your crew ${invite.crew.name}!`,
-                data: { crew_id: invite.crew_id, user_id: user.id },
-                is_read: false,
-                created_at: new Date().toISOString()
-              }]);
+              
+              // Notify ALL crew members
+              const { data: members } = await supabase
+                .from('crew_members')
+                .select('user_id')
+                .eq('crew_id', invite.crew_id)
+                .eq('status', 'accepted');
+
+              if (members && members.length > 0) {
+                const notifications = members.map(m => ({
+                  user_id: m.user_id,
+                  type: 'update',
+                  category: 'crew',
+                  title: 'New Crew Member',
+                  message: `${member?.username || 'Someone'} joined your crew ${invite.crew.name}!`,
+                  data: { crew_id: invite.crew_id, user_id: user.id },
+                  is_read: false,
+                  created_at: new Date().toISOString()
+                }));
+                await supabase.from('notifications').insert(notifications);
+              }
             } catch (err) {
-              console.warn('Failed to send crew join notification:', err);
+              console.warn('Failed to send crew join notifications:', err);
             }
           }
         }
@@ -2316,18 +2431,26 @@ export const supabaseService = {
           const otherPlayerId = challenge.sender_id === user.id ? challenge.receiver_id : challenge.sender_id;
           try {
             const { data: finisher } = await supabase.from('users').select('username').eq('id', user.id).single();
-            await supabase.from('notifications').insert([{
-              user_id: otherPlayerId,
+            const resultMessage = challenge.sender_score !== undefined && score !== undefined 
+              ? (score > (challenge.sender_score || 0) ? 'They won!' : 'You won!')
+              : 'See who won!';
+
+            // Notify BOTH players
+            const playersToNotify = [otherPlayerId, user.id];
+            const notifications = playersToNotify.map(pid => ({
+              user_id: pid,
               type: 'update',
               category: 'duels',
               title: 'Duel Finished!',
-              message: `${finisher?.username || 'Your opponent'} finished their turn. See who won!`,
+              message: `${finisher?.username || 'Your opponent'} finished their turn. ${resultMessage}`,
               data: { challenge_id: id },
               is_read: false,
               created_at: new Date().toISOString()
-            }]);
+            }));
+
+            await supabase.from('notifications').insert(notifications);
           } catch (err) {
-            console.warn('Failed to send duel completion notification:', err);
+            console.error('Failed to send duel finish notifications:', err);
           }
 
           if (sScore > rScore) {

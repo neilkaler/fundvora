@@ -77,6 +77,16 @@ service cloud.firestore {
     //   - min_xp: number (optional)
     //   - description: string (optional)
     //
+    // Collection: social_challenge_completions
+    // Document ID: completionId
+    // Fields:
+    //   - user_id: string (required)
+    //   - challenge_id: number (required)
+    //   - week_number: number (required)
+    //   - year: number (required)
+    //   - completed_at: timestamp (optional)
+    //   - xp_claimed: boolean (optional)
+    //
     // ===============================================================
 
     // ===============================================================
@@ -184,6 +194,16 @@ service cloud.firestore {
         (!('description' in data) || (data.description is string && data.description.size() < 500));
     }
 
+    function isValidSocialChallengeCompletion(data) {
+      return hasRequiredFields(['user_id', 'challenge_id', 'week_number', 'year']) &&
+        data.user_id is string &&
+        data.challenge_id is int &&
+        data.week_number is int &&
+        data.year is int &&
+        (!('completed_at' in data) || data.completed_at is timestamp) &&
+        (!('xp_claimed' in data) || data.xp_claimed is bool);
+    }
+
     // ===============================================================
     // Rules
     // ===============================================================
@@ -245,6 +265,13 @@ service cloud.firestore {
       allow read: if isAuthenticated() && (resource.data.user_id == request.auth.uid || resource.data.user_id == 'all');
       allow create: if isAdmin();
       allow update: if isAuthenticated() && resource.data.user_id == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['is_read']);
+      allow delete: if isAdmin();
+    }
+
+    match /social_challenge_completions/{completionId} {
+      allow read: if isAuthenticated() && resource.data.user_id == request.auth.uid;
+      allow create: if isAuthenticated() && isValidSocialChallengeCompletion(request.resource.data) && request.resource.data.user_id == request.auth.uid;
+      allow update: if isAuthenticated() && resource.data.user_id == request.auth.uid && isValidSocialChallengeCompletion(request.resource.data);
       allow delete: if isAdmin();
     }
 

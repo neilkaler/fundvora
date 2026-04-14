@@ -115,6 +115,20 @@
         "created_at": { "type": "string", "format": "date-time" }
       },
       "required": ["user_id", "type", "category", "title", "message"]
+    },
+    "SocialChallengeCompletion": {
+      "title": "SocialChallengeCompletion",
+      "description": "Tracks completion of weekly social challenges.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string" },
+        "challenge_id": { "type": "integer" },
+        "week_number": { "type": "integer" },
+        "year": { "type": "integer" },
+        "completed_at": { "type": "string", "format": "date-time" },
+        "xp_claimed": { "type": "boolean" }
+      },
+      "required": ["user_id", "challenge_id", "week_number", "year"]
     }
   },
   "firestore": {
@@ -125,6 +139,7 @@
     "/friend_requests/{requestId}": { "schema": "FriendRequest", "description": "Friend requests." },
     "/challenges/{challengeId}": { "schema": "Challenge", "description": "Challenges." },
     "/shop_items/{itemId}": { "schema": "ShopItem", "description": "Shop items." },
-    "/notifications/{notificationId}": { "schema": "Notification", "description": "System and user notifications." }
+    "/notifications/{notificationId}": { "schema": "Notification", "description": "System and user notifications." },
+    "/social_challenge_completions/{completionId}": { "schema": "SocialChallengeCompletion", "description": "Weekly challenge completions." }
   }
 }

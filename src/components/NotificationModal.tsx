@@ -17,6 +17,7 @@ import {
   Megaphone
 } from 'lucide-react';
 import { api } from '../services/api';
+import { supabase } from '../lib/supabase';
 import { User, FriendRequest, Challenge, Alert } from '../types';
 import UserAvatar from '../components/Social/UserAvatar';
 import { toast } from 'sonner';
@@ -64,6 +65,30 @@ export default function NotificationModal({ isOpen, onClose, userEmail }: Notifi
   useEffect(() => {
     if (isOpen) {
       fetchNotifications();
+      
+      // Real-time subscription for notifications list
+      const channel = supabase
+        .channel('notifications-list')
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'notifications' },
+          () => fetchNotifications(true)
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'friend_requests' },
+          () => fetchNotifications(true)
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'challenges' },
+          () => fetchNotifications(true)
+        )
+        .subscribe();
+
+      return () => {
+        supabase.removeChannel(channel);
+      };
     }
   }, [isOpen]);
 
@@ -184,9 +209,16 @@ export default function NotificationModal({ isOpen, onClose, userEmail }: Notifi
       // Update cache
       localStorage.setItem('fundvora_notifications_cache', JSON.stringify(formatted));
       localStorage.setItem('fundvora_last_notifications_view', new Date().toISOString());
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error fetching notifications:', err);
-      toast.error('Failed to load notifications');
+      const msg = err.message || String(err);
+      if (msg.includes('Database schema mismatch')) {
+        toast.error('Database tables missing. Please run the SQL setup script provided in the chat.', {
+          duration: 10000
+        });
+      } else {
+        toast.error('Failed to load notifications');
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -315,6 +347,26 @@ export default function NotificationModal({ isOpen, onClose, userEmail }: Notifi
                   <motion.div animate={refreshing ? { rotate: 360 } : {}}>
                     <RotateCw size={20} />
                   </motion.div>
+                </button>
+                <button 
+                  onClick={async () => {
+                    try {
+                      const unread = notifications.filter(n => !n.isRead && typeof n.id === 'number');
+                      if (unread.length === 0) {
+                        toast.info('No unread notifications to mark');
+                        return;
+                      }
+                      await Promise.all(unread.map(n => api.notifications.markAsRead(n.id)));
+                      toast.success('All notifications marked as read');
+                      fetchNotifications(true);
+                    } catch (err) {
+                      toast.error('Failed to mark all as read');
+                    }
+                  }}
+                  className="p-3 rounded-2xl bg-white/5 text-muted-text hover:text-gold transition-all"
+                  title="Mark all as read"
+                >
+                  <Check size={20} />
                 </button>
                 <button 
                   onClick={onClose}

@@ -8,7 +8,8 @@ import { toPng, toBlob } from 'html-to-image';
 import { api } from '../services/api';
 const fundvoraLogo = 'https://humdpngflnkhmcnbhtvg.supabase.co/storage/v1/object/public/public-assets/fundvora.png';
 import { User, FriendRequest, Challenge, UserStats, Transaction, Goal } from '../types';
-import { UserPlus, Check, X, Search, Trophy, Swords, Loader2, RefreshCw, MessageSquare, Sparkles, Brain, Zap, Target, Shield, BarChart3, Clock, Activity, Share2, ArrowUpRight, Copy, Download, Image as ImageIcon, Gift, MessageCircle, Send, Camera, LogOut, Home, Users, Layout, Plus, ShoppingBag, Plane, ShieldAlert, Coins, Lock, Pencil, Settings } from 'lucide-react';
+import { SOCIAL_CHALLENGES, SocialChallenge } from '../constants/socialChallenges';
+import { UserPlus, Check, X, Search, Trophy, Swords, Loader2, RefreshCw, MessageSquare, Sparkles, Brain, Zap, Target, Shield, BarChart3, Clock, Activity, Share2, ArrowUpRight, Copy, Download, Image as ImageIcon, Gift, MessageCircle, Send, Camera, LogOut, Home, Users, Layout, Plus, ShoppingBag, Plane, ShieldAlert, Coins, Lock, Pencil, Settings, Flame, Star } from 'lucide-react';
 import { DUEL_QUESTIONS } from '../constants/duelQuestions';
 import { calculateFinancialMetrics } from '../utils/metrics';
 import UserAvatar from '../components/Social/UserAvatar';
@@ -294,12 +295,15 @@ const WeeklyRecapCard = ({ recap, onClose, currency = '$' }: { recap: any, onClo
   );
 };
 
-const FriendItem = React.memo(({ friend, onChallenge }: { friend: User, onChallenge: (id: string, name: string) => void }) => (
+const FriendItem = React.memo(({ friend, onChallenge, onViewProfile }: { friend: User, onChallenge: (id: string, name: string) => void, onViewProfile: (user: User) => void }) => (
   <div className="p-4 bg-main-text/5 rounded-2xl border border-main-text/5 flex items-center justify-between">
-    <div className="flex items-center gap-4">
+    <div 
+      className="flex items-center gap-4 cursor-pointer group"
+      onClick={() => onViewProfile(friend)}
+    >
       <UserAvatar user={friend} />
       <div>
-        <p className="text-main-text font-medium">{friend.display_name || friend.username}</p>
+        <p className="text-main-text font-medium group-hover:text-gold transition-colors">{friend.display_name || friend.username}</p>
         {friend.display_name && (
           <p className="text-[10px] text-muted-text font-mono">@{friend.username}</p>
         )}
@@ -417,13 +421,20 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<User[]>([]);
+  const [suggestedUsers, setSuggestedUsers] = useState<User[]>([]);
+  const [refreshingSuggested, setRefreshingSuggested] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searching, setSearching] = useState(false);
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
   const [currency, setCurrency] = useState(() => localStorage.getItem('fundvora_currency') || '$');
-  const [referralCode, setReferralCode] = useState('');
+  const [referralCode, setReferralCode] = useState(() => {
+    if (user && user.id) {
+      return String(user.id).substring(0, 8).toUpperCase();
+    }
+    return '';
+  });
   const [weeklyRecap, setWeeklyRecap] = useState<any>({
     savings: 0,
     totalIncome: 0,
@@ -461,6 +472,37 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [editCrewColor, setEditCrewColor] = useState('bg-blue-500');
   const [selectedMemberForAction, setSelectedMemberForAction] = useState<any>(null);
   const [showMemberActionMenu, setShowMemberActionMenu] = useState(false);
+  
+  const [weeklyChallengeCompletions, setWeeklyChallengeCompletions] = useState<any[]>([]);
+  const [currentWeeklyChallenge, setCurrentWeeklyChallenge] = useState<SocialChallenge | null>(null);
+  const [isWeeklyChallengeCompleted, setIsWeeklyChallengeCompleted] = useState(false);
+  const [isClaimingXP, setIsClaimingXP] = useState(false);
+
+  const getWeekNumber = (d: Date) => {
+    const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    date.setUTCDate(date.getUTCDate() + 4 - (date.getUTCDay() || 7));
+    const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+    const weekNo = Math.ceil((((date.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+    return [date.getUTCFullYear(), weekNo];
+  };
+
+  useEffect(() => {
+    const [year, week] = getWeekNumber(new Date());
+    const challengeIndex = week % SOCIAL_CHALLENGES.length;
+    setCurrentWeeklyChallenge(SOCIAL_CHALLENGES[challengeIndex]);
+  }, []);
+
+  useEffect(() => {
+    if (currentWeeklyChallenge && weeklyChallengeCompletions.length > 0) {
+      const [year, week] = getWeekNumber(new Date());
+      const isDone = weeklyChallengeCompletions.some(c => 
+        c.challenge_id === currentWeeklyChallenge.id && 
+        c.week_number === week && 
+        c.year === year
+      );
+      setIsWeeklyChallengeCompleted(isDone);
+    }
+  }, [currentWeeklyChallenge, weeklyChallengeCompletions]);
 
   const handleUpdateCrew = async () => {
     if (!myCrew) return;
@@ -478,6 +520,125 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       toast.error(err.message);
     } finally {
       setCreatingCrew(false);
+    }
+  };
+
+  const checkWeeklyChallengeCondition = () => {
+    if (!currentWeeklyChallenge || !transactions) return false;
+    
+    const now = new Date();
+    // Get start of current week (Sunday)
+    const startOfThisWeek = new Date(now);
+    startOfThisWeek.setDate(now.getDate() - now.getDay());
+    startOfThisWeek.setHours(0, 0, 0, 0);
+    
+    // Get start of last week
+    const startOfLastWeek = new Date(startOfThisWeek);
+    startOfLastWeek.setDate(startOfLastWeek.getDate() - 7);
+    
+    const thisWeekTransactions = transactions.filter(t => new Date(t.date) >= startOfThisWeek);
+    const lastWeekTransactions = transactions.filter(t => {
+      const d = new Date(t.date);
+      return d >= startOfLastWeek && d < startOfThisWeek;
+    });
+
+    const income = thisWeekTransactions.filter(t => t.type === 'income').reduce((sum, t) => sum + t.amount, 0);
+    const expenses = thisWeekTransactions.filter(t => t.type === 'expense').reduce((sum, t) => sum + t.amount, 0);
+    const savings = income - expenses;
+
+    const lastIncome = lastWeekTransactions.filter(t => t.type === 'income').reduce((sum, t) => sum + t.amount, 0);
+    const lastExpenses = lastWeekTransactions.filter(t => t.type === 'expense').reduce((sum, t) => sum + t.amount, 0);
+    const lastSavings = lastIncome - lastExpenses;
+    
+    switch (currentWeeklyChallenge.id) {
+      case 1: // The 20% Lock-In
+        return income > 0 && (savings / income) >= 0.2;
+      case 2: // Stack the Gap
+        return income > 0 && (expenses / income) < 0.8;
+      case 3: // Double Down Week
+        const currentRate = income > 0 ? savings / income : 0;
+        const lastRate = lastIncome > 0 ? lastSavings / lastIncome : 0.1; 
+        return currentRate >= (lastRate * 2);
+      case 4: // Food Check
+        const foodExpenses = thisWeekTransactions.filter(t => t.category?.toLowerCase() === 'food').reduce((sum, t) => sum + t.amount, 0);
+        return expenses > 0 && (foodExpenses / expenses) <= 0.25;
+      case 5: // Cook or Cut
+        const foodThis = thisWeekTransactions.filter(t => t.category?.toLowerCase() === 'food').reduce((sum, t) => sum + t.amount, 0);
+        const foodLast = lastWeekTransactions.filter(t => t.category?.toLowerCase() === 'food').reduce((sum, t) => sum + t.amount, 0);
+        if (foodLast === 0) return false;
+        return (foodThis / foodLast) <= 0.8;
+      case 6: // Fun on a Budget
+        const entExpenses = thisWeekTransactions.filter(t => t.category?.toLowerCase() === 'entertainment').reduce((sum, t) => sum + t.amount, 0);
+        return expenses > 0 && (entExpenses / expenses) <= 0.15;
+      case 7: // Entertainment Freeze
+        const entThis = thisWeekTransactions.filter(t => t.category?.toLowerCase() === 'entertainment').reduce((sum, t) => sum + t.amount, 0);
+        const entLast = lastWeekTransactions.filter(t => t.category?.toLowerCase() === 'entertainment').reduce((sum, t) => sum + t.amount, 0);
+        if (entLast === 0) return false;
+        return (entThis / entLast) <= 0.5;
+      case 8: // Move Smarter
+        const transExpenses = thisWeekTransactions.filter(t => t.category?.toLowerCase() === 'transport').reduce((sum, t) => sum + t.amount, 0);
+        return expenses > 0 && (transExpenses / expenses) <= 0.2;
+      case 9: // The Shopping Pause
+        const shopExpenses = thisWeekTransactions.filter(t => t.category?.toLowerCase() === 'shopping').reduce((sum, t) => sum + t.amount, 0);
+        return expenses > 0 && (shopExpenses / expenses) <= 0.2;
+      case 10: // The Shrink Challenge
+        const shopThis = thisWeekTransactions.filter(t => t.category?.toLowerCase() === 'shopping').reduce((sum, t) => sum + t.amount, 0);
+        const shopLast = lastWeekTransactions.filter(t => t.category?.toLowerCase() === 'shopping').reduce((sum, t) => sum + t.amount, 0);
+        if (shopLast === 0) return false;
+        return (shopThis / shopLast) <= 0.75;
+      case 12: // Invest in Yourself
+        const eduExpenses = thisWeekTransactions.filter(t => t.category?.toLowerCase() === 'education').reduce((sum, t) => sum + t.amount, 0);
+        return expenses > 0 && (eduExpenses / expenses) >= 0.05;
+      case 13: // Education First
+        const eduSpend = thisWeekTransactions.filter(t => t.category?.toLowerCase() === 'education').reduce((sum, t) => sum + t.amount, 0);
+        const entSpend = thisWeekTransactions.filter(t => t.category?.toLowerCase() === 'entertainment').reduce((sum, t) => sum + t.amount, 0);
+        return eduSpend > entSpend;
+      case 14: // Multi-Stream Week
+        const incomeCats = new Set(thisWeekTransactions.filter(t => t.type === 'income').map(t => t.category));
+        return incomeCats.size >= 2;
+      case 15: // Side Hustle Boost
+        const sideIncome = thisWeekTransactions.filter(t => t.category?.toLowerCase() === 'side hustle').reduce((sum, t) => sum + t.amount, 0);
+        return sideIncome > 0;
+      case 16: // Side Hustle Ratio
+        const sideInc = thisWeekTransactions.filter(t => t.category?.toLowerCase() === 'side hustle').reduce((sum, t) => sum + t.amount, 0);
+        return income > 0 && (sideInc / income) >= 0.2;
+      case 18: // Log Streak
+        const daysWithLogs = new Set(thisWeekTransactions.map(t => new Date(t.date).toDateString()));
+        return daysWithLogs.size >= 7;
+      case 21: // The Full Balance
+        if (expenses === 0) return false;
+        const categories = [...new Set(thisWeekTransactions.filter(t => t.type === 'expense').map(t => t.category))];
+        return categories.every(cat => {
+          const catSpend = thisWeekTransactions.filter(t => t.category === cat).reduce((sum, t) => sum + t.amount, 0);
+          return (catSpend / expenses) <= 0.4;
+        });
+      case 23: // Income Up, Expenses Down
+        return income > lastIncome && expenses < lastExpenses;
+      default:
+        return false;
+    }
+  };
+
+  const handleClaimWeeklyChallengeXP = async () => {
+    if (!currentWeeklyChallenge || isWeeklyChallengeCompleted || isClaimingXP) return;
+    
+    const isMet = checkWeeklyChallengeCondition();
+    if (!isMet) {
+      toast.error("You haven't met the win condition for this challenge yet!");
+      return;
+    }
+
+    setIsClaimingXP(true);
+    try {
+      const [year, week] = getWeekNumber(new Date());
+      await api.social.claimWeeklyChallengeXP(currentWeeklyChallenge.id, week, year, currentWeeklyChallenge.xpReward);
+      toast.success(`Challenge Completed! Claimed ${currentWeeklyChallenge.xpReward} XP!`);
+      setIsWeeklyChallengeCompleted(true);
+      onRefresh();
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setIsClaimingXP(false);
     }
   };
 
@@ -625,16 +786,29 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     return () => clearInterval(interval);
   }, [user, transactions]);
 
+  const fetchSuggestedUsers = async () => {
+    setRefreshingSuggested(true);
+    try {
+      const results = await api.social.getSuggestedUsers();
+      setSuggestedUsers(results);
+    } catch (err) {
+      console.error('Error fetching suggested users:', err);
+    } finally {
+      setRefreshingSuggested(false);
+    }
+  };
+
   const fetchCoreSocialData = async (silent = false) => {
     if (!user) return;
     if (!silent) setRefreshing(true);
     try {
-      const [fResult, rResult, sResult, cResult, ciResult] = await Promise.allSettled([
+      const [fResult, rResult, sResult, cResult, ciResult, wccResult] = await Promise.allSettled([
         api.social.getFriends(),
         api.social.getRequests(),
         api.social.getSentRequests(),
         api.challenges.list(),
-        api.social.getCrewInvites()
+        api.social.getCrewInvites(),
+        api.social.getWeeklyChallengeCompletions()
       ]);
       
       if (fResult.status === 'fulfilled') setFriends(fResult.value);
@@ -642,6 +816,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       if (sResult.status === 'fulfilled') setSentRequests(sResult.value);
       if (cResult.status === 'fulfilled') setChallenges(cResult.value);
       if (ciResult.status === 'fulfilled') setCrewInvites(ciResult.value);
+      if (wccResult.status === 'fulfilled') setWeeklyChallengeCompletions(wccResult.value);
     } catch (err) {
       console.error('Error fetching core social data:', err);
     } finally {
@@ -654,18 +829,21 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     setLoadingCrews(true);
     try {
       console.log('Fetching static social data...');
-      const [refResult, recapResult, myCrewResult, statsResult, invResult] = await Promise.allSettled([
-        api.social.getReferralCode(),
+      const [recapResult, myCrewResult, statsResult, invResult, suggestedResult] = await Promise.allSettled([
         api.social.getWeeklyRecap(new Date().toISOString()),
         api.social.getMyCrew(),
         api.userStats.get(),
-        api.shop.getInventory()
+        api.shop.getInventory(),
+        api.social.getSuggestedUsers()
       ]);
       
-      if (refResult.status === 'fulfilled') setReferralCode(refResult.value);
       if (recapResult.status === 'fulfilled' && recapResult.value) {
         console.log('Weekly Recap Data Received:', recapResult.value);
         setWeeklyRecap(recapResult.value);
+      }
+      
+      if (suggestedResult.status === 'fulfilled') {
+        setSuggestedUsers(suggestedResult.value);
       }
       
 
@@ -751,10 +929,12 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
 
   // Debounced search effect
   useEffect(() => {
-    if (searchQuery.length < 2) {
+    if (searchQuery.length === 0) {
       setSearchResults([]);
       return;
     }
+
+    if (searchQuery.length < 2) return;
 
     if (searchTimeoutRef.current) {
       clearTimeout(searchTimeoutRef.current);
@@ -770,16 +950,26 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       } finally {
         setSearching(false);
       }
-    }, 400);
+    }, 400); // Increased debounce to 400ms for better performance
 
     return () => {
       if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
     };
   }, [searchQuery]);
 
-  const handleSearch = (e: React.FormEvent) => {
+  const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Search is already handled by the debounced effect
+    if (searchQuery.length < 1) return;
+    
+    setSearching(true);
+    try {
+      const results = await api.social.searchUsers(searchQuery);
+      setSearchResults(results);
+    } catch (err) {
+      console.error('Search error:', err);
+    } finally {
+      setSearching(false);
+    }
   };
 
   const sendFriendRequest = async (userId: string) => {
@@ -2088,12 +2278,17 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               )}
               
               {selectedUserProfile.current_title && (
-                <div className="px-4 py-1 bg-gold/10 border border-gold/20 rounded-full mb-6">
+                <div className="px-4 py-1 bg-gold/10 border border-gold/20 rounded-full mb-4">
                   <span className="text-[10px] font-black text-gold uppercase tracking-[0.2em]">
                     {selectedUserProfile.current_title}
                   </span>
                 </div>
               )}
+
+              <div className="flex items-center gap-2 mb-6 bg-orange-500/10 px-4 py-2 rounded-2xl border border-orange-500/20">
+                <Flame className="text-orange-500" size={18} />
+                <span className="text-main-text font-bold">{(selectedUserProfile as any).streak_days || 0} Day Streak</span>
+              </div>
 
               <div className="w-full space-y-4">
                 <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
@@ -2162,27 +2357,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                       toast.success('Code copied to clipboard!');
                     }}
                     className="bg-gold/10 text-gold border border-gold/20 px-4 py-2 rounded-xl font-bold text-xs hover:bg-gold/20 transition-colors"
-                  >
-                    Copy
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-muted-text uppercase tracking-widest mb-2 block">Your Referral Link</label>
-                <div className="flex gap-2">
-                  <input 
-                    type="text" 
-                    readOnly 
-                    value={`${window.location.origin}?ref=${referralCode}`}
-                    className="flex-1 bg-main-text/5 border border-main-text/10 rounded-xl px-4 py-2 text-xs text-muted-text focus:outline-none"
-                  />
-                  <button 
-                    onClick={() => {
-                      navigator.clipboard.writeText(`${window.location.origin}?ref=${referralCode}`);
-                      toast.success('Link copied to clipboard!');
-                    }}
-                    className="bg-gold text-navy-900 px-4 py-2 rounded-xl font-bold text-xs hover:opacity-90"
                   >
                     Copy
                   </button>
@@ -2564,34 +2738,154 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               </form>
 
               {searchResults.length > 0 ? (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   {searchResults.map(user => (
-                    <div key={user.id} className="flex items-center justify-between p-4 bg-main-text/5 rounded-2xl border border-main-text/5">
-                      <div 
-                        className="flex items-center gap-4 cursor-pointer group"
-                        onClick={() => setSelectedUserProfile(user)}
-                      >
-                        <UserAvatar user={user} />
+                    <div 
+                      key={user.id} 
+                      className="flex items-center justify-between p-5 bg-main-text/5 rounded-[2rem] border border-white/5 hover:bg-white/10 transition-all group cursor-pointer"
+                      onClick={() => setSelectedUserProfile(user)}
+                    >
+                      <div className="flex items-center gap-5">
+                        <div className="relative">
+                          <UserAvatar user={user} size="md" />
+                          <div className="absolute -bottom-1 -right-1 bg-orange-500 rounded-full p-1 border-2 border-navy-900">
+                            <Flame size={10} className="text-white" />
+                          </div>
+                        </div>
                         <div>
-                          <p className="text-main-text font-medium group-hover:text-gold transition-colors">{user.username}</p>
-                          {user.current_title && (
-                            <p className="text-[10px] text-gold font-bold uppercase tracking-widest">{user.current_title}</p>
-                          )}
+                          <div className="flex items-center gap-2 mb-0.5">
+                            <p className="text-main-text font-bold group-hover:text-gold transition-colors text-lg">
+                              {user.display_name || user.username}
+                            </p>
+                            {user.display_name && (
+                              <span className="text-[10px] text-muted-text font-mono">@{user.username}</span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-3">
+                            {user.current_title && (
+                              <span className="text-[10px] text-gold font-black uppercase tracking-[0.2em] bg-gold/10 px-2 py-0.5 rounded">
+                                {user.current_title}
+                              </span>
+                            )}
+                            <div className="flex items-center gap-1 text-orange-500 font-bold text-xs">
+                              <Flame size={12} />
+                              <span>{user.streak_days || 0}d</span>
+                            </div>
+                          </div>
                         </div>
                       </div>
-                      <button
-                        onClick={() => sendFriendRequest(String(user.id))}
-                        disabled={actionLoading[user.id]}
-                        className="flex items-center gap-2 text-xs font-bold bg-main-text/10 hover:bg-gold hover:text-navy-900 px-4 py-2 rounded-lg transition-all text-main-text hover:text-navy-900 disabled:opacity-50"
-                      >
-                        {actionLoading[user.id] ? <Loader2 className="animate-spin" size={14} /> : <UserPlus size={14} />}
-                        Add Friend
-                      </button>
+                      <div className="flex items-center gap-2">
+                        {friends.some(f => f.id === user.id) ? (
+                          <span className="text-[10px] font-bold text-emerald-400 bg-emerald-400/10 px-3 py-1.5 rounded-lg border border-emerald-400/20 flex items-center gap-1">
+                            <Check size={10} />
+                            FRIEND
+                          </span>
+                        ) : sentRequests.some(r => r.receiver_id === user.id) ? (
+                          <span className="text-[10px] font-bold text-gold bg-gold/10 px-3 py-1.5 rounded-lg border border-gold/20 flex items-center gap-1">
+                            <Clock size={10} />
+                            SENT
+                          </span>
+                        ) : requests.some(r => r.sender_id === user.id) ? (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const req = requests.find(r => r.sender_id === user.id);
+                              if (req) respondToRequest(String(req.id), 'accepted');
+                            }}
+                            className="text-[10px] font-bold bg-emerald-500 text-white px-3 py-1.5 rounded-lg hover:bg-emerald-600 transition-all"
+                          >
+                            ACCEPT
+                          </button>
+                        ) : (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              sendFriendRequest(String(user.id));
+                            }}
+                            disabled={actionLoading[user.id]}
+                            className="flex items-center gap-2 text-xs font-bold bg-gold text-navy-900 px-5 py-3 rounded-xl transition-all hover:scale-105 active:scale-95 disabled:opacity-50 shadow-lg shadow-gold/20"
+                          >
+                            {actionLoading[user.id] ? <Loader2 className="animate-spin" size={16} /> : <UserPlus size={16} />}
+                            Add
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
-              ) : searchQuery.length >= 1 && !searching && (
-                <p className="text-muted-text text-sm text-center py-4">No users found matching "{searchQuery}"</p>
+              ) : searchQuery.length >= 1 && !searching ? (
+                <div className="text-center py-8">
+                  <p className="text-muted-text text-sm mb-2">No users found matching "{searchQuery}"</p>
+                  <p className="text-[10px] text-muted-text uppercase tracking-widest">Try searching for a full username or a different name</p>
+                </div>
+              ) : suggestedUsers.length > 0 && !searching && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <Sparkles size={14} className="text-gold" />
+                      <p className="text-[10px] text-gold font-bold uppercase tracking-widest">Suggested Users</p>
+                    </div>
+                    <button 
+                      onClick={fetchSuggestedUsers}
+                      disabled={refreshingSuggested}
+                      className="text-muted-text hover:text-gold transition-colors p-1"
+                    >
+                      <RefreshCw size={12} className={refreshingSuggested ? "animate-spin" : ""} />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {suggestedUsers.map(user => (
+                      <div 
+                        key={user.id} 
+                        className="flex items-center justify-between p-4 bg-main-text/5 rounded-2xl border border-white/5 hover:bg-white/10 transition-all group cursor-pointer"
+                        onClick={() => setSelectedUserProfile(user)}
+                      >
+                        <div className="flex items-center gap-3">
+                          <UserAvatar user={user} size="sm" />
+                          <div>
+                            <p className="text-main-text font-bold text-sm group-hover:text-gold transition-colors truncate max-w-[100px]">
+                              {user.display_name || user.username}
+                            </p>
+                            <p className="text-[9px] text-muted-text font-mono">@{user.username}</p>
+                          </div>
+                        </div>
+                          <div className="flex items-center gap-2">
+                            {friends.some(f => f.id === user.id) ? (
+                              <div className="w-8 h-8 rounded-lg bg-emerald-400/10 text-emerald-400 flex items-center justify-center border border-emerald-400/20">
+                                <Check size={14} />
+                              </div>
+                            ) : sentRequests.some(r => r.receiver_id === user.id) ? (
+                              <div className="w-8 h-8 rounded-lg bg-gold/10 text-gold flex items-center justify-center border border-gold/20">
+                                <Clock size={14} />
+                              </div>
+                            ) : requests.some(r => r.sender_id === user.id) ? (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const req = requests.find(r => r.sender_id === user.id);
+                                  if (req) respondToRequest(String(req.id), 'accepted');
+                                }}
+                                className="w-8 h-8 rounded-lg bg-emerald-500 text-white flex items-center justify-center hover:bg-emerald-600 transition-all"
+                              >
+                                <Check size={14} />
+                              </button>
+                            ) : (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  sendFriendRequest(String(user.id));
+                                }}
+                                disabled={actionLoading[user.id]}
+                                className="p-2 rounded-lg bg-gold/10 text-gold hover:bg-gold hover:text-navy-900 transition-all disabled:opacity-50"
+                              >
+                                {actionLoading[user.id] ? <Loader2 className="animate-spin" size={14} /> : <UserPlus size={14} />}
+                              </button>
+                            )}
+                          </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
             </section>
 
@@ -2626,6 +2920,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                       key={friend.id} 
                       friend={friend} 
                       onChallenge={(id, name) => setChallengeSelector({ friendId: id, friendName: name })} 
+                      onViewProfile={(user) => setSelectedUserProfile(user)}
                     />
                   ))}
                 </div>
@@ -2635,6 +2930,54 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
 
           {/* Right Column: Requests & Challenges */}
           <div className="space-y-8">
+            {/* Weekly Social Challenge */}
+            {currentWeeklyChallenge && (
+              <section className="glass-gold rounded-[2rem] p-6 relative overflow-hidden border-2 border-gold/30 shadow-lg group">
+                <div className="absolute -top-10 -right-10 w-32 h-32 bg-gold/10 rounded-full blur-2xl group-hover:bg-gold/20 transition-all" />
+                
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="p-2 bg-gold/20 rounded-xl text-gold">
+                    <Star size={20} className="fill-gold" />
+                  </div>
+                  <div>
+                    <h3 className="text-xs font-black text-gold uppercase tracking-[0.2em]">Weekly Social Challenge</h3>
+                    <p className="text-[10px] text-muted-text font-bold uppercase tracking-widest">Week {getWeekNumber(new Date())[1]}</p>
+                  </div>
+                </div>
+
+                <div className="space-y-4 relative z-10">
+                  <div>
+                    <h4 className="text-xl font-display font-bold text-main-text mb-1">{currentWeeklyChallenge.title}</h4>
+                    <p className="text-sm text-muted-text leading-relaxed">{currentWeeklyChallenge.description}</p>
+                  </div>
+
+                  <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest">Win Condition</span>
+                      <span className="text-[10px] font-bold text-gold uppercase tracking-widest">{currentWeeklyChallenge.xpReward} XP</span>
+                    </div>
+                    <p className="text-xs text-main-text font-medium">{currentWeeklyChallenge.winCondition}</p>
+                  </div>
+
+                  {isWeeklyChallengeCompleted ? (
+                    <div className="w-full py-3 rounded-xl bg-emerald-500/20 text-emerald-400 font-bold text-sm flex items-center justify-center gap-2 border border-emerald-500/30">
+                      <Check size={18} />
+                      Challenge Completed
+                    </div>
+                  ) : (
+                    <button
+                      onClick={handleClaimWeeklyChallengeXP}
+                      disabled={isClaimingXP}
+                      className="w-full py-3 rounded-xl bg-gold text-navy-900 font-bold text-sm hover:bg-gold/90 transition-all shadow-lg shadow-gold/20 flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      {isClaimingXP ? <Loader2 className="animate-spin" size={18} /> : <Zap size={18} className="fill-navy-900" />}
+                      Claim {currentWeeklyChallenge.xpReward} XP
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
+
             {/* Pending Requests */}
             <section className="glass rounded-3xl p-6">
               <h2 className="text-xl font-bold text-main-text mb-4 flex items-center gap-2">

@@ -6,6 +6,7 @@ export interface User {
   current_avatar?: string;
   current_frame?: string;
   current_title?: string;
+  streak_days?: number;
   crew?: { name: string; tag: string } | null;
   user_type?: 'regular' | 'crew_user';
 }

@@ -26,17 +26,22 @@ import {
 } from 'lucide-react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { toast } from 'sonner';
 import { Badge, UserStats, Transaction, Goal, FriendRequest, Challenge, Alert } from '../types';
 import StarBackground from './StarBackground';
 import UserAvatar from './Social/UserAvatar';
 const fundvoraLogo = 'https://humdpngflnkhmcnbhtvg.supabase.co/storage/v1/object/public/public-assets/fundvora.png';
 import { api } from '../services/api';
+import { supabase } from '../lib/supabase';
 import NotificationModal from './NotificationModal';
 
 function NotificationBadge() {
   const [hasUnread, setHasUnread] = React.useState(false);
+  const [schemaErrorDetected, setSchemaErrorDetected] = React.useState(false);
 
   React.useEffect(() => {
+    let isMounted = true;
+
     const checkNotifications = async () => {
       try {
         const [requests, challenges, invites, customNotifications] = await Promise.all([
@@ -45,6 +50,8 @@ function NotificationBadge() {
           api.social.getCrewInvites(),
           api.notifications.list()
         ]);
+
+        if (!isMounted) return;
 
         const lastViewed = localStorage.getItem('fundvora_last_notifications_view');
         const lastViewedDate = lastViewed ? new Date(lastViewed) : new Date(0);
@@ -57,14 +64,59 @@ function NotificationBadge() {
         ].some(item => new Date(item.created_at || item.timestamp) > lastViewedDate);
 
         setHasUnread(hasNew);
-      } catch (err) {
-        console.warn('Failed to check notifications:', err);
+        setSchemaErrorDetected(false);
+      } catch (err: any) {
+        const msg = err.message || String(err);
+        if (msg.includes('Database schema mismatch')) {
+          if (!schemaErrorDetected) {
+            console.error('Schema mismatch detected:', msg);
+            toast.error('Database setup required. Please run the SQL setup script provided in the chat.', {
+              duration: 10000,
+              id: 'schema-mismatch-toast'
+            });
+            setSchemaErrorDetected(true);
+          }
+        } else {
+          console.warn('Failed to check notifications:', err);
+        }
       }
     };
 
     checkNotifications();
-    const interval = setInterval(checkNotifications, 60000); // Check every minute
-    return () => clearInterval(interval);
+
+    // Set up real-time subscription for notifications
+    const channel = supabase
+      .channel('notifications-badge')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'notifications' },
+        () => {
+          checkNotifications();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'friend_requests' },
+        () => {
+          checkNotifications();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'challenges' },
+        () => {
+          checkNotifications();
+        }
+      )
+      .subscribe();
+
+    const interval = setInterval(checkNotifications, 30000); // Fallback check every 30s
+    
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   if (!hasUnread) return null;
@@ -163,7 +215,7 @@ export default function Layout({ children, user, userStats, onLogout, isPremium 
           </LayoutGroup>
         </nav>
 
-        <div className="p-4 space-y-2 mt-4 border-t border-black/40">
+        <div className="p-4 space-y-2 mt-8 border-t border-black/40">
           <div className="flex items-center space-x-3 px-4 py-3 mb-2 relative group cursor-pointer" onClick={() => handleNavigate('profile')}>
             <UserAvatar 
               user={{

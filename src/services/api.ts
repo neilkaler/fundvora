@@ -1,6 +1,7 @@
 import { AuthResponse, Goal, Transaction, User, Alert, Badge, UserStats, FriendRequest, Challenge, ShopItem } from "../types";
 import { supabaseService } from "./supabaseService";
 import { safeFetch } from "./fetchUtils";
+import { firebaseSocialService } from "./firebaseSocialService";
 
 const API_BASE = "/api";
 
@@ -346,6 +347,11 @@ export const api = {
       const res = await safeFetch(`${API_BASE}/users/search?q=${encodeURIComponent(query)}`, { headers: getHeaders() });
       return handleResponse(res);
     },
+    getSuggestedUsers: async (): Promise<User[]> => {
+      if (isSupabaseConfigured) return supabaseService.social.getSuggestedUsers();
+      const res = await safeFetch(`${API_BASE}/users/suggested`, { headers: getHeaders() });
+      return handleResponse(res);
+    },
     getFriends: async (): Promise<User[]> => {
       if (isSupabaseConfigured) return supabaseService.social.getFriends();
       const res = await safeFetch(`${API_BASE}/friends`, { headers: getHeaders() });
@@ -394,6 +400,30 @@ export const api = {
       });
       const data = await handleResponse(res);
       return data.code;
+    },
+    getWeeklyChallengeCompletions: async (): Promise<any[]> => {
+      try {
+        return await firebaseSocialService.getWeeklyChallengeCompletions();
+      } catch (e) {
+        console.warn("Firebase fetch failed, falling back to API", e);
+        if (isSupabaseConfigured) return supabaseService.social.getWeeklyChallengeCompletions();
+        const res = await safeFetch(`${API_BASE}/social/weekly-challenges`, { headers: getHeaders() });
+        return handleResponse(res);
+      }
+    },
+    claimWeeklyChallengeXP: async (challengeId: number, week: number, year: number, xp: number): Promise<void> => {
+      try {
+        await firebaseSocialService.claimWeeklyChallengeXP(challengeId, week, year, xp);
+      } catch (e) {
+        console.warn("Firebase claim failed, falling back to API", e);
+        if (isSupabaseConfigured) return supabaseService.social.claimWeeklyChallengeXP(challengeId, week, year, xp);
+        const res = await safeFetch(`${API_BASE}/social/weekly-challenges/claim`, {
+          method: "POST",
+          headers: getHeaders(true),
+          body: JSON.stringify({ challengeId, week, year, xp }),
+        });
+        return handleResponse(res);
+      }
     },
     getWeeklyRecap: async (date?: string): Promise<any> => {
       if (isSupabaseConfigured) return supabaseService.social.getWeeklyRecap(date);

@@ -32,6 +32,7 @@ import { useInView, useScroll, useTransform } from 'motion/react';
 const fundvoraLogo = 'https://humdpngflnkhmcnbhtvg.supabase.co/storage/v1/object/public/public-assets/fundvora.png';
 const dashboardPreview = 'https://humdpngflnkhmcnbhtvg.supabase.co/storage/v1/object/public/public-assets/dashboard_preview.png';
 import { clsx } from 'clsx';
+import ContactModal from '../components/ContactModal';
 
 interface LandingPageProps {
   onGetStarted: () => void;
@@ -42,6 +43,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
   const { scrollY } = useScroll();
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+  const [showContactModal, setShowContactModal] = useState(false);
   
   // Header transformations
   const headerWidth = useTransform(scrollY, [0, 150], ["100%", "70%"]);
@@ -458,7 +460,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
             </button>
           </motion.div>
 
-          {/* Institutions Plan */}
+          {/* Contact Us Plan */}
           <motion.div 
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -467,7 +469,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
             className="glass p-10 rounded-[40px] border border-main-text/5 flex flex-col"
           >
             <div className="mb-8">
-              <h3 className="text-2xl font-bold text-main-text mb-2">Institutions</h3>
+              <h3 className="text-2xl font-bold text-main-text mb-2">Contact Us</h3>
               <p className="text-muted-text text-sm">For schools and organizations.</p>
             </div>
             <div className="mb-8">
@@ -489,6 +491,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
               ))}
             </div>
             <button 
+              onClick={() => setShowContactModal(true)}
               className="w-full py-4 rounded-2xl border border-gold/20 text-gold font-bold hover:bg-gold/5 transition-all"
             >
               Contact Us
@@ -677,13 +680,13 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
             >
               <Instagram size={18} />
             </a>
-            <a 
-              href="#" 
+            <button 
+              onClick={() => setShowContactModal(true)}
               className="w-10 h-10 rounded-xl bg-main-text/5 flex items-center justify-center text-muted-text hover:text-gold hover:bg-gold/10 transition-all"
               title="Email"
             >
               <Mail size={18} />
-            </a>
+            </button>
           </div>
 
           {/* Row 2 Right: Copyright */}
@@ -692,6 +695,10 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
           </div>
         </div>
       </footer>
+      <ContactModal 
+        isOpen={showContactModal} 
+        onClose={() => setShowContactModal(false)} 
+      />
     </div>
   );
 }

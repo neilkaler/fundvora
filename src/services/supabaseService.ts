@@ -1180,7 +1180,7 @@ export const supabaseService = {
             user_stats(current_avatar, current_frame, current_title, streak_days),
             crew_members!left(crew_id, status, crews(name, tag))
           `)
-          .or(`username.ilike.%${q}%,display_name.ilike.%${q}%`)
+          .or(`username.ilike.%${q}%,display_name.ilike.%${q}%,email.ilike.%${q}%`)
           .neq('id', currentUser?.id)
           .limit(50);
         
@@ -1422,10 +1422,57 @@ export const supabaseService = {
       });
     },
     getWeeklyChallengeCompletions: async (): Promise<any[]> => {
-      return [];
+      return withRetry(async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return [];
+        
+        try {
+          const { data, error } = await supabase
+            .from('social_challenge_completions')
+            .select('*')
+            .eq('user_id', user.id);
+          
+          if (error) {
+            console.warn('Supabase getWeeklyChallengeCompletions failed:', error.message);
+            return [];
+          }
+          return data || [];
+        } catch (e) {
+          return [];
+        }
+      });
     },
     claimWeeklyChallengeXP: async (challengeId: number, week: number, year: number, xp: number): Promise<void> => {
-      return Promise.resolve();
+      return withRetry(async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) throw new Error("Session expired");
+        
+        // 1. Award XP
+        const { data: stats } = await supabase
+          .from('user_stats')
+          .select('xp')
+          .eq('user_id', user.id)
+          .single();
+        
+        const currentXP = stats?.xp || 0;
+        await supabase
+          .from('user_stats')
+          .update({ xp: currentXP + xp })
+          .eq('user_id', user.id);
+        
+        // 2. Record completion if table exists
+        try {
+          await supabase.from('social_challenge_completions').insert({
+            user_id: user.id,
+            challenge_id: challengeId,
+            week_number: week,
+            year: year,
+            xp_claimed: true
+          });
+        } catch (e) {
+          console.warn('Could not record completion in Supabase (table might be missing):', e);
+        }
+      });
     },
     getWeeklyRecap: async (dateStr?: string): Promise<any> => {
       return withRetry(async () => {
@@ -1602,7 +1649,7 @@ export const supabaseService = {
         });
       });
     },
-    createCrew: async (name: string, tag: string, motto: string, badge_url?: string, banner_url?: string): Promise<void> => {
+    createCrew: async (name: string, tag: string, motto: string, badge_url?: string, banner_url?: string, is_private?: boolean): Promise<void> => {
       return withRetry(async () => {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error("Session expired");
@@ -1650,7 +1697,8 @@ export const supabaseService = {
             motto, 
             founder_id: user.id, 
             badge_url: badge_url || '🛡️',
-            banner_url: banner_url || ''
+            banner_url: banner_url || '',
+            is_private: is_private || false
           }])
           .select()
           .single();
@@ -1870,12 +1918,14 @@ export const supabaseService = {
               ...m.crews,
               userRole: m.role,
               members: (m.crews.members || [])
-                .filter((mem: any) => mem.status === 'accepted')
+                .filter((mem: any) => mem.status === 'accepted' || mem.status === 'pending')
                 .map((mem: any) => ({
                   ...mem,
                   user: mem.user ? {
                     ...mem.user,
-                    current_avatar: mem.user.current_avatar || mem.user.user_stats?.[0]?.current_avatar
+                    current_avatar: mem.user.current_avatar || mem.user.user_stats?.[0]?.current_avatar,
+                    current_frame: mem.user.current_frame || mem.user.user_stats?.[0]?.current_frame,
+                    current_title: mem.user.current_title || mem.user.user_stats?.[0]?.current_title
                   } : null
                 }))
             };
@@ -2205,19 +2255,53 @@ export const supabaseService = {
         }
       });
     },
+    acceptJoinRequest: async (crewId: string, userId: string): Promise<void> => {
+      return withRetry(async () => {
+        const { error } = await supabase
+          .from('crew_members')
+          .update({ status: 'accepted' })
+          .eq('crew_id', crewId)
+          .eq('user_id', userId);
+        
+        if (error) handleSupabaseError(error);
+        
+        // Update user type
+        await supabase.from('users').update({ user_type: 'crew_user' }).eq('id', userId);
+      });
+    },
+    declineJoinRequest: async (crewId: string, userId: string): Promise<void> => {
+      return withRetry(async () => {
+        const { error } = await supabase
+          .from('crew_members')
+          .delete()
+          .eq('crew_id', crewId)
+          .eq('user_id', userId);
+        
+        if (error) handleSupabaseError(error);
+      });
+    },
     joinCrew: async (crew_id: string): Promise<void> => {
       return withRetry(async () => {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error("Session expired");
+
+        // Check if crew is private
+        const { data: crew } = await supabase.from('crews').select('is_private').eq('id', crew_id).single();
+        const status = crew?.is_private ? 'pending' : 'accepted';
+
         const { error } = await supabase
           .from('crew_members')
-          .insert([{ crew_id, user_id: user.id, role: 'member', status: 'accepted' }]);
+          .insert([{ crew_id, user_id: user.id, role: 'member', status }]);
+        
         if (error) {
           if (error.code === '23505') return; // Already a member
           handleSupabaseError(error);
         }
-        // Update user type
-        await supabase.from('users').update({ user_type: 'crew_user' }).eq('id', user.id);
+
+        if (status === 'accepted') {
+          // Update user type
+          await supabase.from('users').update({ user_type: 'crew_user' }).eq('id', user.id);
+        }
       });
     },
     deleteCrewByTag: async (tag: string): Promise<void> => {

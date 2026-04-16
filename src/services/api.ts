@@ -414,6 +414,16 @@ export const api = {
     claimWeeklyChallengeXP: async (challengeId: number, week: number, year: number, xp: number): Promise<void> => {
       try {
         await firebaseSocialService.claimWeeklyChallengeXP(challengeId, week, year, xp);
+        
+        // Also award XP in Supabase if configured
+        if (isSupabaseConfigured) {
+          try {
+            const stats = await supabaseService.userStats.get();
+            await supabaseService.userStats.update({ xp: (stats.xp || 0) + xp });
+          } catch (xpErr) {
+            console.error("Failed to award XP in Supabase:", xpErr);
+          }
+        }
       } catch (e) {
         console.warn("Firebase claim failed, falling back to API", e);
         if (isSupabaseConfigured) return supabaseService.social.claimWeeklyChallengeXP(challengeId, week, year, xp);
@@ -486,12 +496,12 @@ export const api = {
       });
       return handleResponse(res);
     },
-    createCrew: async (name: string, tag: string, motto: string, badge_url?: string, banner_url?: string): Promise<void> => {
-      if (isSupabaseConfigured) return supabaseService.social.createCrew(name, tag, motto, badge_url, banner_url);
+    createCrew: async (name: string, tag: string, motto: string, badge_url?: string, banner_url?: string, is_private?: boolean): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.social.createCrew(name, tag, motto, badge_url, banner_url, is_private);
       const res = await safeFetch(`${API_BASE}/social/crews`, {
         method: "POST",
         headers: getHeaders(true),
-        body: JSON.stringify({ name, tag, motto, badge_url, banner_url }),
+        body: JSON.stringify({ name, tag, motto, badge_url, banner_url, is_private }),
       });
       return handleResponse(res);
     },
@@ -523,6 +533,14 @@ export const api = {
         body: JSON.stringify({ crew_id: crewId, user_id: userId }),
       });
       return handleResponse(res);
+    },
+    acceptJoinRequest: async (crewId: string | number, userId: string | number): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.social.acceptJoinRequest(crewId as string, userId as string);
+      return Promise.resolve();
+    },
+    declineJoinRequest: async (crewId: string | number, userId: string | number): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.social.declineJoinRequest(crewId as string, userId as string);
+      return Promise.resolve();
     },
     deleteCrew: async (crewId: string): Promise<void> => {
       if (isSupabaseConfigured) return supabaseService.social.deleteCrew(crewId);

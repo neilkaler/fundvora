@@ -460,6 +460,8 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [loadingCrews, setLoadingCrews] = useState(false);
   const [hasFetchedCrews, setHasFetchedCrews] = useState(false);
   const [myCrew, setMyCrew] = useState<any>(null);
+  const myRole = myCrew?.members?.find((m: any) => m.user_id === user?.id)?.role;
+  const isPresidentOrVP = myRole === 'President' || myRole === 'Vice President';
   const [crewInvites, setCrewInvites] = useState<any[]>([]);
   const [crewSearchQuery, setCrewSearchQuery] = useState('');
   const [showRecap, setShowRecap] = useState(false);
@@ -493,7 +495,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   }, []);
 
   useEffect(() => {
-    if (currentWeeklyChallenge && weeklyChallengeCompletions.length > 0) {
+    if (currentWeeklyChallenge) {
       const [year, week] = getWeekNumber(new Date());
       const isDone = weeklyChallengeCompletions.some(c => 
         c.challenge_id === currentWeeklyChallenge.id && 
@@ -639,9 +641,13 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     try {
       const [year, week] = getWeekNumber(new Date());
       await api.social.claimWeeklyChallengeXP(currentWeeklyChallenge.id, week, year, currentWeeklyChallenge.xpReward);
-      toast.success(`Challenge Completed! Claimed ${currentWeeklyChallenge.xpReward} XP!`);
+      toast.success(`Challenge Claimed! Received ${currentWeeklyChallenge.xpReward} XP!`);
       setIsWeeklyChallengeCompleted(true);
       onRefresh();
+      // Sync core social data to ensure completions are updated in state
+      fetchCoreSocialData(true);
+      // Also fetch static data to update the XP balance in the UI immediately
+      fetchStaticSocialData();
     } catch (err: any) {
       toast.error(err.message);
     } finally {
@@ -699,6 +705,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [newCrewName, setNewCrewName] = useState('');
   const [newCrewTag, setNewCrewTag] = useState('');
   const [newCrewMotto, setNewCrewMotto] = useState('');
+  const [newCrewIsPrivate, setNewCrewIsPrivate] = useState(false);
   const [newCrewIcon, setNewCrewIcon] = useState('🛡️');
   const [newCrewColor, setNewCrewColor] = useState('bg-blue-500');
   const [crewChat, setCrewChat] = useState<any[]>([]);
@@ -771,6 +778,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
 
   useEffect(() => {
     const initFetch = async () => {
+      if (!user?.id) return;
       setLoading(true);
       try {
         // Fetch core social data first (friends, requests, challenges)
@@ -786,12 +794,16 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       }
     };
     
-    initFetch();
+    if (user?.id) {
+      initFetch();
+    }
 
     // Poll for core social data every 15 seconds instead of 10
-    const interval = setInterval(() => fetchCoreSocialData(true), 15000);
+    const interval = setInterval(() => {
+      if (user?.id) fetchCoreSocialData(true);
+    }, 15000);
     return () => clearInterval(interval);
-  }, [user, transactions]);
+  }, [user?.id, transactions]);
 
   const fetchSuggestedUsers = async () => {
     setRefreshingSuggested(true);
@@ -806,7 +818,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   };
 
   const fetchCoreSocialData = async (silent = false) => {
-    if (!user) return;
+    if (!user?.id) return;
     if (!silent) setRefreshing(true);
     try {
       const [fResult, rResult, sResult, cResult, ciResult, wccResult] = await Promise.allSettled([
@@ -832,7 +844,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   };
 
   const fetchStaticSocialData = async () => {
-    if (!user) return;
+    if (!user?.id) return;
     setLoadingCrews(true);
     try {
       console.log('Fetching static social data...');
@@ -865,7 +877,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       if (invResult.status === 'fulfilled') {
         setUserInventory(invResult.value.filter((i: any) => i.type === 'taunt'));
       }
-      if (statsResult.status === 'fulfilled') {
+      if (statsResult.status === 'fulfilled' && statsResult.value) {
         const newCurrency = statsResult.value.currency || '$';
         setCurrency(newCurrency);
         localStorage.setItem('fundvora_currency', newCurrency);
@@ -896,6 +908,20 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       fetchCrews();
     }
   }, [currentView, crews.length, loadingCrews, hasFetchedCrews, crewSearchQuery]);
+
+  useEffect(() => {
+    let interval: NodeJS.Timeout;
+    if (currentView === 'crew_hub' && myCrew?.id) {
+      fetchCrewDetails(myCrew.id);
+      // Poll for new messages every 5 seconds
+      interval = setInterval(() => {
+        fetchCrewDetails(myCrew.id);
+      }, 5000);
+    }
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [currentView, myCrew?.id]);
 
   const fetchCrewDetails = async (crewId: string | number) => {
     try {
@@ -1090,7 +1116,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     }
 
     // Check if already have a pending challenge
-    const pendingChallenge = challenges.find(c => c.sender_id === user.id && c.status === 'pending' && c.receiver_id === friendId);
+    const pendingChallenge = challenges.find(c => c.sender_id === user?.id && c.status === 'pending' && c.receiver_id === friendId);
     if (pendingChallenge) {
       toast.error('You already have a pending challenge with this friend.');
       return;
@@ -1172,11 +1198,11 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
           questions: quizData,
           currentIndex: 0,
           score: 0,
-          isSender: challenge.sender_id === user.id
+          isSender: challenge.sender_id === user?.id
         });
       } else if (challenge.type === 'spending_audit') {
         // For spending audit, we just calculate the receiver's score and finish
-        if (challenge.sender_id === user.id) {
+        if (challenge.sender_id === user?.id) {
           toast.info("Waiting for opponent to complete their audit.");
           return;
         }
@@ -1411,6 +1437,28 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       toast.error(err.message);
     } finally {
       setSendingChat(false);
+    }
+  };
+
+  const handleAcceptJoinRequest = async (userId: string) => {
+    if (!myCrew) return;
+    try {
+      await api.social.acceptJoinRequest(myCrew.id, userId);
+      toast.success('Member accepted!');
+      fetchCrewDetails(myCrew.id);
+    } catch (err: any) {
+      toast.error(err.message);
+    }
+  };
+
+  const handleDeclineJoinRequest = async (userId: string) => {
+    if (!myCrew) return;
+    try {
+      await api.social.declineJoinRequest(myCrew.id, userId);
+      toast.success('Request declined.');
+      fetchCrewDetails(myCrew.id);
+    } catch (err: any) {
+      toast.error(err.message);
     }
   };
 
@@ -1727,52 +1775,86 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                       {myCrew.members?.sort((a: any, b: any) => {
                         const roles = { 'President': 0, 'Vice President': 1, 'Executive': 2, 'Member': 3 };
                         return (roles[a.role as keyof typeof roles] || 3) - (roles[b.role as keyof typeof roles] || 3);
-                      }).map((member: any) => (
-                        <div key={member.user_id} className="flex items-center justify-between p-4 rounded-2xl bg-white/5 border border-white/5 hover:border-white/10 transition-all group">
-                          <div className="flex items-center gap-4">
-                            <UserAvatar user={member.user || { id: member.user_id, username: member.username }} size="md" />
-                            <div>
-                              <div className="flex flex-col">
-                                <h4 className="text-lg font-bold text-main-text leading-tight">{member.username || member.user?.username || member.user?.display_name}</h4>
-                                <p className="text-xs text-muted-text font-medium">@{member.username || member.user?.username || member.user?.display_name?.toLowerCase().replace(/\s+/g, '') || 'neil'}</p>
-                                <span className={clsx(
-                                  "text-[10px] font-bold uppercase tracking-widest mt-1",
-                                  member.role === 'President' ? "text-gold" :
-                                  member.role === 'Vice President' ? "text-blue-400" :
-                                  member.role === 'Executive' ? "text-purple-400" : "text-muted-text"
-                                )}>
-                                  {member.role}
-                                </span>
+                      }).map((member: any) => {
+                        const isFriend = friends.some(f => f.id === member.user_id);
+                        const isMe = member.user_id === user.id;
+                        
+                        return (
+                          <div 
+                            key={member.user_id} 
+                            className="flex items-center justify-between p-4 rounded-2xl bg-white/5 border border-white/5 hover:border-white/10 transition-all group cursor-pointer"
+                            onClick={() => {
+                              if (member.user) {
+                                setSelectedUserProfile({
+                                  ...member.user,
+                                  current_avatar: member.user.current_avatar || member.user.user_stats?.[0]?.current_avatar,
+                                  current_frame: member.user.current_frame || member.user.user_stats?.[0]?.current_frame,
+                                  current_title: member.user.current_title || member.user.user_stats?.[0]?.current_title
+                                });
+                              }
+                            }}
+                          >
+                            <div className="flex items-center gap-4">
+                              <UserAvatar user={member.user || { id: member.user_id, username: member.username }} size="md" />
+                              <div>
+                                <div className="flex flex-col">
+                                  <h4 className="text-lg font-bold text-main-text leading-tight">{member.username || member.user?.username || member.user?.display_name}</h4>
+                                  <p className="text-xs text-muted-text font-medium">@{member.username || member.user?.username || member.user?.display_name?.toLowerCase().replace(/\s+/g, '') || 'neil'}</p>
+                                  <span className={clsx(
+                                    "text-[10px] font-bold uppercase tracking-widest mt-1",
+                                    member.role === 'President' ? "text-gold" :
+                                    member.role === 'Vice President' ? "text-blue-400" :
+                                    member.role === 'Executive' ? "text-purple-400" : "text-muted-text"
+                                  )}>
+                                    {member.role}
+                                  </span>
+                                </div>
                               </div>
                             </div>
-                          </div>
-                          <div className="flex items-center gap-4">
-                            <div className="text-right">
-                              <span className="block text-[8px] font-bold text-muted-text uppercase tracking-widest">Contribution</span>
-                              <span className="text-xs font-bold text-emerald-400">+{member.user?.xp || member.xp_contributed || 0} XP</span>
-                            </div>
-                            {member.user_id !== user.id && (
-                              <div className="flex items-center gap-2">
-                                {(myCrew.members?.find((m: any) => m.user_id === user.id)?.role === 'President' || 
-                                  myCrew.members?.find((m: any) => m.user_id === user.id)?.role === 'Vice President') && (
+                            <div className="flex items-center gap-4" onClick={e => e.stopPropagation()}>
+                              <div className="text-right">
+                                <span className="block text-[8px] font-bold text-muted-text uppercase tracking-widest">Contribution</span>
+                                <span className="text-xs font-bold text-emerald-400">+{member.user?.xp || member.xp_contributed || 0} XP</span>
+                              </div>
+                              {!isMe && (
+                                <div className="flex items-center gap-2">
+                                  {(myCrew.members?.find((m: any) => m.user_id === user.id)?.role === 'President' || 
+                                    myCrew.members?.find((m: any) => m.user_id === user.id)?.role === 'Vice President') && (
+                                    <button 
+                                      onClick={() => {
+                                        setSelectedMemberForAction(member);
+                                        setShowMemberActionMenu(true);
+                                      }}
+                                      className="p-2 rounded-xl bg-white/5 text-muted-text hover:text-blue-400 hover:bg-blue-400/10 transition-all"
+                                    >
+                                      <Settings size={16} />
+                                    </button>
+                                  )}
+                                  {!isFriend && (
+                                    <button 
+                                      onClick={() => sendFriendRequest(member.user_id)}
+                                      className="p-2 rounded-xl bg-white/5 text-muted-text hover:text-emerald-400 hover:bg-emerald-400/10 transition-all"
+                                      title="Add Friend"
+                                    >
+                                      <UserPlus size={16} />
+                                    </button>
+                                  )}
                                   <button 
                                     onClick={() => {
-                                      setSelectedMemberForAction(member);
-                                      setShowMemberActionMenu(true);
+                                      // Start DM logic could go here
+                                      toast.info(`Direct messaging ${member.username} coming soon!`);
                                     }}
                                     className="p-2 rounded-xl bg-white/5 text-muted-text hover:text-blue-400 hover:bg-blue-400/10 transition-all"
+                                    title="Send Message"
                                   >
-                                    <Settings size={16} />
+                                    <MessageSquare size={16} />
                                   </button>
-                                )}
-                                <button className="p-2 rounded-xl bg-white/5 text-muted-text hover:text-blue-400 hover:bg-blue-400/10 transition-all">
-                                  <MessageSquare size={16} />
-                                </button>
-                              </div>
-                            )}
+                                </div>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 ) : (
@@ -1793,6 +1875,52 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                     </div>
                 
                     <div className="flex-1 overflow-y-auto p-8 space-y-6 custom-scrollbar">
+                      {/* Join Requests for Admins */}
+                      {isPresidentOrVP && myCrew.members?.some((m: any) => m.status === 'pending') && (
+                        <div className="space-y-4 mb-8">
+                          <h4 className="text-[10px] font-bold text-gold uppercase tracking-[0.2em] px-1">Join Requests</h4>
+                          {myCrew.members.filter((m: any) => m.status === 'pending').map((request: any) => (
+                            <div key={request.user_id} className="bg-gold/10 border border-gold/20 rounded-2xl p-4 flex items-center justify-between">
+                              <div 
+                                className="flex items-center gap-3 cursor-pointer"
+                                onClick={() => {
+                                  if (request.user) {
+                                    setSelectedUserProfile({
+                                      ...request.user,
+                                      current_avatar: request.user.current_avatar || request.user.user_stats?.[0]?.current_avatar,
+                                      current_frame: request.user.current_frame || request.user.user_stats?.[0]?.current_frame,
+                                      current_title: request.user.current_title || request.user.user_stats?.[0]?.current_title
+                                    });
+                                  }
+                                }}
+                              >
+                                <UserAvatar user={request.user || { id: request.user_id, username: request.username }} size="sm" />
+                                <div>
+                                  <p className="text-sm font-bold text-main-text">{request.username || request.user?.username || 'New User'}</p>
+                                  <p className="text-[10px] text-muted-text">Wants to join the crew</p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button 
+                                  onClick={() => handleAcceptJoinRequest(request.user_id)}
+                                  className="p-2 rounded-xl bg-emerald-500 text-navy-900 hover:bg-emerald-400 transition-all"
+                                  title="Accept"
+                                >
+                                  <Check size={16} />
+                                </button>
+                                <button 
+                                  onClick={() => handleDeclineJoinRequest(request.user_id)}
+                                  className="p-2 rounded-xl bg-red-500 text-white hover:bg-red-400 transition-all"
+                                  title="Decline"
+                                >
+                                  <X size={16} />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
                       {crewChat.map(msg => (
                         <div key={msg.id} className={`flex flex-col ${msg.user_id === user.id ? 'items-end' : 'items-start'}`}>
                           <div className="flex items-center gap-2 mb-2 px-1">
@@ -2463,6 +2591,27 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                 </div>
               </div>
 
+              <div>
+                <label className="flex items-center gap-3 cursor-pointer group">
+                  <div 
+                    onClick={() => setNewCrewIsPrivate(!newCrewIsPrivate)}
+                    className={cn(
+                      "w-12 h-6 rounded-full transition-all relative border border-white/10",
+                      newCrewIsPrivate ? "bg-gold shadow-[0_0_10px_rgba(212,175,55,0.3)]" : "bg-white/5"
+                    )}
+                  >
+                    <div className={cn(
+                      "absolute top-1 w-4 h-4 rounded-full transition-all shadow-md",
+                      newCrewIsPrivate ? "left-7 bg-navy-900" : "left-1 bg-muted-text"
+                    )} />
+                  </div>
+                  <div>
+                    <span className="block text-xs font-bold text-main-text uppercase tracking-widest">Invite Only</span>
+                    <span className="block text-[10px] text-muted-text">Users must request to join this crew</span>
+                  </div>
+                </label>
+              </div>
+
               <button 
                 onClick={handleCreateCrew}
                 disabled={!newCrewName || !newCrewTag || creatingCrew}
@@ -2968,7 +3117,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                   {isWeeklyChallengeCompleted ? (
                     <div className="w-full py-3 rounded-xl bg-emerald-500/20 text-emerald-400 font-bold text-sm flex items-center justify-center gap-2 border border-emerald-500/30">
                       <Check size={18} />
-                      Challenge Completed
+                      Claimed
                     </div>
                   ) : (
                     <button
@@ -3063,7 +3212,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               ) : (
                 <div className="space-y-4">
                   {challenges.filter(c => c.status === 'pending' && c.type === 'quiz').map(challenge => {
-                    const isSender = challenge.sender_id === user.id;
+                    const isSender = challenge.sender_id === user?.id;
                     const myScore = isSender ? challenge.sender_score : challenge.receiver_score;
                     const hasFinished = myScore !== null && myScore !== undefined;
 

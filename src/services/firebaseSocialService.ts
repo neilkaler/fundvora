@@ -9,11 +9,19 @@ import {
   serverTimestamp,
   getDoc
 } from 'firebase/firestore';
+import { signInAnonymously } from 'firebase/auth';
 import { db, auth } from './firebase';
+
+const ensureAuth = async () => {
+  if (!auth.currentUser) {
+    await signInAnonymously(auth);
+  }
+  return auth.currentUser;
+};
 
 export const firebaseSocialService = {
   getWeeklyChallengeCompletions: async () => {
-    const user = auth.currentUser;
+    const user = await ensureAuth();
     if (!user) return [];
 
     const q = query(
@@ -26,8 +34,23 @@ export const firebaseSocialService = {
   },
 
   claimWeeklyChallengeXP: async (challengeId: number, week: number, year: number, xp: number) => {
-    const user = auth.currentUser;
+    const user = await ensureAuth();
     if (!user) throw new Error('User not authenticated');
+
+    // Check if already claimed to prevent duplicates
+    const q = query(
+      collection(db, 'social_challenge_completions'),
+      where('user_id', '==', user.uid),
+      where('challenge_id', '==', challengeId),
+      where('week_number', '==', week),
+      where('year', '==', year)
+    );
+    
+    const existing = await getDocs(q);
+    if (!existing.empty) {
+      console.warn('Challenge already claimed for this week');
+      return;
+    }
 
     // 1. Record completion
     await addDoc(collection(db, 'social_challenge_completions'), {
@@ -39,9 +62,7 @@ export const firebaseSocialService = {
       xp_claimed: true
     });
 
-    // 2. Award XP (This would ideally be a transaction or cloud function, but we'll do it client-side for now)
-    // We need to find the user document. In this app, users might be in Supabase.
-    // If they are in Firebase, we update them there.
+    // 2. Award XP in Firestore (for social leaderboard/profile)
     const userRef = doc(db, 'users', user.uid);
     const userDoc = await getDoc(userRef);
     
@@ -49,6 +70,13 @@ export const firebaseSocialService = {
       const currentXP = userDoc.data().xp || 0;
       await updateDoc(userRef, {
         xp: currentXP + xp
+      });
+    } else {
+      // Create user doc if it doesn't exist
+      await addDoc(collection(db, 'users'), {
+        uid: user.uid,
+        xp: xp,
+        created_at: serverTimestamp()
       });
     }
   }

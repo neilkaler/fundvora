@@ -1079,6 +1079,66 @@ async function startServer() {
     res.json(friends);
   });
 
+  app.get("/api/social/weekly-challenges", authenticateToken, async (req: any, res) => {
+    try {
+      const { data, error } = await supabase
+        .from("social_challenge_completions")
+        .select("*")
+        .eq("user_id", req.user.id);
+      
+      if (error) {
+        if (error.code === 'PGRST11') return res.json([]); // Table might not exist
+        throw error;
+      }
+      res.json(data || []);
+    } catch (err: any) {
+      console.warn("Weekly challenges fetch failed (likely missing table):", err.message);
+      res.json([]); // Return empty array if table doesn't exist
+    }
+  });
+
+  app.post("/api/social/weekly-challenges/claim", authenticateToken, async (req: any, res) => {
+    try {
+      const { challengeId, week, year, xp } = req.body;
+      
+      // Check if already claimed to prevent duplicates
+      const { data: existing } = await supabase
+        .from("social_challenge_completions")
+        .select("id")
+        .eq("user_id", req.user.id)
+        .eq("challenge_id", challengeId)
+        .eq("week_number", week)
+        .eq("year", year)
+        .maybeSingle();
+
+      if (existing) {
+        return res.status(400).json({ error: "Challenge already claimed for this week" });
+      }
+
+      // 1. Award XP
+      await awardXp(req.user.id, xp);
+      
+      // 2. Try to record completion
+      try {
+        await supabase
+          .from("social_challenge_completions")
+          .insert({
+            user_id: req.user.id,
+            challenge_id: challengeId,
+            week_number: week,
+            year: year,
+            xp_claimed: true
+          });
+      } catch (err: any) {
+        console.warn("Failed to record completion in DB (likely missing table):", err.message);
+      }
+      
+      res.json({ success: true });
+    } catch (err: any) {
+      handleSupabaseError(res, err);
+    }
+  });
+
   app.get("/api/social/weekly-recap", authenticateToken, async (req: any, res) => {
     try {
       const clientDate = req.query.date ? new Date(req.query.date) : new Date();

@@ -757,12 +757,16 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [activeCrewTab, setActiveCrewTab] = useState<'chat' | 'members'>('chat');
   const myCrewRef = useRef<HTMLDivElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (activeCrewTab === 'chat' && chatEndRef.current) {
-      chatEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    if (activeCrewTab === 'chat' && chatContainerRef.current) {
+      chatContainerRef.current.scrollTo({
+        top: chatContainerRef.current.scrollHeight,
+        behavior: 'smooth'
+      });
     }
-  }, [activeCrewTab, crewChat]);
+  }, [activeCrewTab]);
 
   useEffect(() => {
     let timer: any;
@@ -913,6 +917,12 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     let interval: NodeJS.Timeout;
     if (currentView === 'crew_hub' && myCrew?.id) {
       fetchCrewDetails(myCrew.id);
+      // Scroll to crew section when entering hub
+      setTimeout(() => {
+        if (myCrewRef.current) {
+          myCrewRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 100);
       // Poll for new messages every 5 seconds
       interval = setInterval(() => {
         fetchCrewDetails(myCrew.id);
@@ -1432,7 +1442,16 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     try {
       await api.social.sendCrewChat(myCrew.id, chatMessage);
       setChatMessage('');
-      fetchCrewDetails(myCrew.id);
+      await fetchCrewDetails(myCrew.id);
+      // Scroll to bottom after sending
+      setTimeout(() => {
+        if (chatContainerRef.current) {
+          chatContainerRef.current.scrollTo({
+            top: chatContainerRef.current.scrollHeight,
+            behavior: 'smooth'
+          });
+        }
+      }, 100);
     } catch (err: any) {
       toast.error(err.message);
     } finally {
@@ -1874,7 +1893,10 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                       </div>
                     </div>
                 
-                    <div className="flex-1 overflow-y-auto p-8 space-y-6 custom-scrollbar">
+                    <div 
+                      ref={chatContainerRef}
+                      className="flex-1 overflow-y-auto p-8 space-y-6 custom-scrollbar"
+                    >
                       {/* Join Requests for Admins */}
                       {isPresidentOrVP && myCrew.members?.some((m: any) => m.status === 'pending') && (
                         <div className="space-y-4 mb-8">

@@ -119,7 +119,7 @@ export const UserAvatar = React.memo(({ user, size = "md" }: UserAvatarProps) =>
 
   const isUrl = (str: any) => typeof str === 'string' && (str.startsWith('http') || str.startsWith('data:image') || str.startsWith('/'));
 
-  const avatar = user?.current_avatar || user?.avatar_url;
+  const avatar = user?.current_avatar || user?.avatar_url || '🦁';
   const frame = user?.current_frame || 'Bronze Ring';
   const frameStyle = FRAME_STYLES[frame];
 
@@ -141,30 +141,21 @@ export const UserAvatar = React.memo(({ user, size = "md" }: UserAvatarProps) =>
         "relative w-full h-full rounded-full flex items-center justify-center bg-navy-900 overflow-hidden text-main-text z-10",
         frameStyle?.inner || "border-2 border-main-text/10"
       )}>
-        {avatar ? (
-          isUrl(avatar) ? (
-            <img 
-              src={avatar} 
-              alt="" 
-              className="w-full h-full object-cover" 
-              referrerPolicy="no-referrer"
-              onError={(e) => {
-                const target = e.target as HTMLImageElement;
-                if (target.src !== fundvoraLogo) {
-                  target.src = fundvoraLogo;
-                }
-              }}
-            />
-          ) : (
-            avatar
-          )
-        ) : (
+        {isUrl(avatar) ? (
           <img 
-            src={fundvoraLogo} 
+            src={avatar as string} 
             alt="" 
-            className="w-full h-full object-contain p-1" 
+            className="w-full h-full object-cover" 
             referrerPolicy="no-referrer"
+            onError={(e) => {
+              const target = e.target as HTMLImageElement;
+              if (target.src !== fundvoraLogo) {
+                target.src = fundvoraLogo;
+              }
+            }}
           />
+        ) : (
+          <span className="select-none">{avatar}</span>
         )}
       </div>
       {frameStyle?.overlay}

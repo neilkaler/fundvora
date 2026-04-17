@@ -7,8 +7,10 @@ export interface User {
   current_frame?: string;
   current_title?: string;
   streak_days?: number;
-  crew?: { name: string; tag: string } | null;
+  crew?: { name: string; tag: string; badge_url?: string } | null;
   user_type?: 'regular' | 'crew_user';
+  duel_wins?: number;
+  rank?: number;
 }
 
 export interface Transaction {
@@ -174,6 +176,8 @@ export interface CrewChat {
   crew_id: string | number;
   user_id: string | number;
   username: string;
+  current_avatar?: string;
+  current_frame?: string;
   message: string;
   created_at: string;
 }
@@ -183,6 +187,8 @@ export interface CrewFeed {
   crew_id: string | number;
   user_id: string | number;
   username: string;
+  current_avatar?: string;
+  current_frame?: string;
   action: string;
   created_at: string;
 }

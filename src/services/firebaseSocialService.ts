@@ -13,10 +13,23 @@ import { signInAnonymously } from 'firebase/auth';
 import { db, auth } from './firebase';
 
 const ensureAuth = async () => {
-  if (!auth.currentUser) {
-    await signInAnonymously(auth);
+  try {
+    if (auth.currentUser) return auth.currentUser;
+    
+    // Attempt anonymous sign in, but handle restriction gracefully
+    const user = await signInAnonymously(auth).then(res => res.user).catch(err => {
+      // Common error in restricted environments like the preview iframe
+      if (err.code === 'auth/admin-restricted-operation' || err.code === 'auth/operation-not-allowed') {
+        return null;
+      }
+      throw err;
+    });
+    
+    return user;
+  } catch (error) {
+    // Only warn once to avoid console flooding
+    return null;
   }
-  return auth.currentUser;
 };
 
 export const firebaseSocialService = {

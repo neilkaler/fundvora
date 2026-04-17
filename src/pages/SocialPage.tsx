@@ -9,7 +9,7 @@ import { api } from '../services/api';
 const fundvoraLogo = 'https://humdpngflnkhmcnbhtvg.supabase.co/storage/v1/object/public/public-assets/fundvora.png';
 import { User, FriendRequest, Challenge, UserStats, Transaction, Goal } from '../types';
 import { SOCIAL_CHALLENGES, SocialChallenge } from '../constants/socialChallenges';
-import { UserPlus, Check, X, Search, Trophy, Swords, Loader2, RefreshCw, MessageSquare, Sparkles, Brain, Zap, Target, Shield, BarChart3, Clock, Activity, Share2, ArrowUpRight, Copy, Download, Image as ImageIcon, Gift, MessageCircle, Send, Camera, LogOut, Home, Users, Layout, Plus, ShoppingBag, Plane, ShieldAlert, Coins, Lock, Pencil, Settings, Flame, Star } from 'lucide-react';
+import { UserPlus, Check, X, Search, Trophy, Swords, Loader2, RefreshCw, RefreshCcw, MessageSquare, Sparkles, Brain, Zap, Target, Shield, BarChart3, Clock, Activity, Share2, ArrowUpRight, Copy, Download, Image as ImageIcon, Gift, MessageCircle, Send, Camera, LogOut, Home, Users, Layout, Plus, ShoppingBag, Plane, ShieldAlert, Coins, Lock, Pencil, Settings, Flame, Star, ChevronDown, ChevronUp, Crown } from 'lucide-react';
 import { DUEL_QUESTIONS } from '../constants/duelQuestions';
 import { calculateFinancialMetrics } from '../utils/metrics';
 import UserAvatar from '../components/Social/UserAvatar';
@@ -422,6 +422,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<User[]>([]);
   const [suggestedUsers, setSuggestedUsers] = useState<User[]>([]);
+  const [suggestedOpen, setSuggestedOpen] = useState(false);
   const [refreshingSuggested, setRefreshingSuggested] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -748,13 +749,15 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   } | null>(null);
 
   const [userInventory, setUserInventory] = useState<any[]>([]);
-  const [currentView, setCurrentView] = useState<'overview' | 'crews' | 'crew_hub'>('overview');
+  const [leaderboardData, setLeaderboardData] = useState<any[]>([]);
+  const [loadingLeaderboard, setLoadingLeaderboard] = useState(false);
+  const [currentView, setCurrentView] = useState<'overview' | 'crews' | 'crew_hub' | 'leaderboard'>('overview');
 
   const [selectedCrew, setSelectedCrew] = useState<any>(null);
   const [showCrewDetailModal, setShowCrewDetailModal] = useState(false);
   const [showCrewDuelModal, setShowCrewDuelModal] = useState(false);
   const [showCrewQuestsModal, setShowCrewQuestsModal] = useState(false);
-  const [activeCrewTab, setActiveCrewTab] = useState<'chat' | 'members'>('chat');
+  const [activeCrewTab, setActiveCrewTab] = useState<'chat' | 'members'>('members');
   const myCrewRef = useRef<HTMLDivElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
@@ -766,7 +769,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         behavior: 'smooth'
       });
     }
-  }, [activeCrewTab]);
+  }, [activeCrewTab, crewChat]);
 
   useEffect(() => {
     let timer: any;
@@ -808,6 +811,18 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     }, 15000);
     return () => clearInterval(interval);
   }, [user?.id, transactions]);
+
+  const fetchGlobalLeaderboard = async () => {
+    setLoadingLeaderboard(true);
+    try {
+      const data = await api.social.getGlobalLeaderboard();
+      setLeaderboardData(data);
+    } catch (err) {
+      console.error('Error fetching global leaderboard:', err);
+    } finally {
+      setLoadingLeaderboard(false);
+    }
+  };
 
   const fetchSuggestedUsers = async () => {
     setRefreshingSuggested(true);
@@ -1584,6 +1599,21 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
           <Trophy size={18} />
           Crew Hub
         </button>
+        <button 
+          onClick={() => {
+            setCurrentView('leaderboard');
+            fetchGlobalLeaderboard();
+          }}
+          className={clsx(
+            "px-6 py-3 rounded-2xl font-bold text-sm transition-all whitespace-nowrap flex items-center gap-2",
+            currentView === 'leaderboard' 
+              ? "bg-purple-500 text-white shadow-lg shadow-purple-500/20" 
+              : "bg-white/5 text-muted-text hover:bg-white/10"
+          )}
+        >
+          <Trophy size={18} />
+          Leaderboard
+        </button>
       </div>
 
     {/* Crew Hub Search Bar */}
@@ -1633,7 +1663,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
             COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.glow || 'bg-blue-400/5'
           )} />
           
-          <div className="relative z-10 flex flex-col lg:flex-row min-h-[650px]">
+          <div className="relative z-10 flex flex-col lg:flex-row h-[980px] rounded-[3rem] overflow-hidden shadow-3xl bg-navy-900/40 backdrop-blur-md border border-white/10">
             {/* Left Column: Crew Identity & Actions (The "Club Info" side) */}
             <div className="lg:w-1/3 p-8 bg-white/5 border-r border-white/10 flex flex-col">
               <div className="flex flex-col items-center text-center gap-6 mb-8">
@@ -1737,9 +1767,9 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
             </div>
 
             {/* Right Column: Tabs (Members & Chat) */}
-            <div className="lg:w-2/3 flex flex-col">
+            <div className="lg:w-2/3 flex flex-col h-full">
               {/* Tabs Header */}
-              <div className="px-8 pt-8 flex items-center gap-4">
+              <div className="px-8 pt-8 flex items-center gap-4 flex-shrink-0">
                 <button 
                   onClick={() => setActiveCrewTab('members')}
                   className={clsx(
@@ -1766,9 +1796,9 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                 </button>
               </div>
 
-              <div className="flex-1 flex flex-col bg-white/5 mx-8 mb-8 rounded-b-[2.5rem] rounded-tr-[2.5rem] border border-white/10 overflow-hidden shadow-2xl">
+              <div className="flex-1 flex flex-col bg-white/5 mx-8 mb-8 rounded-b-[2.5rem] rounded-tr-[2.5rem] border border-white/10 overflow-hidden shadow-2xl min-h-0">
                 {activeCrewTab === 'members' ? (
-                  <div className="flex-1 flex flex-col">
+                  <div className="flex-1 flex flex-col min-h-0">
                     <div className="p-6 border-b border-white/5 bg-white/5 flex items-center justify-between">
                       <h3 className="text-sm font-bold text-main-text uppercase tracking-[0.2em]">Crew Roster</h3>
                       <div className="flex items-center gap-8">
@@ -1796,6 +1826,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                         return (roles[a.role as keyof typeof roles] || 3) - (roles[b.role as keyof typeof roles] || 3);
                       }).map((member: any) => {
                         const isFriend = friends.some(f => f.id === member.user_id);
+                        const hasSentRequest = sentRequests.some(r => r.receiver_id === member.user_id);
                         const isMe = member.user_id === user.id;
                         
                         return (
@@ -1803,24 +1834,35 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                             key={member.user_id} 
                             className="flex items-center justify-between p-4 rounded-2xl bg-white/5 border border-white/5 hover:border-white/10 transition-all group cursor-pointer"
                             onClick={() => {
-                              if (member.user) {
-                                setSelectedUserProfile({
-                                  ...member.user,
-                                  current_avatar: member.user.current_avatar || member.user.user_stats?.[0]?.current_avatar,
-                                  current_frame: member.user.current_frame || member.user.user_stats?.[0]?.current_frame,
-                                  current_title: member.user.current_title || member.user.user_stats?.[0]?.current_title
-                                });
-                              }
+                              setSelectedUserProfile({
+                                ...member,
+                                ...member.user,
+                                id: member.user_id,
+                                username: member.user?.username || member.username,
+                                display_name: member.user?.display_name || member.display_name,
+                                current_avatar: member.stats?.current_avatar || member.user?.current_avatar || member.current_avatar,
+                                current_frame: member.stats?.current_frame || member.user?.current_frame || member.current_frame,
+                                xp: member.stats?.xp || member.user?.xp || member.xp_contributed
+                              });
                             }}
                           >
                             <div className="flex items-center gap-4">
-                              <UserAvatar user={member.user || { id: member.user_id, username: member.username }} size="md" />
-                              <div>
-                                <div className="flex flex-col">
-                                  <h4 className="text-lg font-bold text-main-text leading-tight">{member.username || member.user?.username || member.user?.display_name}</h4>
-                                  <p className="text-xs text-muted-text font-medium">@{member.username || member.user?.username || member.user?.display_name?.toLowerCase().replace(/\s+/g, '') || 'neil'}</p>
+                                <UserAvatar 
+                                  user={{
+                                    ...member.user,
+                                    id: member.user_id,
+                                    username: member.user?.username || member.username || 'user',
+                                    current_avatar: member.user?.current_avatar || '🦁',
+                                    current_frame: member.user?.current_frame || 'Bronze Ring'
+                                  }} 
+                                  size="md" 
+                                />
+                                <div>
+                                  <div className="flex flex-col">
+                                    <h4 className="text-xl font-bold text-main-text leading-tight">{member.user?.display_name || member.user?.username || member.username || 'Unknown'}</h4>
+                                    <p className="text-xs text-muted-text font-medium text-left">@{member.user?.username || member.username || 'user'}</p>
                                   <span className={clsx(
-                                    "text-[10px] font-bold uppercase tracking-widest mt-1",
+                                    "text-[10px] font-bold uppercase tracking-widest mt-1 text-left",
                                     member.role === 'President' ? "text-gold" :
                                     member.role === 'Vice President' ? "text-blue-400" :
                                     member.role === 'Executive' ? "text-purple-400" : "text-muted-text"
@@ -1849,7 +1891,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                                       <Settings size={16} />
                                     </button>
                                   )}
-                                  {!isFriend && (
+                                  {!isFriend && !hasSentRequest && (
                                     <button 
                                       onClick={() => sendFriendRequest(member.user_id)}
                                       className="p-2 rounded-xl bg-white/5 text-muted-text hover:text-emerald-400 hover:bg-emerald-400/10 transition-all"
@@ -1858,16 +1900,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                                       <UserPlus size={16} />
                                     </button>
                                   )}
-                                  <button 
-                                    onClick={() => {
-                                      // Start DM logic could go here
-                                      toast.info(`Direct messaging ${member.username} coming soon!`);
-                                    }}
-                                    className="p-2 rounded-xl bg-white/5 text-muted-text hover:text-blue-400 hover:bg-blue-400/10 transition-all"
-                                    title="Send Message"
-                                  >
-                                    <MessageSquare size={16} />
-                                  </button>
                                 </div>
                               )}
                             </div>
@@ -1877,7 +1909,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                     </div>
                   </div>
                 ) : (
-                  <div className="flex-1 flex flex-col">
+                  <div className="flex-1 flex flex-col min-h-0">
                     <div className="px-8 py-5 border-b border-white/5 bg-white/5 flex items-center justify-between">
                       <div className="flex items-center gap-3">
                         <div className="p-2 bg-blue-400/20 rounded-lg">
@@ -1909,17 +1941,26 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                                   if (request.user) {
                                     setSelectedUserProfile({
                                       ...request.user,
-                                      current_avatar: request.user.current_avatar || request.user.user_stats?.[0]?.current_avatar,
-                                      current_frame: request.user.current_frame || request.user.user_stats?.[0]?.current_frame,
-                                      current_title: request.user.current_title || request.user.user_stats?.[0]?.current_title
+                                      current_avatar: request.user.current_avatar,
+                                      current_frame: request.user.current_frame,
+                                      current_title: request.user.current_title
                                     });
                                   }
                                 }}
                               >
-                                <UserAvatar user={request.user || { id: request.user_id, username: request.username }} size="sm" />
+                                <UserAvatar 
+                                  user={{ 
+                                    ...request.user,
+                                    id: request.user_id, 
+                                    username: request.user?.username || request.username || 'user',
+                                    current_avatar: request.user?.current_avatar || '🦁',
+                                    current_frame: request.user?.current_frame || 'Bronze Ring'
+                                  }} 
+                                  size="sm" 
+                                />
                                 <div>
-                                  <p className="text-sm font-bold text-main-text">{request.username || request.user?.username || 'New User'}</p>
-                                  <p className="text-[10px] text-muted-text">Wants to join the crew</p>
+                                  <p className="text-sm font-bold text-main-text">{request.user?.display_name || request.user?.username || request.username || 'New User'}</p>
+                                  <p className="text-[10px] text-muted-text">@{request.user?.username || request.username || 'user'}</p>
                                 </div>
                               </div>
                               <div className="flex items-center gap-2">
@@ -1943,24 +1984,40 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                         </div>
                       )}
 
-                      {crewChat.map(msg => (
-                        <div key={msg.id} className={`flex flex-col ${msg.user_id === user.id ? 'items-end' : 'items-start'}`}>
-                          <div className="flex items-center gap-2 mb-2 px-1">
-                            <span className="text-[10px] font-bold text-blue-400 uppercase tracking-widest">
-                              {msg.user_id === user.id ? (user.username || user.display_name) : (msg.username || 'Unknown')}
-                            </span>
-                            <span className="text-[8px] text-muted-text">{new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                      {crewChat.map(msg => {
+                        const isMe = msg.user_id === user.id;
+                        return (
+                          <div key={msg.id} className={`flex gap-3 ${isMe ? 'flex-row-reverse' : 'flex-row'} animate-in fade-in slide-in-from-bottom-2 duration-300`}>
+                            <div className="flex-shrink-0 mt-1">
+                              <UserAvatar 
+                                user={{ 
+                                  id: msg.user_id, 
+                                  username: msg.username || 'user', 
+                                  current_avatar: msg.current_avatar || '🦁',
+                                  current_frame: msg.current_frame || 'Bronze Ring'
+                                }} 
+                                size="sm" 
+                              />
+                            </div>
+                            <div className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} max-w-[80%]`}>
+                              <div className="flex items-center gap-2 mb-1 px-1">
+                                <span className="text-[10px] font-bold text-blue-400 uppercase tracking-widest">
+                                  {isMe ? 'You' : (msg.display_name || msg.username || 'Unknown')}
+                                </span>
+                                <span className="text-[8px] text-muted-text">{new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                              </div>
+                              <div className={clsx(
+                                "max-w-full px-5 py-3 rounded-2xl text-sm shadow-lg",
+                                isMe 
+                                  ? "bg-blue-600 text-white rounded-tr-none" 
+                                  : "bg-white/10 text-main-text rounded-tl-none border border-white/5"
+                              )}>
+                                {msg.message}
+                              </div>
+                            </div>
                           </div>
-                          <div className={clsx(
-                            "max-w-[80%] px-5 py-3 rounded-2xl text-sm shadow-lg",
-                            msg.user_id === user.id 
-                              ? "bg-blue-600 text-white rounded-tr-none" 
-                              : "bg-white/10 text-main-text rounded-tl-none border border-white/5"
-                          )}>
-                            {msg.message}
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                       {crewChat.length === 0 && (
                         <div className="h-full flex flex-col items-center justify-center text-center p-8">
                           <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mb-4">
@@ -2448,11 +2505,28 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               </div>
 
               <div className="w-full space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-4 bg-white/5 rounded-2xl border border-white/10 flex flex-col items-center">
+                    <p className="text-[8px] font-bold text-muted-text uppercase tracking-widest mb-1">Duel Wins</p>
+                    <div className="flex items-center gap-1.2">
+                      <Trophy className="text-gold" size={14} />
+                      <span className="text-lg font-display font-bold text-main-text">{(selectedUserProfile as any).duel_wins || 0}</span>
+                    </div>
+                  </div>
+                  <div className="p-4 bg-white/5 rounded-2xl border border-white/10 flex flex-col items-center">
+                    <p className="text-[8px] font-bold text-muted-text uppercase tracking-widest mb-1">Global Rank</p>
+                    <div className="flex items-center gap-1.2">
+                      <Layout className="text-blue-400" size={14} />
+                      <span className="text-lg font-display font-bold text-main-text">#{(selectedUserProfile as any).rank || '-'}</span>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
                   <p className="text-[10px] font-bold text-muted-text uppercase tracking-widest mb-2">Current Crew</p>
                   {selectedUserProfile.crew ? (
                     <div className="flex items-center justify-center gap-2">
-                      <span className="text-lg">🛡️</span>
+                      <span className="text-lg">{selectedUserProfile.crew.badge_url || '🛡️'}</span>
                       <span className="font-bold text-main-text">{selectedUserProfile.crew.name}</span>
                       <span className="text-[10px] font-black px-1.5 py-0.5 bg-blue-500/20 text-blue-400 rounded uppercase">
                         {selectedUserProfile.crew.tag}
@@ -2772,6 +2846,127 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
 
 
       {/* Main Content Grid */}
+      {currentView === 'leaderboard' && (
+        <div className="max-w-5xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-700">
+          <div className="glass rounded-[3rem] overflow-hidden border border-white/10 shadow-2xl">
+            <div className="p-8 lg:p-12 border-b border-white/5 bg-gradient-to-r from-purple-500/10 via-transparent to-blue-500/10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+              <div className="flex items-center gap-6">
+                <div className="w-16 h-16 rounded-[1.5rem] bg-purple-500/20 flex items-center justify-center text-purple-400 rotate-12 shadow-lg shadow-purple-500/20">
+                  <Trophy size={32} />
+                </div>
+                <div>
+                  <h2 className="text-4xl font-display font-bold text-main-text mb-1">Global Leaderboard</h2>
+                  <p className="text-muted-text font-medium">
+                    Top 100 Duelists ranked by Duel Wins
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-4">
+                <button 
+                  onClick={fetchGlobalLeaderboard}
+                  disabled={loadingLeaderboard}
+                  className="p-3 bg-white/5 rounded-2xl text-muted-text hover:text-white hover:bg-white/10 transition-all border border-white/10 disabled:opacity-50"
+                  title="Refresh Standings"
+                >
+                  <RefreshCcw size={20} className={cn(loadingLeaderboard && "animate-spin")} />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 lg:p-8 bg-black/20">
+              {loadingLeaderboard ? (
+                <div className="flex flex-col items-center justify-center py-24 gap-4">
+                  <Loader2 size={48} className="text-purple-500 animate-spin" />
+                  <p className="text-muted-text font-bold animate-pulse">Summoning the Greats...</p>
+                </div>
+              ) : leaderboardData.length > 0 ? (
+                <div className="space-y-4">
+                  {leaderboardData.map((player, index) => (
+                    <motion.div
+                      key={player.id}
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: index * 0.02 }}
+                      whileHover={{ scale: 1.01 }}
+                      onClick={() => setSelectedUserProfile(player)}
+                      className={cn(
+                        "flex items-center justify-between p-6 rounded-[2rem] transition-all cursor-pointer group relative overflow-hidden",
+                        index === 0 ? "bg-gold/10 border-2 border-gold/30 shadow-2xl shadow-gold/10" :
+                        index === 1 ? "bg-slate-400/10 border-2 border-slate-400/20" :
+                        index === 2 ? "bg-amber-700/10 border-2 border-amber-700/20" : "bg-white/5 border border-white/10 hover:border-white/20"
+                      )}
+                    >
+                      {index < 3 && (
+                        <div className={cn(
+                          "absolute top-0 right-0 w-32 h-32 -mr-16 -mt-16 rounded-full blur-3xl opacity-20",
+                          index === 0 ? "bg-gold" : index === 1 ? "bg-slate-400" : "bg-amber-700"
+                        )} />
+                      )}
+
+                      <div className="flex items-center gap-6">
+                        <div className="relative">
+                          <div className="w-10 h-10 rounded-full bg-navy-900 border-2 border-white/10 flex items-center justify-center font-display font-bold text-sm z-10 relative">
+                            {index + 1}
+                          </div>
+                          {index < 3 && (
+                            <div className="absolute inset-0 bg-white/20 blur-md rounded-full animate-pulse" />
+                          )}
+                        </div>
+
+                        <div className="relative">
+                          <UserAvatar user={player} size="lg" />
+                          {index === 0 && (
+                            <div className="absolute -top-3 -right-3 p-1.5 bg-gold rounded-xl shadow-lg rotate-12">
+                              <Crown size={18} className="text-navy-900" />
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="text-left">
+                          <h3 className="text-2xl font-bold text-main-text leading-tight group-hover:text-gold transition-colors text-left">
+                            {player.display_name || player.username}
+                          </h3>
+                          <div className="flex items-center gap-3">
+                            <span className="text-xs text-muted-text font-medium">@{player.username}</span>
+                            {player.current_title && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-muted-text border border-white/10 uppercase tracking-widest font-bold">
+                                {player.current_title}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-10">
+                        <div className="hidden sm:block text-right">
+                          <span className="block text-[10px] font-bold text-muted-text uppercase tracking-widest mb-1">XP Power</span>
+                          <span className="text-lg font-display font-bold text-purple-400">{player.xp?.toLocaleString()} XP</span>
+                        </div>
+                        <div className="p-4 px-8 rounded-3xl bg-blue-400/10 border border-blue-400/20 flex flex-col items-center min-w-[120px]">
+                          <div className="flex items-center gap-3">
+                            <Swords size={24} className="text-blue-400" />
+                            <span className="text-4xl font-display font-bold text-blue-400">{player.duel_wins}</span>
+                          </div>
+                          <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest mt-1">Duel Victories</span>
+                        </div>
+                      </div>
+                    </motion.div>
+                  ))}
+                </div>
+              ) : (
+                <div className="py-24 text-center">
+                  <div className="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center mx-auto mb-6">
+                    <Trophy size={32} className="text-muted-text opacity-20" />
+                  </div>
+                  <h3 className="text-2xl font-bold text-main-text mb-2">The Ranks are Empty</h3>
+                  <p className="text-muted-text">Be the first to claim your spot in history!</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {currentView === 'overview' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* My Crew Minimal Card */}
@@ -2997,72 +3192,98 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                   <p className="text-[10px] text-muted-text uppercase tracking-widest">Try searching for a full username or a different name</p>
                 </div>
               ) : suggestedUsers.length > 0 && !searching && (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between mb-2">
+                <div className="relative mb-6">
+                  <button 
+                    onClick={() => setSuggestedOpen(!suggestedOpen)}
+                    className="w-full flex items-center justify-between p-4 bg-white/5 border border-white/10 rounded-2xl hover:bg-white/10 transition-all text-left"
+                  >
                     <div className="flex items-center gap-2">
-                      <Sparkles size={14} className="text-gold" />
-                      <p className="text-[10px] text-gold font-bold uppercase tracking-widest">Suggested Users</p>
+                      <p className="text-xs text-gold font-bold uppercase tracking-widest">Suggested Users</p>
+                      <span className="text-[10px] bg-gold/10 text-gold px-2 py-0.5 rounded-full">{suggestedUsers.length}</span>
                     </div>
-                    <button 
-                      onClick={fetchSuggestedUsers}
-                      disabled={refreshingSuggested}
-                      className="text-muted-text hover:text-gold transition-colors p-1"
-                    >
-                      <RefreshCw size={12} className={refreshingSuggested ? "animate-spin" : ""} />
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {suggestedUsers.map(user => (
-                      <div 
-                        key={user.id} 
-                        className="flex items-center justify-between p-4 bg-main-text/5 rounded-2xl border border-white/5 hover:bg-white/10 transition-all group cursor-pointer"
-                        onClick={() => setSelectedUserProfile(user)}
+                    <div className="flex items-center gap-3">
+                      <div
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          fetchSuggestedUsers();
+                        }}
+                        className={cn(
+                          "p-1.5 rounded-lg hover:bg-white/10 transition-all text-muted-text hover:text-gold cursor-pointer flex items-center justify-center",
+                          refreshingSuggested && "animate-spin"
+                        )}
+                        title="Refresh suggestions"
                       >
-                        <div className="flex items-center gap-3">
-                          <UserAvatar user={user} size="sm" />
-                          <div>
-                            <p className="text-main-text font-bold text-sm group-hover:text-gold transition-colors truncate max-w-[100px]">
-                              {user.display_name || user.username}
-                            </p>
-                            <p className="text-[9px] text-muted-text font-mono">@{user.username}</p>
-                          </div>
-                        </div>
-                          <div className="flex items-center gap-2">
-                            {friends.some(f => f.id === user.id) ? (
-                              <div className="w-8 h-8 rounded-lg bg-emerald-400/10 text-emerald-400 flex items-center justify-center border border-emerald-400/20">
-                                <Check size={14} />
-                              </div>
-                            ) : sentRequests.some(r => r.receiver_id === user.id) ? (
-                              <div className="w-8 h-8 rounded-lg bg-gold/10 text-gold flex items-center justify-center border border-gold/20">
-                                <Clock size={14} />
-                              </div>
-                            ) : requests.some(r => r.sender_id === user.id) ? (
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  const req = requests.find(r => r.sender_id === user.id);
-                                  if (req) respondToRequest(String(req.id), 'accepted');
-                                }}
-                                className="w-8 h-8 rounded-lg bg-emerald-500 text-white flex items-center justify-center hover:bg-emerald-600 transition-all"
-                              >
-                                <Check size={14} />
-                              </button>
-                            ) : (
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  sendFriendRequest(String(user.id));
-                                }}
-                                disabled={actionLoading[user.id]}
-                                className="p-2 rounded-lg bg-gold/10 text-gold hover:bg-gold hover:text-navy-900 transition-all disabled:opacity-50"
-                              >
-                                {actionLoading[user.id] ? <Loader2 className="animate-spin" size={14} /> : <UserPlus size={14} />}
-                              </button>
-                            )}
-                          </div>
+                        <RefreshCw size={14} />
                       </div>
-                    ))}
-                  </div>
+                      <div className="text-muted-text">
+                        {suggestedOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                      </div>
+                    </div>
+                  </button>
+
+                  <AnimatePresence>
+                    {suggestedOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0, marginTop: 0 }}
+                        animate={{ opacity: 1, height: 'auto', marginTop: 12 }}
+                        exit={{ opacity: 0, height: 0, marginTop: 0 }}
+                        className="overflow-hidden bg-navy-950/50 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl z-20"
+                      >
+                        <div className="max-h-[300px] overflow-y-auto p-2 space-y-1 custom-scrollbar">
+                          {suggestedUsers.map(user => (
+                            <div 
+                              key={user.id} 
+                              className="flex items-center justify-between p-3 rounded-xl hover:bg-white/5 transition-all group cursor-pointer"
+                              onClick={() => setSelectedUserProfile(user)}
+                            >
+                              <div className="flex items-center gap-3">
+                                <UserAvatar user={user} size="sm" />
+                                <div>
+                                  <p className="text-sm font-bold text-main-text group-hover:text-gold transition-colors truncate max-w-[120px]">
+                                    {user.display_name || user.username}
+                                  </p>
+                                  <p className="text-[9px] text-muted-text font-mono">@{user.username}</p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {friends.some(f => f.id === user.id) ? (
+                                  <div className="w-8 h-8 rounded-lg bg-emerald-400/10 text-emerald-400 flex items-center justify-center border border-emerald-400/20">
+                                    <Check size={14} />
+                                  </div>
+                                ) : sentRequests.some(r => r.receiver_id === user.id) ? (
+                                  <div className="w-8 h-8 rounded-lg bg-gold/10 text-gold flex items-center justify-center border border-gold/20">
+                                    <Clock size={14} />
+                                  </div>
+                                ) : requests.some(r => r.sender_id === user.id) ? (
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      const req = requests.find(r => r.sender_id === user.id);
+                                      if (req) respondToRequest(String(req.id), 'accepted');
+                                    }}
+                                    className="w-8 h-8 rounded-lg bg-emerald-500 text-white flex items-center justify-center hover:bg-emerald-600 transition-all"
+                                  >
+                                    <Check size={14} />
+                                  </button>
+                                ) : (
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      sendFriendRequest(String(user.id));
+                                    }}
+                                    disabled={actionLoading[user.id]}
+                                    className="p-2 rounded-lg bg-gold/10 text-gold hover:bg-gold hover:text-navy-900 transition-all shadow-sm shadow-gold/5 disabled:opacity-50"
+                                  >
+                                    {actionLoading[user.id] ? <Loader2 className="animate-spin" size={14} /> : <UserPlus size={14} />}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               )}
             </section>

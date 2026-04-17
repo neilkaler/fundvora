@@ -1148,66 +1148,69 @@ export const supabaseService = {
     }
   },
   social: {
-    searchUsers: async (query: string): Promise<User[]> => {
+    searchUsers: async (queryText: string): Promise<User[]> => {
       return withRetry(async () => {
         const { data: { session } } = await supabase.auth.getSession();
         const currentUser = session?.user;
         
-        // Clean query
-        const q = query.trim();
+        const q = queryText.trim();
         if (!q) return [];
 
-        // Try exact match first for better UX
-        const { data: exactMatch } = await supabase
+        // Exact match
+        const { data: exactRaw } = await supabase
           .from('users')
-          .select(`
-            id, 
-            username, 
-            display_name,
-            user_stats(current_avatar, current_frame, current_title, streak_days),
-            crew_members!left(crew_id, status, crews(name, tag))
-          `)
+          .select('id, username, display_name')
           .ilike('username', q)
           .neq('id', currentUser?.id)
           .maybeSingle();
 
-        const { data, error } = await supabase
+        // General match
+        const { data: generalRaw, error: searchError } = await supabase
           .from('users')
-          .select(`
-            id, 
-            username, 
-            display_name,
-            user_stats(current_avatar, current_frame, current_title, streak_days),
-            crew_members!left(crew_id, status, crews(name, tag))
-          `)
+          .select('id, username, display_name')
           .or(`username.ilike.%${q}%,display_name.ilike.%${q}%,email.ilike.%${q}%`)
           .neq('id', currentUser?.id)
           .limit(50);
         
-        if (error) handleSupabaseError(error);
+        if (searchError) handleSupabaseError(searchError);
         
-        let results = data as any[] || [];
-        if (exactMatch) {
-          // Move exact match to the top
-          results = [exactMatch, ...results.filter(u => u.id !== exactMatch.id)];
+        let users = generalRaw || [];
+        if (exactRaw) {
+          users = [exactRaw, ...users.filter(u => u.id !== exactRaw.id)];
         }
         
-        return results.map(u => {
-          const stats = u.user_stats?.[0] || {};
-          const crewMember = (u.crew_members || []).find((m: any) => m.status === 'accepted');
+        if (users.length === 0) return [];
+
+        const userIds = users.map(u => u.id);
+        
+        // Fetch stats and crew memberships in parallel
+        const [statsRes, membersRes] = await Promise.all([
+          supabase.from('user_stats').select('user_id, current_avatar, current_frame, xp').in('user_id', userIds),
+          supabase.from('crew_members').select('user_id, crew_id, status, crews(name, tag, badge_url)').in('user_id', userIds)
+        ]);
+        
+        const stats = statsRes.data || [];
+        const memberships = membersRes.data || [];
+
+        return users.map(u => {
+          const uStats = stats.find(s => s.user_id === u.id);
+          const membership = memberships.find(m => m.user_id === u.id && m.status === 'accepted');
           
           return { 
             id: u.id, 
             username: u.username, 
             display_name: u.display_name, 
             email: '',
-            current_avatar: stats.current_avatar || '🦁',
-            current_frame: stats.current_frame || 'Bronze Ring',
-            current_title: stats.current_title || 'Newcomer',
-            streak_days: stats.streak_days || 0,
-            crew: crewMember?.crews ? {
-              name: crewMember.crews.name,
-              tag: crewMember.crews.tag
+            current_avatar: uStats?.current_avatar || '🦁',
+            current_frame: uStats?.current_frame || 'Bronze Ring',
+            current_title: 'Member',
+            streak_days: 0,
+            duel_wins: 0,
+            xp: uStats?.xp || 0,
+            crew: membership?.crews ? {
+              name: (membership.crews as any).name,
+              tag: (membership.crews as any).tag,
+              badge_url: (membership.crews as any).badge_url
             } : null
           } as any;
         });
@@ -1217,36 +1220,46 @@ export const supabaseService = {
       return withRetry(async () => {
         const { data: { session } } = await supabase.auth.getSession();
         const currentUser = session?.user;
-        const { data, error } = await supabase
+        const { data: usersRaw, error: userError } = await supabase
           .from('users')
-          .select(`
-            id, 
-            username, 
-            display_name,
-            user_stats(current_avatar, current_frame, current_title, streak_days),
-            crew_members!left(crew_id, status, crews(name, tag))
-          `)
+          .select('id, username, display_name')
           .neq('id', currentUser?.id)
           .limit(10);
         
-        if (error) handleSupabaseError(error);
+        if (userError) handleSupabaseError(userError);
         
-        return (data || []).map(u => {
-          const stats = u.user_stats?.[0] || {};
-          const crewMember = (u.crew_members || []).find((m: any) => m.status === 'accepted');
+        const users = usersRaw || [];
+        if (users.length === 0) return [];
+        
+        const userIds = users.map(u => u.id);
+        
+        const [statsRes, membersRes] = await Promise.all([
+          supabase.from('user_stats').select('user_id, current_avatar, current_frame, xp').in('user_id', userIds),
+          supabase.from('crew_members').select('user_id, crew_id, status, crews(name, tag, badge_url)').in('user_id', userIds)
+        ]);
+        
+        const stats = statsRes.data || [];
+        const memberships = membersRes.data || [];
+
+        return users.map(u => {
+          const uStats = stats.find(s => s.user_id === u.id);
+          const membership = memberships.find(m => m.user_id === u.id && m.status === 'accepted');
           
           return { 
             id: u.id, 
             username: u.username, 
             display_name: u.display_name, 
             email: '',
-            current_avatar: stats.current_avatar || '🦁',
-            current_frame: stats.current_frame || 'Bronze Ring',
-            current_title: stats.current_title || 'Newcomer',
-            streak_days: stats.streak_days || 0,
-            crew: crewMember?.crews ? {
-              name: crewMember.crews.name,
-              tag: crewMember.crews.tag
+            current_avatar: uStats?.current_avatar || '🦁',
+            current_frame: uStats?.current_frame || 'Bronze Ring',
+            current_title: 'Member',
+            streak_days: 0,
+            duel_wins: 0,
+            xp: uStats?.xp || 0,
+            crew: membership?.crews ? {
+              name: (membership.crews as any).name,
+              tag: (membership.crews as any).tag,
+              badge_url: (membership.crews as any).badge_url
             } : null
           } as any;
         });
@@ -1270,24 +1283,50 @@ export const supabaseService = {
         const friendIds = [...new Set((rawFriends || []).map(f => f.sender_id === user.id ? f.receiver_id : f.sender_id))];
         if (friendIds.length === 0) return [];
 
-        // Fetch user profiles for friends
+        // 1. Fetch users
         const { data: userData, error: userError } = await supabase
           .from('users')
-          .select('id, username, display_name, user_stats(current_avatar, current_frame, current_title, streak_days)')
+          .select('id, username, display_name')
           .in('id', friendIds);
         
         if (userError) handleSupabaseError(userError);
 
-        return (userData || []).map(u => ({
-          id: u.id,
-          username: u.username,
-          display_name: u.display_name,
-          email: '',
-          current_avatar: u.user_stats?.[0]?.current_avatar || '🦁',
-          current_frame: u.user_stats?.[0]?.current_frame || '',
-          current_title: u.user_stats?.[0]?.current_title || 'Newcomer',
-          streak_days: u.user_stats?.[0]?.streak_days || 0
-        }));
+        // 2. Fetch crew memberships
+        const { data: crewMembersData } = await supabase
+          .from('crew_members')
+          .select('user_id, crew_id, status, crews(name, tag, badge_url)')
+          .in('user_id', friendIds);
+
+        // 3. Fetch user stats (limited columns to avoid 400 errors)
+        const { data: statsData } = await supabase
+          .from('user_stats')
+          .select('user_id, current_avatar, current_frame')
+          .in('user_id', friendIds);
+        
+        const stats = statsData || [];
+        const memberships = crewMembersData || [];
+
+        return (userData || []).map(u => {
+          const uStats = stats.find(s => s.user_id === u.id);
+          const membership = memberships.find(m => m.user_id === u.id && m.status === 'accepted');
+
+          return {
+            id: u.id,
+            username: u.username,
+            display_name: u.display_name,
+            email: '',
+            current_avatar: uStats?.current_avatar || '🦁',
+            current_frame: uStats?.current_frame || 'Bronze Ring',
+            current_title: 'Newcomer',
+            streak_days: 0,
+            duel_wins: 0,
+            crew: membership?.crews ? {
+              name: membership.crews.name,
+              tag: membership.crews.tag,
+              badge_url: membership.crews.badge_url
+            } : null
+          };
+        });
       });
     },
     getRequests: async (): Promise<any[]> => {
@@ -1440,6 +1479,39 @@ export const supabaseService = {
         } catch (e) {
           return [];
         }
+      });
+    },
+    getGlobalLeaderboard: async (): Promise<any[]> => {
+      return withRetry(async () => {
+        const { data, error } = await supabase
+          .from('user_stats')
+          .select(`
+            user_id,
+            duel_wins,
+            current_avatar,
+            current_frame,
+            xp,
+            user:users!user_id(
+              username,
+              display_name,
+              current_title
+            )
+          `)
+          .order('duel_wins', { ascending: false })
+          .limit(100);
+        
+        if (error) handleSupabaseError(error);
+        
+        return (data || []).map((item: any) => ({
+          id: item.user_id,
+          username: item.user?.username || 'user',
+          display_name: item.user?.display_name,
+          current_avatar: item.current_avatar,
+          current_frame: item.current_frame,
+          current_title: item.user?.current_title,
+          duel_wins: item.duel_wins || 0,
+          xp: item.xp || 0
+        }));
       });
     },
     claimWeeklyChallengeXP: async (challengeId: number, week: number, year: number, xp: number): Promise<void> => {
@@ -1628,22 +1700,29 @@ export const supabaseService = {
         const userIds = rawMembers.map(m => m.user_id);
         const { data: userData, error: userError } = await supabase
           .from('users')
-          .select('id, username, display_name, user_stats(current_avatar, current_frame)')
+          .select('id, username, display_name')
           .in('id', userIds);
         
         if (userError) handleSupabaseError(userError);
 
+        const { data: statsData } = await supabase
+          .from('user_stats')
+          .select('user_id, current_avatar, current_frame')
+          .in('user_id', userIds);
+        
+        const stats = statsData || [];
         const users = userData || [];
         return rawMembers.map(m => {
           const u = users.find(user => user.id === m.user_id);
+          const uStats = stats.find(s => s.user_id === m.user_id);
           return {
             ...m,
             user: u ? {
               id: u.id,
               username: u.username,
               display_name: u.display_name,
-              current_avatar: u.user_stats?.[0]?.current_avatar || '🦁',
-              current_frame: u.user_stats?.[0]?.current_frame || ''
+              current_avatar: uStats?.current_avatar || '🦁',
+              current_frame: uStats?.current_frame || 'Bronze Ring'
             } : null
           };
         });
@@ -1843,7 +1922,25 @@ export const supabaseService = {
         // Try with join first
         let { data: memberships, error: memberError } = await supabase
           .from('crew_members')
-          .select('crew_id, role, status, crews:crews!crew_id(*, members:crew_members!crew_id(role, status, user:users!user_id(id, username, display_name, user_stats(current_avatar, current_frame))))')
+          .select(`
+            crew_id, 
+            role, 
+            status, 
+            crews:crews!crew_id(
+              *, 
+              members:crew_members!crew_id(
+                role, 
+                status, 
+                user_id,
+                username,
+              user:users!user_id(
+                id, 
+                username, 
+                display_name
+              )
+              )
+            )
+          `)
           .eq('user_id', user.id);
         
         // Fallback for relationship error
@@ -1868,24 +1965,31 @@ export const supabaseService = {
             
             if (crewError) continue;
 
-            const { data: members, error: mError } = await supabase
+            const { data: membersRaw } = await supabase
               .from('crew_members')
-              .select('*, user:users!user_id(id, username, display_name, user_stats(current_avatar, current_frame))')
+              .select('*')
               .eq('crew_id', m.crew_id);
             
-            if (mError) {
-              // Deeper fallback
-              const { data: rawMembers } = await supabase.from('crew_members').select('*').eq('crew_id', m.crew_id);
-              const uIds = (rawMembers || []).map(rm => rm.user_id);
-              const { data: users } = await supabase.from('users').select('id, username, display_name, user_stats(current_avatar, current_frame)').in('id', uIds);
-              
-              crew.members = (rawMembers || []).map(rm => ({
+            const rawMembers = membersRaw || [];
+            const uIds = rawMembers.map(rm => rm.user_id);
+            
+            const [usersRes, statsRes] = await Promise.all([
+              supabase.from('users').select('id, username, display_name').in('id', uIds),
+              supabase.from('user_stats').select('user_id, current_avatar, current_frame, xp, duel_wins').in('id', uIds)
+            ]);
+            
+            const users = usersRes.data || [];
+            const stats = statsRes.data || [];
+            
+            crew.members = rawMembers.map(rm => {
+              const u = users.find(u => u.id === rm.user_id);
+              const s = stats.find(s => s.user_id === rm.user_id);
+              return {
                 ...rm,
-                user: (users || []).find(u => u.id === rm.user_id)
-              }));
-            } else {
-              crew.members = members;
-            }
+                user: u,
+                stats: s
+              };
+            });
 
             results.push({ ...m, crews: crew });
           }
@@ -1893,6 +1997,22 @@ export const supabaseService = {
         } else if (memberError) {
           console.error('Error in getMyCrew:', memberError);
           handleSupabaseError(memberError);
+        } else if (memberships) {
+          // Success case - but we still need stats for all members in all crews
+          for (const m of memberships) {
+            if (m.crews?.members) {
+              const uIds = m.crews.members.map((mem: any) => mem.user_id);
+              const { data: stats } = await supabase
+                .from('user_stats')
+                .select('user_id, current_avatar, current_frame, duel_wins')
+                .in('user_id', uIds);
+              
+              m.crews.members = m.crews.members.map((mem: any) => ({
+                ...mem,
+                stats: (stats || []).find(s => s.user_id === mem.user_id)
+              }));
+            }
+          }
         }
         
         if (!memberships || memberships.length === 0) {
@@ -1921,12 +2041,18 @@ export const supabaseService = {
                 .filter((mem: any) => mem.status === 'accepted' || mem.status === 'pending')
                 .map((mem: any) => ({
                   ...mem,
+                  username: mem.user?.username || mem.username || 'user',
                   user: mem.user ? {
                     ...mem.user,
-                    current_avatar: mem.user.current_avatar || mem.user.user_stats?.[0]?.current_avatar,
-                    current_frame: mem.user.current_frame || mem.user.user_stats?.[0]?.current_frame,
-                    current_title: mem.user.current_title || mem.user.user_stats?.[0]?.current_title
-                  } : null
+                    current_avatar: mem.stats?.current_avatar || mem.user.current_avatar || '🦁',
+                    current_frame: mem.stats?.current_frame || mem.user.current_frame || 'Bronze Ring',
+                    current_title: mem.stats?.current_title || mem.user.current_title || 'Member',
+                    xp: mem.stats?.xp || 0
+                  } : null,
+                  current_avatar: mem.stats?.current_avatar || '🦁',
+                  current_frame: mem.stats?.current_frame || 'Bronze Ring',
+                  current_title: mem.stats?.current_title || 'Member',
+                  xp: mem.stats?.xp || 0
                 }))
             };
             console.log('Returning my crew:', transformedCrew.name);
@@ -1943,49 +2069,47 @@ export const supabaseService = {
     },
     getCrewChat: async (crewId: string | number): Promise<any[]> => {
       return withRetry(async () => {
-        let { data, error } = await supabase
+        // Use a more robust join syntax
+        const { data: rawMessages, error: chatError } = await supabase
           .from('crew_chat')
-          .select('*, users:users!user_id(username, display_name, user_stats(current_avatar, current_frame))')
+          .select('*')
           .eq('crew_id', crewId)
           .order('created_at', { ascending: true })
           .limit(50);
         
-        if (error && error.message?.includes("relationship")) {
-          console.warn("Relationship error in getCrewChat, using fallback...");
-          const { data: rawMessages, error: chatError } = await supabase
-            .from('crew_chat')
-            .select('*')
-            .eq('crew_id', crewId)
-            .order('created_at', { ascending: true })
-            .limit(50);
-          
-          if (chatError) handleSupabaseError(chatError);
-
-          const userIds = [...new Set((rawMessages || []).map(m => m.user_id))];
-          const { data: users } = await supabase
-            .from('users')
-            .select('id, username, display_name, user_stats(current_avatar, current_frame)')
-            .in('id', userIds);
-          
-          data = (rawMessages || []).map(m => ({
-            ...m,
-            users: (users || []).find(u => u.id === m.user_id)
-          }));
-        } else if (error) {
-          if (error.code === 'PGRST204' || error.code === '42P01') return [];
-          handleSupabaseError(error);
+        if (chatError) {
+          if (chatError.code === 'PGRST204' || chatError.code === '42P01') return [];
+          handleSupabaseError(chatError);
         }
+
+        const messages = rawMessages || [];
+        if (messages.length === 0) return [];
+
+        const userIds = [...new Set(messages.map(m => m.user_id))];
         
-        const { data: { user } } = await supabase.auth.getUser();
-        
-        return (data || []).map(c => {
-          const isCurrentUser = user && c.user_id === user.id;
+        // Parallel fetch for speed
+        const [usersRes, statsRes] = await Promise.all([
+          supabase.from('users').select('id, username, display_name').in('id', userIds),
+          supabase.from('user_stats').select('user_id, current_avatar, current_frame, xp').in('user_id', userIds)
+        ]);
+
+        const users = usersRes.data || [];
+        const stats = statsRes.data || [];
+        const { data: { user: currentUser } } = await supabase.auth.getUser();
+
+        return messages.map(m => {
+          const user = users.find(u => u.id === m.user_id);
+          const userStats = stats.find(s => s.user_id === m.user_id);
+          const isCurrentUser = currentUser && m.user_id === currentUser.id;
+
           return {
-            ...c,
-            username: c.users?.username || (isCurrentUser ? user.user_metadata?.username : 'Unknown'),
-            display_name: c.users?.display_name || (isCurrentUser ? user.user_metadata?.display_name : 'Unknown'),
-            current_avatar: c.users?.user_stats?.[0]?.current_avatar || (isCurrentUser ? user.user_metadata?.current_avatar : undefined),
-            current_frame: c.users?.user_stats?.[0]?.current_frame
+            ...m,
+            username: user?.username || (isCurrentUser ? currentUser.user_metadata?.username : 'Unknown'),
+            display_name: user?.display_name || (isCurrentUser ? currentUser.user_metadata?.display_name : 'Unknown'),
+            current_avatar: userStats?.current_avatar || (isCurrentUser ? currentUser.user_metadata?.current_avatar : '🦁'),
+            current_frame: userStats?.current_frame || (isCurrentUser ? currentUser.user_metadata?.current_frame : 'Bronze Ring'),
+            current_title: 'Member',
+            xp: userStats?.xp || 0
           };
         });
       });
@@ -2029,53 +2153,45 @@ export const supabaseService = {
     },
     getCrewFeed: async (crewId: string | number): Promise<any[]> => {
       return withRetry(async () => {
-        let { data, error } = await supabase
+        const { data: rawFeed, error: feedError } = await supabase
           .from('crew_feed')
-          .select('*, user:users!user_id(username, display_name, user_stats(current_avatar, current_frame))')
+          .select('*')
           .eq('crew_id', crewId)
           .order('created_at', { ascending: false })
           .limit(20);
         
-        if (error && error.message?.includes("relationship")) {
-          console.warn("Relationship error in getCrewFeed, using fallback...");
-          const { data: rawFeed, error: feedError } = await supabase
-            .from('crew_feed')
-            .select('*')
-            .eq('crew_id', crewId)
-            .order('created_at', { ascending: false })
-            .limit(20);
-          
-          if (feedError) handleSupabaseError(feedError);
-
-          const userIds = [...new Set((rawFeed || []).map(f => f.user_id))];
-          let users: any[] = [];
-          if (userIds.length > 0) {
-            const { data: userData } = await supabase
-              .from('users')
-              .select('id, username, display_name, user_stats(current_avatar, current_frame)')
-              .in('id', userIds);
-            users = userData || [];
-          }
-          
-          data = (rawFeed || []).map(f => ({
-            ...f,
-            user: (users || []).find(u => u.id === f.user_id)
-          }));
-        } else if (error) {
-          if (error.code === 'PGRST204') return [];
-          handleSupabaseError(error);
+        if (feedError) {
+          if (feedError.code === 'PGRST204' || feedError.code === '42P01') return [];
+          handleSupabaseError(feedError);
         }
+
+        const feeds = rawFeed || [];
+        if (feeds.length === 0) return [];
+
+        const userIds = [...new Set(feeds.map(f => f.user_id))];
         
-        const { data: { user } } = await supabase.auth.getUser();
-        
-        return (data || []).map(f => {
-          const isCurrentUser = user && f.user_id === user.id;
+        // Parallel fetch for speed
+        const [usersRes, statsRes] = await Promise.all([
+          supabase.from('users').select('id, username, display_name').in('id', userIds),
+          supabase.from('user_stats').select('user_id, current_avatar, current_frame, xp').in('user_id', userIds)
+        ]);
+
+        const users = usersRes.data || [];
+        const stats = statsRes.data || [];
+        const { data: { user: currentUser } } = await supabase.auth.getUser();
+
+        return feeds.map(f => {
+          const user = users.find(u => u.id === f.user_id);
+          const userStats = stats.find(s => s.user_id === f.user_id);
+          const isCurrentUser = currentUser && f.user_id === currentUser.id;
+
           return {
             ...f,
-            username: f.user?.username || (isCurrentUser ? user.user_metadata?.username : 'Unknown'),
-            display_name: f.user?.display_name || (isCurrentUser ? user.user_metadata?.display_name : 'Unknown'),
-            current_avatar: f.user?.user_stats?.[0]?.current_avatar || (isCurrentUser ? user.user_metadata?.current_avatar : undefined),
-            current_frame: f.user?.user_stats?.[0]?.current_frame
+            username: user?.username || (isCurrentUser ? currentUser.user_metadata?.username : 'Unknown'),
+            display_name: user?.display_name || (isCurrentUser ? currentUser.user_metadata?.display_name : 'Unknown'),
+            current_avatar: userStats?.current_avatar || (isCurrentUser ? currentUser.user_metadata?.current_avatar : '🦁'),
+            current_frame: userStats?.current_frame || (isCurrentUser ? currentUser.user_metadata?.current_frame : 'Bronze Ring'),
+            xp: userStats?.xp || 0
           };
         });
       });
@@ -2425,21 +2541,31 @@ export const supabaseService = {
         ])];
 
         let users: any[] = [];
+        let stats: any[] = [];
         if (userIds.length > 0) {
           const { data: userData } = await supabase
             .from('users')
-            .select('id, username, user_stats(current_avatar, current_frame)')
+            .select('id, username')
             .in('id', userIds);
           users = userData || [];
+
+          const { data: statsData } = await supabase
+            .from('user_stats')
+            .select('user_id, current_avatar, current_frame')
+            .in('user_id', userIds);
+          stats = statsData || [];
         }
 
         return (rawChallenges || []).map(c => {
           const sender = users.find(u => u.id === c.sender_id);
           const receiver = users.find(u => u.id === c.receiver_id);
+          const sStats = stats.find(s => s.user_id === c.sender_id);
+          const rStats = stats.find(s => s.user_id === c.receiver_id);
+          
           return {
             ...c,
-            sender: sender ? { ...sender, current_avatar: sender.user_stats?.[0]?.current_avatar, current_frame: sender.user_stats?.[0]?.current_frame } : null,
-            receiver: receiver ? { ...receiver, current_avatar: receiver.user_stats?.[0]?.current_avatar, current_frame: receiver.user_stats?.[0]?.current_frame } : null,
+            sender: sender ? { ...sender, current_avatar: sStats?.current_avatar || '🦁', current_frame: sStats?.current_frame || 'Bronze Ring' } : null,
+            receiver: receiver ? { ...receiver, current_avatar: rStats?.current_avatar || '🦁', current_frame: rStats?.current_frame || 'Bronze Ring' } : null,
             sender_username: sender?.username,
             receiver_username: receiver?.username
           };

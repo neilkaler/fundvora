@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { format, subDays, startOfDay, isSaturday, isSunday, differenceInDays } from 'date-fns';
 import { toast } from 'sonner';
 import { api } from '../services/api';
@@ -165,6 +165,7 @@ export const ALL_BADGES: { name: string; description: string; icon: any; conditi
 
 export function useAchievements(transactions: Transaction[], goals: Goal[], userStats: UserStats | null, subscriptions: any[], onRefresh: () => void) {
   const [isChecking, setIsChecking] = useState(false);
+  const recentlyUnlocked = useRef<Set<string>>(new Set());
   const currency = userStats?.currency || '$';
 
   const getBadgesWithCurrency = useCallback(() => {
@@ -195,7 +196,7 @@ export function useAchievements(transactions: Transaction[], goals: Goal[], user
         const badgeWithCurrency = badgesWithCurrency[i];
 
         // Check if this specific currency-version of the badge is already unlocked
-        if (!unlocked.some(b => b.name === badgeWithCurrency.name)) {
+        if (!unlocked.some(b => b.name === badgeWithCurrency.name) && !recentlyUnlocked.current.has(badgeWithCurrency.name)) {
           if (badgeDef.condition(transactions, goals, userStats, subscriptions)) {
             newUnlocks.push(badgeWithCurrency);
           }
@@ -203,13 +204,16 @@ export function useAchievements(transactions: Transaction[], goals: Goal[], user
       }
 
       if (newUnlocks.length > 0) {
+        let actualUnlocks = 0;
         for (const badge of newUnlocks) {
           try {
+            recentlyUnlocked.current.add(badge.name);
             await api.badges.unlock({
               name: badge.name,
               description: badge.description,
               icon: badge.name.toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '')
             });
+            actualUnlocks++;
             toast.success(`New Badge Unlocked: ${badge.name}!`, {
               description: badge.description,
               icon: <badge.icon className="text-gold animate-bounce" size={24} />,
@@ -222,7 +226,9 @@ export function useAchievements(transactions: Transaction[], goals: Goal[], user
             }
           }
         }
-        onRefresh();
+        if (actualUnlocks > 0) {
+          onRefresh();
+        }
       }
     } catch (err: any) {
       if (!err.message?.includes('Lock broken')) {

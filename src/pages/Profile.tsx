@@ -17,8 +17,7 @@ import {
   Trash2,
   Sparkles,
   Palette,
-  Coins,
-  Camera
+  Coins
 } from 'lucide-react';
 import PasswordStrengthMeter from '../components/Auth/PasswordStrengthMeter';
 import { api } from '../services/api';
@@ -256,10 +255,11 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
     }
   };
 
-  const avatarInventory = useMemo(() => 
-    inventory.filter(item => item.type === 'avatar' || !item.type),
-    [inventory]
-  );
+  const isUrl = (str: any) => typeof str === 'string' && (str.startsWith('http') || str.startsWith('data:image') || str.startsWith('/'));
+
+  const avatarInventory = useMemo(() => {
+    return inventory.filter(item => item.type === 'avatar' || !item.type);
+  }, [inventory]);
 
   const titleInventory = useMemo(() => 
     inventory.filter(item => item.type === 'title'),
@@ -302,32 +302,6 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
       setError(err.message);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        setError('Image size must be less than 2MB');
-        return;
-      }
-      setLoading(true);
-      setError('');
-      try {
-        toast.loading('Uploading avatar...', { id: 'avatar-upload' });
-        const avatarUrl = await api.storage.uploadImage('avatars', `profiles/${user.id}_${Date.now()}`, file);
-        await api.shop.setAvatar(avatarUrl);
-        toast.success('Avatar updated!', { id: 'avatar-upload' });
-        onRefresh();
-        setSuccess(true);
-        setTimeout(onClose, 1000);
-      } catch (err: any) {
-        toast.error(err.message, { id: 'avatar-upload' });
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
     }
   };
 
@@ -540,22 +514,6 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
                   <div className="space-y-4">
                     <div className="flex justify-between items-center ml-1">
                       <label className="text-sm font-medium text-muted-text">Your Avatars</label>
-                      <div className="relative">
-                        <input 
-                          type="file"
-                          accept="image/*"
-                          onChange={handleAvatarUpload}
-                          className="hidden"
-                          id="avatar-upload-input"
-                        />
-                        <label 
-                          htmlFor="avatar-upload-input"
-                          className="flex items-center gap-2 text-[10px] font-bold text-gold uppercase tracking-widest cursor-pointer hover:opacity-80"
-                        >
-                          <Camera size={12} />
-                          Upload Custom
-                        </label>
-                      </div>
                     </div>
                     <div className="grid grid-cols-5 gap-3">
                       {avatarInventory.map((item) => (
@@ -563,13 +521,22 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
                           key={item.id}
                           onClick={() => handleSetAvatar(item.image_url)}
                           className={clsx(
-                            "aspect-square rounded-xl flex items-center justify-center text-2xl transition-all",
+                            "aspect-square rounded-xl flex items-center justify-center text-2xl transition-all overflow-hidden",
                             selectedAvatar === item.image_url 
                               ? "bg-gold/20 border-2 border-gold shadow-[0_0_15px_rgba(212,175,55,0.3)]" 
                               : "bg-main-text/5 border border-main-text/10 hover:bg-main-text/10"
                           )}
                         >
-                          {item.image_url}
+                          {isUrl(item.image_url) ? (
+                            <img 
+                              src={item.image_url} 
+                              alt={item.name} 
+                              className="w-full h-full object-cover" 
+                              referrerPolicy="no-referrer"
+                            />
+                          ) : (
+                            item.image_url
+                          )}
                         </button>
                       ))}
                       {avatarInventory.length === 0 && (
@@ -777,6 +744,17 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
 
           {type === 'Personal Information' && (
             <div className="space-y-6">
+                    <div className="flex flex-col items-center justify-center py-4">
+                      <UserAvatar 
+                        user={{ 
+                          ...user, 
+                          current_avatar: userStats?.current_avatar, 
+                          current_frame: userStats?.current_frame 
+                        }} 
+                        size="xl" 
+                      />
+                    </div>
+
               <div className="space-y-2">
                 <label className="text-sm font-medium text-muted-text ml-1">Display Name</label>
                 <input

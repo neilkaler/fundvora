@@ -24,9 +24,16 @@ const handleResponse = async (res: Response) => {
     
     // If it's a 403, it might be a temporary proxy issue or a real forbidden error
     const text = await res.clone().text();
-    const isProxyError = text.includes('<html>') || text.includes('nginx') || text.includes('Cloudflare') || text.includes('Vercel');
+    const isProxyError = text.includes('<html>') || 
+                        text.includes('nginx') || 
+                        text.includes('Cloudflare') || 
+                        text.includes('Vercel') ||
+                        text.includes('Bad Gateway') ||
+                        text.includes('Gateway Timeout') ||
+                        text.includes('Service Unavailable') ||
+                        res.status >= 500;
 
-    if (!isAuthPath && hasToken && !isProxyError) {
+    if (!isAuthPath && hasToken && !isProxyError && res.status !== 403) {
       console.warn(`${res.status} Unauthorized/Forbidden detected on protected route. Clearing session...`);
       localStorage.removeItem("fundvora_token");
       localStorage.removeItem("fundvora_user");
@@ -35,8 +42,8 @@ const handleResponse = async (res: Response) => {
       throw new Error("Session expired. Please log in again.");
     }
     
-    if (isProxyError) {
-      throw new Error("Connection unstable. The server is temporarily unreachable.");
+    if (isProxyError || res.status >= 500) {
+      throw new Error("Connection unstable. The server is temporarily unreachable (Code: " + res.status + ")");
     }
   }
 
@@ -402,37 +409,48 @@ export const api = {
       return data.code;
     },
     getWeeklyChallengeCompletions: async (): Promise<any[]> => {
+      // Prefer Supabase if configured
+      if (isSupabaseConfigured) {
+        try {
+          return await supabaseService.social.getWeeklyChallengeCompletions();
+        } catch (e) {
+          console.warn("Supabase fetch for challenges failed, falling back", e);
+        }
+      }
+
       try {
-        return await firebaseSocialService.getWeeklyChallengeCompletions();
+        const results = await firebaseSocialService.getWeeklyChallengeCompletions();
+        if (results && results.length > 0) return results;
       } catch (e) {
         console.warn("Firebase fetch failed, falling back to API", e);
-        if (isSupabaseConfigured) return supabaseService.social.getWeeklyChallengeCompletions();
-        const res = await safeFetch(`${API_BASE}/social/weekly-challenges`, { headers: getHeaders() });
-        return handleResponse(res);
       }
+
+      const res = await safeFetch(`${API_BASE}/social/weekly-challenges`, { headers: getHeaders() });
+      return handleResponse(res);
+    },
+    getGlobalLeaderboard: async (): Promise<any[]> => {
+      if (isSupabaseConfigured) return supabaseService.social.getGlobalLeaderboard();
+      const res = await safeFetch(`${API_BASE}/social/leaderboard`, { headers: getHeaders() });
+      return handleResponse(res);
     },
     claimWeeklyChallengeXP: async (challengeId: number, week: number, year: number, xp: number): Promise<void> => {
+      // Attempt Firebase but don't let it crash the process
       try {
         await firebaseSocialService.claimWeeklyChallengeXP(challengeId, week, year, xp);
-        
-        // Also award XP in Supabase if configured
-        if (isSupabaseConfigured) {
-          try {
-            const stats = await supabaseService.userStats.get();
-            await supabaseService.userStats.update({ xp: (stats.xp || 0) + xp });
-          } catch (xpErr) {
-            console.error("Failed to award XP in Supabase:", xpErr);
-          }
-        }
       } catch (e) {
-        console.warn("Firebase claim failed, falling back to API", e);
-        if (isSupabaseConfigured) return supabaseService.social.claimWeeklyChallengeXP(challengeId, week, year, xp);
-        const res = await safeFetch(`${API_BASE}/social/weekly-challenges/claim`, {
-          method: "POST",
-          headers: getHeaders(true),
-          body: JSON.stringify({ challengeId, week, year, xp }),
-        });
-        return handleResponse(res);
+        // Quiet fail for Firebase in restricted environments
+      }
+      
+      // Award XP in Supabase
+      if (isSupabaseConfigured) {
+        try {
+          // Double award attempt (social record + stats update)
+          await supabaseService.social.claimWeeklyChallengeXP(challengeId, week, year, xp);
+          const stats = await supabaseService.userStats.get();
+          await supabaseService.userStats.update({ xp: (stats.xp || 0) + xp });
+        } catch (xpErr) {
+          console.error("Failed to award XP in Supabase:", xpErr);
+        }
       }
     },
     getWeeklyRecap: async (date?: string): Promise<any> => {

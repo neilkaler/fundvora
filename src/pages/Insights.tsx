@@ -104,10 +104,27 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
   });
 
   useEffect(() => {
-    if (isPremium && transactions.length > 0) {
-      fetchAiInsights();
+    // Load personality from cache
+    if (userStats?.user_id) {
+      const cached = localStorage.getItem(`fundvora_ai_personality_${userStats.user_id}`);
+      if (cached) {
+        try {
+          setAiPersonality(JSON.parse(cached));
+        } catch (e) {
+          console.error('Failed to parse cached personality');
+        }
+      }
     }
-  }, [isPremium, transactions.length]);
+
+    if (isPremium && transactions.length > 10 && !aiPersonality) {
+      const lastFetchTime = localStorage.getItem(`fundvora_ai_personality_time_${userStats?.user_id}`);
+      const oneHourAgo = Date.now() - (60 * 60 * 1000);
+      
+      if (!lastFetchTime || parseInt(lastFetchTime) < oneHourAgo) {
+        fetchAiInsights();
+      }
+    }
+  }, [isPremium, transactions.length, !!userStats?.user_id, !!aiPersonality]);
 
   const fetchAiInsights = async (retryCount = 0) => {
     const apiKey = process.env.GEMINI_API_KEY;
@@ -136,15 +153,28 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
       Format as JSON: { "personality": { "name": "...", "description": "..." } }`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-2.0-flash",
+        model: "gemini-3-flash-preview",
         contents: prompt,
         config: { responseMimeType: "application/json" }
       });
 
       const data = JSON.parse(response.text || '{}');
-      setAiPersonality(data.personality);
-    } catch (err) {
+      if (data.personality) {
+        setAiPersonality(data.personality);
+        localStorage.setItem(`fundvora_ai_personality_${userStats?.user_id}`, JSON.stringify(data.personality));
+        localStorage.setItem(`fundvora_ai_personality_time_${userStats?.user_id}`, Date.now().toString());
+      }
+    } catch (err: any) {
       console.error('AI Personality Error:', err);
+      
+      // If quota exhausted, don't retry aggressively and use fallback if possible
+      if (err?.message?.includes('429') || err?.message?.includes('RESOURCE_EXHAUSTED')) {
+        console.warn('Gemini Quota Exhausted. Using fallback personality.');
+        localStorage.setItem(`fundvora_gemini_quota_exhausted`, Date.now().toString());
+        setLoadingAi(false);
+        return;
+      }
+
       if (retryCount < 2) {
         return fetchAiInsights(retryCount + 1);
       }
@@ -196,8 +226,31 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
 
   const personality = aiPersonality || fallbackPersonality();
 
+  const isQuotaExhausted = () => {
+    const lastExhausted = localStorage.getItem(`fundvora_gemini_quota_exhausted`);
+    if (!lastExhausted) return false;
+    const fourHoursAgo = Date.now() - (4 * 60 * 60 * 1000);
+    return parseInt(lastExhausted) > fourHoursAgo;
+  };
+
   return (
     <div className="space-y-8">
+      {isQuotaExhausted() && (
+        <motion.div 
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="bg-amber-500/10 border border-amber-500/20 p-4 rounded-2xl flex items-center gap-4"
+        >
+          <div className="w-10 h-10 bg-amber-500/20 rounded-full flex items-center justify-center text-amber-500 shrink-0">
+            <Info size={20} />
+          </div>
+          <div>
+            <p className="text-sm font-bold text-amber-500 uppercase tracking-widest">AI Services Limited</p>
+            <p className="text-xs text-amber-400/80">Our AI coach is currently processing a high volume of requests. Using pre-calculated insights until capacity returns.</p>
+          </div>
+        </motion.div>
+      )}
+
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-3xl font-display font-bold text-main-text">Insights</h2>
@@ -442,26 +495,45 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
 
       const ai = new GoogleGenAI({ apiKey });
       const currency = userStats?.currency || '$';
-      const prompt = `You are an elite financial coach for a high-achiever. 
-      Analyze these transactions: ${JSON.stringify(transactions.slice(0, 20))}
-      And these goals: ${JSON.stringify(goals)}
+      const prompt = `You are a world-class elite financial coach focusing on maximum wealth performance.
+      Review the user's financial audit:
+      Recent History: ${JSON.stringify(transactions.slice(0, 40))}
+      Active Objectives: ${JSON.stringify(goals)}
       Currency: ${currency}
       
-      Provide 3 highly specific, actionable, and slightly aggressive financial tips to reach their goals faster.
-      Keep each tip under 20 words.
+      Provide 5 highly sophisticated, actionable, and diverse financial optimization strategies.
+      Instructions:
+      1. Specific luxury/discretionary spend audit
+      2. High-performance saving behavior hack
+      3. Strategic allocation for existing assets
+      4. Targeted goal acceleration tactic
+      5. Psychological framework for sustainable wealth
+      
+      Keep each strategy under 25 words. Use direct and authoritative language.
       IMPORTANT: Use the currency symbol "${currency}" for any monetary values in the tips.
-      Format as JSON: { "tips": ["...", "...", "..."] }`;
+      Format as JSON: { "tips": ["...", "...", "...", "...", "..."] }`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-2.0-flash",
+        model: "gemini-3-flash-preview",
         contents: prompt,
         config: { responseMimeType: "application/json" }
       });
 
       const data = JSON.parse(response.text || '{}');
-      setAdvice(data.tips || []);
-    } catch (err) {
+      if (data.tips) {
+        setAdvice(data.tips);
+        localStorage.setItem(`fundvora_ai_coach_${userStats?.user_id}`, JSON.stringify(data.tips));
+        localStorage.setItem(`fundvora_ai_coach_time_${userStats?.user_id}`, Date.now().toString());
+      }
+    } catch (err: any) {
       console.error('AI Coach Error:', err);
+      
+      if (err?.message?.includes('429') || err?.message?.includes('RESOURCE_EXHAUSTED')) {
+        console.warn('Gemini Quota Exhausted for AI Coach.');
+        localStorage.setItem(`fundvora_gemini_quota_exhausted`, Date.now().toString());
+        return;
+      }
+
       if (retryCount < 2) {
         return getAdvice(retryCount + 1);
       }
@@ -469,6 +541,17 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (userStats?.user_id) {
+      const cached = localStorage.getItem(`fundvora_ai_coach_${userStats.user_id}`);
+      if (cached) {
+        try {
+          setAdvice(JSON.parse(cached));
+        } catch (e) {}
+      }
+    }
+  }, [userStats?.user_id]);
 
   return (
     <div className="relative">
@@ -552,10 +635,20 @@ function SavingsOptimizer({ goals, monthlySavings, userStats, transactions, isPr
   }, [goals]);
 
   useEffect(() => {
-    if (activeGoal) {
-      getAiSuggestions();
+    if (activeGoal && userStats?.user_id) {
+      const today = new Date().toISOString().split('T')[0];
+      const cached = localStorage.getItem(`fundvora_ai_optimizer_${userStats.user_id}_${activeGoal.id}`);
+      const cachedDate = localStorage.getItem(`fundvora_ai_optimizer_date_${userStats.user_id}_${activeGoal.id}`);
+
+      if (cached && cachedDate === today) {
+        try {
+          setActiveSuggestions(JSON.parse(cached));
+        } catch (e) {}
+      } else {
+        getAiSuggestions();
+      }
     }
-  }, [selectedGoalId]);
+  }, [selectedGoalId, !!userStats?.user_id]);
 
   const getAiSuggestions = async (retryCount = 0) => {
     if (!activeGoal) return;
@@ -598,15 +691,31 @@ function SavingsOptimizer({ goals, monthlySavings, userStats, transactions, isPr
       Format as JSON: { "suggestions": ["...", "..."] }`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-2.0-flash",
+        model: "gemini-3-flash-preview",
         contents: prompt,
         config: { responseMimeType: "application/json" }
       });
 
       const data = JSON.parse(response.text || '{}');
-      setActiveSuggestions(data.suggestions || getFallbackSuggestions());
-    } catch (err) {
+      if (data.suggestions) {
+        const today = new Date().toISOString().split('T')[0];
+        setActiveSuggestions(data.suggestions);
+        localStorage.setItem(`fundvora_ai_optimizer_${userStats?.user_id}_${activeGoal.id}`, JSON.stringify(data.suggestions));
+        localStorage.setItem(`fundvora_ai_optimizer_date_${userStats?.user_id}_${activeGoal.id}`, today);
+        localStorage.setItem(`fundvora_ai_optimizer_time_${userStats?.user_id}_${activeGoal.id}`, Date.now().toString());
+      } else {
+        setActiveSuggestions(getFallbackSuggestions());
+      }
+    } catch (err: any) {
       console.error('AI Optimizer Error:', err);
+      
+      if (err?.message?.includes('429') || err?.message?.includes('RESOURCE_EXHAUSTED')) {
+        console.warn('Gemini Quota Exhausted for Savings Optimizer.');
+        localStorage.setItem(`fundvora_gemini_quota_exhausted`, Date.now().toString());
+        setActiveSuggestions(getFallbackSuggestions());
+        return;
+      }
+
       if (retryCount < 2) {
         return getAiSuggestions(retryCount + 1);
       }
@@ -653,10 +762,10 @@ function SavingsOptimizer({ goals, monthlySavings, userStats, transactions, isPr
   };
 
   useEffect(() => {
-    if (activeGoal) {
+    if (activeGoal && !activeSuggestions.length) {
       getAiSuggestions();
     }
-  }, [activeGoal?.id, monthlySavings]);
+  }, [activeGoal?.id]);
 
   const getTimeEstimation = () => {
     if (!activeGoal) return 'N/A';

@@ -2615,12 +2615,24 @@ export const supabaseService = {
         if (!challenge) throw new Error("Challenge not found");
 
         const updateData: any = {};
-        if (challenge.sender_id === user.id) {
+        const userIdStr = String(user.id);
+        const senderIdStr = String(challenge.sender_id);
+        const receiverIdStr = String(challenge.receiver_id);
+
+        let myRole: 'sender' | 'receiver' | null = null;
+        if (senderIdStr === userIdStr) {
           updateData.sender_score = score;
           if (taunt) updateData.sender_taunt = taunt;
-        } else if (challenge.receiver_id === user.id) {
+          myRole = 'sender';
+        } else if (receiverIdStr === userIdStr) {
           updateData.receiver_score = score;
           if (taunt) updateData.receiver_taunt = taunt;
+          myRole = 'receiver';
+        }
+
+        if (!myRole) {
+          console.error("User ID check failed:", { userIdStr, senderIdStr, receiverIdStr });
+          throw new Error("You are not a participant in this challenge");
         }
 
         const { data: updatedChallenge, error: updateError } = await supabase
@@ -2628,22 +2640,36 @@ export const supabaseService = {
           .update(updateData)
           .eq('id', id)
           .select()
-          .single();
+          .maybeSingle();
 
         if (updateError) handleSupabaseError(updateError);
+        
+        // If SELECT failed to return a row after update (often due to RLS timing), re-fetch it
+        let finalChallenge = updatedChallenge;
+        if (!finalChallenge) {
+          const { data: refetched } = await supabase.from('challenges').select('*').eq('id', id).single();
+          finalChallenge = refetched;
+        }
+
+        if (!finalChallenge) throw new Error("Failed to retrieve updated challenge after score submission");
 
         // Check if both have finished
-        if (updatedChallenge.sender_score !== null && updatedChallenge.receiver_score !== null) {
-          const sScore = updatedChallenge.sender_score;
-          const rScore = updatedChallenge.receiver_score;
+        if (finalChallenge.sender_score !== null && finalChallenge.receiver_score !== null) {
+          const sScore = finalChallenge.sender_score;
+          const rScore = finalChallenge.receiver_score;
 
           // Notify the other player that the duel is finished
           const otherPlayerId = challenge.sender_id === user.id ? challenge.receiver_id : challenge.sender_id;
           try {
             const { data: finisher } = await supabase.from('users').select('username').eq('id', user.id).single();
-            const resultMessage = challenge.sender_score !== undefined && score !== undefined 
-              ? (score > (challenge.sender_score || 0) ? 'They won!' : 'You won!')
-              : 'See who won!';
+            // Logic for win/loss message
+            let resultMessage = 'See who won!';
+            const opponentScore = finalChallenge.sender_id === user.id ? finalChallenge.receiver_score : finalChallenge.sender_id;
+            if (opponentScore !== null && typeof opponentScore === 'number') {
+              if (score > opponentScore) resultMessage = 'You won!';
+              else if (score < opponentScore) resultMessage = 'They won!';
+              else resultMessage = 'It was a draw!';
+            }
 
             // Notify BOTH players
             const playersToNotify = [otherPlayerId, user.id];
@@ -2663,14 +2689,16 @@ export const supabaseService = {
             console.error('Failed to send duel finish notifications:', err);
           }
 
+          let winnerId = null;
           if (sScore > rScore) {
             // Winner is sender
-            let winnerTaunt = updatedChallenge.sender_taunt;
+            winnerId = finalChallenge.sender_id;
+            let winnerTaunt = finalChallenge.sender_taunt;
             if (!winnerTaunt) {
               const { data: winnerStats } = await supabase
                 .from("user_stats")
                 .select("current_taunt")
-                .eq("user_id", updatedChallenge.sender_id)
+                .eq("user_id", finalChallenge.sender_id)
                 .single();
               winnerTaunt = winnerStats?.current_taunt || null;
             }
@@ -2680,18 +2708,19 @@ export const supabaseService = {
               .update({ 
                 status: 'completed', 
                 completed_at: new Date().toISOString(),
-                winner_id: updatedChallenge.sender_id,
+                winner_id: finalChallenge.sender_id,
                 winner_taunt: winnerTaunt
               })
               .eq("id", id);
           } else if (rScore > sScore) {
             // Winner is receiver
-            let winnerTaunt = updatedChallenge.receiver_taunt;
+            winnerId = finalChallenge.receiver_id;
+            let winnerTaunt = finalChallenge.receiver_taunt;
             if (!winnerTaunt) {
               const { data: winnerStats } = await supabase
                 .from("user_stats")
                 .select("current_taunt")
-                .eq("user_id", updatedChallenge.receiver_id)
+                .eq("user_id", finalChallenge.receiver_id)
                 .single();
               winnerTaunt = winnerStats?.current_taunt || null;
             }
@@ -2701,7 +2730,7 @@ export const supabaseService = {
               .update({ 
                 status: 'completed', 
                 completed_at: new Date().toISOString(),
-                winner_id: updatedChallenge.receiver_id,
+                winner_id: finalChallenge.receiver_id,
                 winner_taunt: winnerTaunt
               })
               .eq("id", id);
@@ -2717,43 +2746,63 @@ export const supabaseService = {
           }
 
           // Update XP for winner and crew if applicable
-          if (updatedChallenge.winner_id) {
+          if (winnerId) {
             const xpReward = 100; // Base XP reward for winning a duel
             
             // Update user XP
             const { data: currentStats } = await supabase
               .from('user_stats')
               .select('xp')
-              .eq('user_id', updatedChallenge.winner_id)
+              .eq('user_id', winnerId)
               .single();
             
             await supabase
               .from('user_stats')
               .update({ xp: (currentStats?.xp || 0) + xpReward })
-              .eq('user_id', updatedChallenge.winner_id);
+              .eq('user_id', winnerId);
 
             // Update crew XP if it's a crew duel
-            const quizData = JSON.parse(updatedChallenge.quiz_data || '{}');
+            const quizData = typeof finalChallenge.quiz_data === 'string'
+              ? JSON.parse(finalChallenge.quiz_data || '{}')
+              : (finalChallenge.quiz_data || {});
+            
             if (quizData.is_crew_duel) {
               // Find the winner's crew
               const { data: membership } = await supabase
                 .from('crew_members')
                 .select('crew_id')
-                .eq('user_id', updatedChallenge.winner_id)
+                .eq('user_id', winnerId)
                 .eq('status', 'accepted')
-                .single();
-              
+                .maybeSingle();
+
               if (membership) {
-                const { data: crew } = await supabase
+                const { data: crewData } = await supabase
                   .from('crews')
-                  .select('xp')
+                  .select('xp, total_xp')
                   .eq('id', membership.crew_id)
                   .single();
+
+                // Update both xp and total_xp if they exist
+                const crewUpdates: any = {};
+                if (crewData) {
+                  if ('xp' in crewData) crewUpdates.xp = (crewData.xp || 0) + xpReward;
+                  if ('total_xp' in crewData) crewUpdates.total_xp = (crewData.total_xp || 0) + xpReward;
+                }
+
+                if (Object.keys(crewUpdates).length > 0) {
+                  await supabase
+                    .from('crews')
+                    .update(crewUpdates)
+                    .eq('id', membership.crew_id);
+                }
                 
-                await supabase
-                  .from('crews')
-                  .update({ xp: (crew?.xp || 0) + xpReward })
-                  .eq('id', membership.crew_id);
+                // Track crew contribution
+                await supabase.from('crew_feed').insert({
+                  crew_id: membership.crew_id,
+                  type: 'achievement',
+                  content: `A member won a duel and earned ${xpReward} XP for the crew!`,
+                  created_at: new Date().toISOString()
+                });
               }
             }
           }
@@ -2988,7 +3037,7 @@ export const supabaseService = {
         const { data, error } = await supabase
           .from('notifications')
           .select('*')
-          .or(`user_id.eq.${user.id},user_id.eq.all`)
+          .or(`user_id.eq.${user.id},user_id.is.null`)
           .order('created_at', { ascending: false });
           
         if (error) handleSupabaseError(error);

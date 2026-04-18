@@ -9,7 +9,7 @@ import { api } from '../services/api';
 const fundvoraLogo = 'https://humdpngflnkhmcnbhtvg.supabase.co/storage/v1/object/public/public-assets/fundvora.png';
 import { User, FriendRequest, Challenge, UserStats, Transaction, Goal } from '../types';
 import { SOCIAL_CHALLENGES, SocialChallenge } from '../constants/socialChallenges';
-import { UserPlus, Check, X, Search, Trophy, Swords, Loader2, RefreshCw, RefreshCcw, MessageSquare, Sparkles, Brain, Zap, Target, Shield, BarChart3, Clock, Activity, Share2, ArrowUpRight, Copy, Download, Image as ImageIcon, Gift, MessageCircle, Send, Camera, LogOut, Home, Users, Layout, Plus, ShoppingBag, Plane, ShieldAlert, Coins, Lock, Pencil, Settings, Flame, Star, ChevronDown, ChevronUp, Crown } from 'lucide-react';
+import { UserPlus, Check, X, Search, Trophy, Medal, Swords, Loader2, RefreshCw, RefreshCcw, MessageSquare, Sparkles, Brain, Zap, Target, Shield, BarChart3, Clock, Activity, Share2, ArrowUpRight, Copy, Download, Image as ImageIcon, Gift, MessageCircle, Send, Camera, LogOut, Home, Users, Layout, Plus, ShoppingBag, Plane, ShieldAlert, Coins, Lock, Pencil, Settings, Flame, Star, ChevronDown, ChevronUp, Crown } from 'lucide-react';
 import { DUEL_QUESTIONS } from '../constants/duelQuestions';
 import { calculateFinancialMetrics } from '../utils/metrics';
 import UserAvatar from '../components/Social/UserAvatar';
@@ -457,6 +457,14 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     }
     return saved === 'true';
   });
+
+  const incomingChallenges = challenges.filter(c => c.status === 'pending' && String(c.receiver_id) === String(user?.id));
+  const outgoingChallenges = challenges.filter(c => c.status === 'pending' && String(c.sender_id) === String(user?.id));
+  const pendingChallenges = incomingChallenges; // Keep this for notification count logic
+  const allPendingChallenges = [...incomingChallenges, ...outgoingChallenges];
+  const pendingRequests = requests.filter(r => r.status === 'pending');
+  const socialNotificationCount = pendingChallenges.length + pendingRequests.length;
+
   const [crews, setCrews] = useState<any[]>([]);
   const [loadingCrews, setLoadingCrews] = useState(false);
   const [hasFetchedCrews, setHasFetchedCrews] = useState(false);
@@ -1215,12 +1223,25 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     if (!challenge) return;
 
     try {
-      const quizData = JSON.parse(challenge.quiz_data || '{}');
+      let challengeData: any;
+      try {
+        challengeData = typeof challenge.quiz_data === 'string' 
+          ? JSON.parse(challenge.quiz_data || '{}') 
+          : (challenge.quiz_data || {});
+      } catch (e) {
+        console.error('Failed to parse challenge data:', e);
+        challengeData = challenge.type === 'quiz' ? [] : {};
+      }
       
       if (challenge.type === 'quiz') {
+        const questions = Array.isArray(challengeData) ? challengeData : [];
+        if (questions.length === 0) {
+          toast.error("This duel's content is missing or corrupted.");
+          return;
+        }
         setActiveQuiz({
           challengeId,
-          questions: quizData,
+          questions,
           currentIndex: 0,
           score: 0,
           isSender: challenge.sender_id === user?.id
@@ -1246,9 +1267,9 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       } else if (challenge.type === 'budget_showdown') {
         setActiveBudgetGame({
           challengeId,
-          income: quizData.income,
-          expenses: quizData.expenses,
-          goals: quizData.goals,
+          income: challengeData.income || 0,
+          expenses: challengeData.expenses || [],
+          goals: challengeData.goals || [],
           timeLeft: 60,
           selections: [],
           isSender: challenge.sender_id === user.id
@@ -1256,7 +1277,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       } else if (challenge.type === 'survivor') {
         setActiveSurvivor({
           challengeId,
-          rule: quizData.rule,
+          rule: challengeData.rule || {},
           isSender: challenge.sender_id === user.id
         });
       }
@@ -1578,7 +1599,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         <button 
           onClick={() => setCurrentView('overview')}
           className={clsx(
-            "px-6 py-3 rounded-2xl font-bold text-sm transition-all whitespace-nowrap flex items-center gap-2",
+            "px-6 py-3 rounded-2xl font-bold text-sm transition-all whitespace-nowrap flex items-center gap-2 relative",
             currentView === 'overview' 
               ? "bg-gold text-navy-900 shadow-lg shadow-gold/20" 
               : "bg-white/5 text-muted-text hover:bg-white/10"
@@ -1586,6 +1607,11 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         >
           <Layout size={18} />
           Overview
+          {socialNotificationCount > 0 && (
+            <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-[10px] flex items-center justify-center rounded-full border-2 border-navy-900 animate-pulse">
+              {socialNotificationCount}
+            </span>
+          )}
         </button>
         <button 
           onClick={() => setCurrentView('crew_hub')}
@@ -1611,10 +1637,35 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               : "bg-white/5 text-muted-text hover:bg-white/10"
           )}
         >
-          <Trophy size={18} />
+          <Medal size={18} />
           Leaderboard
         </button>
       </div>
+
+      <div className="flex flex-col lg:flex-row gap-8 items-start">
+        <div className="flex-1 w-full min-w-0 space-y-8">
+          {pendingChallenges.length > 0 && (
+            <motion.div 
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              className="lg:hidden animate-in fade-in slide-in-from-top-4"
+            >
+              <button 
+                onClick={() => setCurrentView('overview')}
+                className="w-full flex items-center justify-between p-4 bg-gold rounded-2xl text-navy-900 font-bold shadow-lg shadow-gold/20"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="bg-navy-900/10 p-2 rounded-xl">
+                    <Swords size={20} />
+                  </div>
+                  <span className="text-sm">You have {pendingChallenges.length} pending duel {pendingChallenges.length === 1 ? 'request' : 'requests'}!</span>
+                </div>
+                <div className="bg-navy-900 text-white rounded-full w-6 h-6 flex items-center justify-center text-[10px]">
+                  {pendingChallenges.length}
+                </div>
+              </button>
+            </motion.div>
+          )}
 
     {/* Crew Hub Search Bar */}
       {currentView === 'crew_hub' && (
@@ -2413,24 +2464,24 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               <motion.div 
                 className="h-full bg-gold"
                 initial={{ width: 0 }}
-                animate={{ width: `${((activeQuiz.currentIndex + 1) / activeQuiz.questions.length) * 100}%` }}
+                animate={{ width: `${((activeQuiz.currentIndex + 1) / (activeQuiz.questions?.length || 1)) * 100}%` }}
               />
             </div>
 
             <div className="flex items-center justify-between mb-8">
               <div className="flex items-center gap-2 text-gold">
                 <Brain size={20} />
-                <span className="text-xs font-bold uppercase tracking-widest">Question {activeQuiz.currentIndex + 1} of {activeQuiz.questions.length}</span>
+                <span className="text-xs font-bold uppercase tracking-widest">Question {activeQuiz.currentIndex + 1} of {activeQuiz.questions?.length || 0}</span>
               </div>
               <div className="text-muted-text text-xs font-bold">Score: {activeQuiz.score}</div>
             </div>
 
             <h3 className="text-2xl font-display font-bold text-main-text mb-8 leading-tight">
-              {activeQuiz.questions[activeQuiz.currentIndex].q}
+              {activeQuiz.questions?.[activeQuiz.currentIndex]?.q || 'Question not found'}
             </h3>
 
             <div className="space-y-3">
-              {activeQuiz.questions[activeQuiz.currentIndex].a.map((option: string, idx: number) => (
+              {(activeQuiz.questions?.[activeQuiz.currentIndex]?.a || []).map((option: string, idx: number) => (
                 <button
                   key={idx}
                   onClick={() => handleQuizAnswer(idx)}
@@ -2847,12 +2898,12 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
 
       {/* Main Content Grid */}
       {currentView === 'leaderboard' && (
-        <div className="max-w-5xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-700">
+        <div className="animate-in fade-in slide-in-from-bottom-4 duration-700">
           <div className="glass rounded-[3rem] overflow-hidden border border-white/10 shadow-2xl">
             <div className="p-8 lg:p-12 border-b border-white/5 bg-gradient-to-r from-purple-500/10 via-transparent to-blue-500/10 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="flex items-center gap-6">
                 <div className="w-16 h-16 rounded-[1.5rem] bg-purple-500/20 flex items-center justify-center text-purple-400 rotate-12 shadow-lg shadow-purple-500/20">
-                  <Trophy size={32} />
+                  <Medal size={32} />
                 </div>
                 <div>
                   <h2 className="text-4xl font-display font-bold text-main-text mb-1">Global Leaderboard</h2>
@@ -2968,10 +3019,10 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       )}
 
       {currentView === 'overview' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
           {/* My Crew Minimal Card */}
           {myCrew && (
-            <div className="lg:col-span-3 animate-in fade-in slide-in-from-top-4 duration-500">
+            <div className="animate-in fade-in slide-in-from-top-4 duration-500">
                <div className={cn(
                  "glass rounded-[2rem] p-6 flex items-center justify-between border-2 group transition-all cursor-pointer",
                  COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.border || 'border-blue-400/20',
@@ -3017,9 +3068,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
             </div>
           )}
 
-
-          {/* Left Column: Search & Friends */}
-          <div className="lg:col-span-2 space-y-8">
+          <div className="space-y-8">
             {/* Weekly Recap Highlight Card - Extremely Prominent on Saturdays */}
             {new Date().getDay() === 6 && !hasViewedRecap && (
               <motion.section 
@@ -3326,240 +3375,228 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               )}
             </section>
           </div>
-
-          {/* Right Column: Requests & Challenges */}
-          <div className="space-y-8">
-            {/* Weekly Social Challenge */}
-            {currentWeeklyChallenge && (
-              <section className="glass-gold rounded-[2rem] p-6 relative overflow-hidden border-2 border-gold/30 shadow-lg group">
-                <div className="absolute -top-10 -right-10 w-32 h-32 bg-gold/10 rounded-full blur-2xl group-hover:bg-gold/20 transition-all" />
-                
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="p-2 bg-gold/20 rounded-xl text-gold">
-                    <Star size={20} className="fill-gold" />
-                  </div>
-                  <div>
-                    <h3 className="text-xs font-black text-gold uppercase tracking-[0.2em]">Weekly Social Challenge</h3>
-                  </div>
-                </div>
-
-                <div className="space-y-4 relative z-10">
-                  <div>
-                    <h4 className="text-xl font-display font-bold text-main-text mb-1">{currentWeeklyChallenge.title}</h4>
-                    <p className="text-sm text-muted-text leading-relaxed">{currentWeeklyChallenge.description}</p>
-                  </div>
-
-                  <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest">Win Condition</span>
-                      <span className="text-[10px] font-bold text-gold uppercase tracking-widest">{currentWeeklyChallenge.xpReward} XP</span>
-                    </div>
-                    <p className="text-xs text-main-text font-medium">{currentWeeklyChallenge.winCondition}</p>
-                  </div>
-
-                  {isWeeklyChallengeCompleted ? (
-                    <div className="w-full py-3 rounded-xl bg-emerald-500/20 text-emerald-400 font-bold text-sm flex items-center justify-center gap-2 border border-emerald-500/30">
-                      <Check size={18} />
-                      Claimed
-                    </div>
-                  ) : (
-                    <button
-                      onClick={handleClaimWeeklyChallengeXP}
-                      disabled={isClaimingXP}
-                      className={cn(
-                        "w-full py-3 rounded-xl font-bold text-sm transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-50",
-                        checkWeeklyChallengeCondition() 
-                          ? "bg-emerald-500 text-white shadow-emerald-500/20 hover:bg-emerald-600" 
-                          : "bg-gold text-navy-900 shadow-gold/20 hover:bg-gold/90"
-                      )}
-                    >
-                      {isClaimingXP ? <Loader2 className="animate-spin" size={18} /> : <Coins size={18} className={checkWeeklyChallengeCondition() ? "fill-white" : "fill-navy-900"} />}
-                      Claim {currentWeeklyChallenge.xpReward} XP
-                    </button>
-                  )}
-                </div>
-              </section>
-            )}
-
-            {/* Pending Requests */}
-            <section className="glass rounded-3xl p-6">
-              <h2 className="text-xl font-bold text-main-text mb-4 flex items-center gap-2">
-                <UserPlus size={20} className="text-gold" />
-                Incoming Requests
-              </h2>
-              {requests.length === 0 ? (
-                <p className="text-muted-text text-sm text-center py-4">No incoming requests</p>
-              ) : (
-                <div className="space-y-3">
-                  {requests.map(req => (
-                    <div key={req.id} className="p-3 bg-main-text/5 rounded-xl border border-main-text/5 flex items-center justify-between">
-                      <span className="text-main-text text-sm font-medium">{req.sender_username}</span>
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => respondToRequest(String(req.id), 'accepted')}
-                          disabled={actionLoading[req.id]}
-                          className="p-2 bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500 hover:text-white rounded-lg transition-all disabled:opacity-50"
-                        >
-                          {actionLoading[req.id] ? <Loader2 className="animate-spin" size={16} /> : <Check size={16} />}
-                        </button>
-                        <button
-                          onClick={() => respondToRequest(String(req.id), 'rejected')}
-                          disabled={actionLoading[req.id]}
-                          className="p-2 bg-red-500/20 text-red-400 hover:bg-red-500 hover:text-white rounded-lg transition-all disabled:opacity-50"
-                        >
-                          {actionLoading[req.id] ? <Loader2 className="animate-spin" size={16} /> : <X size={16} />}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            {/* Sent Requests */}
-            {sentRequests.length > 0 && (
-              <section className="glass rounded-3xl p-6">
-                <h2 className="text-xl font-bold text-main-text mb-4 flex items-center gap-2">
-                  <Sparkles size={20} className="text-gold" />
-                  Sent Requests
-                </h2>
-                <div className="space-y-3">
-                  {sentRequests.map(req => (
-                    <div key={req.id} className="p-3 bg-main-text/5 rounded-xl border border-main-text/5 flex items-center justify-between">
-                      <span className="text-main-text text-sm font-medium">{req.receiver_username}</span>
-                      <div className="flex items-center gap-3">
-                        <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest">Pending</span>
-                        <button
-                          onClick={() => cancelRequest(String(req.id))}
-                          disabled={actionLoading[req.id]}
-                          className="p-1.5 bg-main-text/5 text-muted-text hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all disabled:opacity-50"
-                          title="Cancel Request"
-                        >
-                          {actionLoading[req.id] ? <Loader2 className="animate-spin" size={14} /> : <X size={14} />}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* Active Duels (Quiz) */}
-            <section className="glass rounded-3xl p-6">
-              <h2 className="text-xl font-bold text-main-text mb-4 flex items-center gap-2">
-                <Swords size={20} className="text-gold" />
-                Active Duels
-              </h2>
-              {challenges.filter(c => c.status === 'pending' && c.type === 'quiz').length === 0 ? (
-                <p className="text-muted-text text-sm text-center py-4">No active duels</p>
-              ) : (
-                <div className="space-y-4">
-                  {challenges.filter(c => c.status === 'pending' && c.type === 'quiz').map(challenge => {
-                    const isSender = challenge.sender_id === user?.id;
-                    const myScore = isSender ? challenge.sender_score : challenge.receiver_score;
-                    const hasFinished = myScore !== null && myScore !== undefined;
-
-                    return (
-                      <div key={challenge.id} className="p-4 bg-main-text/5 rounded-2xl border border-main-text/5 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold text-gold uppercase tracking-wider">
-                            Quiz Duel
-                          </span>
-                          <span className={`text-[10px] px-2 py-0.5 rounded-full ${hasFinished ? 'bg-emerald-500/20 text-emerald-400' : 'bg-gold/20 text-gold'}`}>
-                            {hasFinished ? 'Waiting for opponent' : 'Pending'}
-                          </span>
-                          {isSender && !hasFinished && (
-                            <button
-                              onClick={() => cancelChallenge(String(challenge.id))}
-                              className="p-1 text-muted-text hover:text-red-400 transition-colors"
-                              title="Cancel Challenge"
-                            >
-                              <X size={14} />
-                            </button>
-                          )}
-                        </div>
-                        <p className="text-sm text-main-text">
-                          {challenge.sender_username} vs {challenge.receiver_username}
-                        </p>
-                        {!hasFinished && (
-                          <button
-                            onClick={() => startDuel(String(challenge.id))}
-                            className="w-full bg-gold text-navy-900 text-xs font-bold py-2 rounded-lg transition-all hover:opacity-90"
-                          >
-                            Start Duel
-                          </button>
-                        )}
-                        {hasFinished && (
-                          <div className="text-center py-2 text-xs text-muted-text italic">
-                            Your Score: {myScore}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-
-            {/* Duel History */}
-            <section className="glass rounded-3xl p-6">
-              <h2 className="text-xl font-bold text-main-text mb-4 flex items-center gap-2">
-                <Trophy size={20} className="text-gold" />
-                Duel History
-              </h2>
-              {challenges.filter(c => c.status === 'completed' && c.type === 'quiz').length === 0 ? (
-                <p className="text-muted-text text-sm text-center py-4">No completed duels yet</p>
-              ) : (
-                <div className="space-y-4">
-                  {challenges.filter(c => c.status === 'completed' && c.type === 'quiz').map(challenge => {
-                    const isWinner = (challenge.sender_score || 0) > (challenge.receiver_score || 0) 
-                      ? challenge.sender_username 
-                      : (challenge.receiver_score || 0) > (challenge.sender_score || 0)
-                        ? challenge.receiver_username
-                        : 'Draw';
-                    
-                    return (
-                      <div key={challenge.id} className="p-4 bg-main-text/5 rounded-2xl border border-main-text/5 space-y-2">
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest">
-                            {new Date(challenge.completed_at!).toLocaleDateString()}
-                          </span>
-                          {isWinner !== 'Draw' && (
-                            <div className="flex items-center gap-1 text-emerald-400 text-[10px] font-bold uppercase">
-                              <Trophy size={10} />
-                              Winner: {isWinner}
-                            </div>
-                          )}
-                          {isWinner === 'Draw' && (
-                            <span className="text-muted-text text-[10px] font-bold uppercase">Draw</span>
-                          )}
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <div className="text-center flex-1">
-                            <p className="text-xs text-muted-text mb-1">{challenge.sender_username}</p>
-                            <p className="text-lg font-display font-bold text-main-text">{challenge.sender_score}</p>
-                          </div>
-                          <div className="px-4 text-muted-text/20 font-bold italic">VS</div>
-                          <div className="text-center flex-1">
-                            <p className="text-xs text-muted-text mb-1">{challenge.receiver_username}</p>
-                            <p className="text-lg font-display font-bold text-main-text">{challenge.receiver_score}</p>
-                          </div>
-                        </div>
-                        {challenge.winner_taunt && (
-                          <div className="mt-3 p-3 bg-gold/10 border border-gold/20 rounded-xl text-center">
-                            <p className="text-[10px] text-gold font-bold uppercase tracking-widest mb-1">Winner's Taunt</p>
-                            <p className="text-xs text-main-text italic">"{challenge.winner_taunt}"</p>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          </div>
         </div>
       )}
+    </div>
+
+    {/* Persistent Social Sidebar */}
+    <div className="lg:w-[400px] w-full space-y-6 shrink-0 lg:sticky lg:top-8">
+          {/* Weekly Social Challenge (Always prominent) */}
+          {currentWeeklyChallenge && (
+            <motion.section 
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="glass-gold rounded-[2rem] p-6 relative overflow-hidden border-2 border-gold/30 shadow-lg group"
+            >
+              <div className="absolute -top-10 -right-10 w-32 h-32 bg-gold/10 rounded-full blur-2xl group-hover:bg-gold/20 transition-all" />
+              <div className="flex items-center gap-3 mb-4">
+                <div className="p-2 bg-gold/20 rounded-xl text-gold">
+                  <Star size={20} className="fill-gold" />
+                </div>
+                <h3 className="text-xs font-black text-gold uppercase tracking-[0.2em]">Weekly Challenge</h3>
+              </div>
+              <div className="space-y-4 relative z-10">
+                <div>
+                  <h4 className="text-lg font-display font-bold text-main-text mb-1">{currentWeeklyChallenge.title}</h4>
+                  <p className="text-xs text-muted-text leading-relaxed">{currentWeeklyChallenge.description}</p>
+                </div>
+                {isWeeklyChallengeCompleted ? (
+                  <div className="w-full py-3 rounded-xl bg-emerald-500/20 text-emerald-400 font-bold text-xs flex items-center justify-center gap-2 border border-emerald-500/30">
+                    <Check size={16} /> Claimed
+                  </div>
+                ) : (
+                  <button
+                    onClick={handleClaimWeeklyChallengeXP}
+                    disabled={isClaimingXP}
+                    className={cn(
+                      "w-full py-3 rounded-xl font-bold text-xs transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-50",
+                      checkWeeklyChallengeCondition() ? "bg-emerald-500 text-white" : "bg-gold text-navy-900 shadow-gold/20 border border-gold/20"
+                    )}
+                  >
+                    {isClaimingXP ? <Loader2 className="animate-spin" size={16} /> : <Coins size={16} />} Claim {currentWeeklyChallenge.xpReward} XP
+                  </button>
+                )}
+              </div>
+            </motion.section>
+          )}
+
+          {/* Pending Challenges Sidebar - Persistent */}
+          <motion.section 
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            className="glass rounded-[2rem] p-6 border-2 border-gold/30 shadow-2xl shadow-gold/10 relative overflow-hidden"
+          >
+            <div className="absolute top-0 right-0 w-32 h-32 bg-gold/5 blur-3xl -mr-16 -mt-16" />
+            <h2 className="text-xl font-bold text-main-text mb-4 flex items-center gap-2 relative z-10">
+              <Swords size={20} className="text-gold" />
+              Pending Challenges
+              <span className="ml-auto bg-gold text-navy-900 text-[10px] px-2 py-0.5 rounded-full font-black animate-pulse">{allPendingChallenges.length}</span>
+            </h2>
+            <div className="space-y-4 relative z-10">
+              {allPendingChallenges.length > 0 ? (
+                allPendingChallenges.map(challenge => {
+                  const isIncoming = String(challenge.receiver_id) === String(user?.id);
+                  const opponent = isIncoming ? challenge.sender : challenge.receiver;
+                  
+                  return (
+                    <div key={challenge.id} className="p-4 bg-white/5 rounded-2xl border border-white/10 group hover:border-gold/30 transition-all">
+                      <div className="flex items-center gap-3 mb-4">
+                        <UserAvatar user={opponent} size="sm" />
+                        <div className="min-w-0">
+                          <p className="text-main-text font-bold truncate">
+                            {opponent?.display_name || opponent?.username || 'A Friend'}
+                          </p>
+                          <p className="text-[10px] text-muted-text uppercase tracking-widest">
+                            {challenge.type?.replace('_', ' ') || 'Quiz'} • {isIncoming ? 'Incoming' : 'Sent'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {isIncoming ? (
+                          <button onClick={() => startDuel(String(challenge.id))} className="flex-1 py-3 rounded-xl bg-gold text-navy-900 text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-95 transition-all shadow-lg shadow-gold/20">ACCEPT</button>
+                        ) : (
+                          <div className="flex-1 py-2 text-center bg-white/5 border border-white/10 rounded-xl text-[10px] font-bold text-gold uppercase tracking-wider">Waiting for Opponent</div>
+                        )}
+                        <button 
+                          onClick={async () => { 
+                            try { 
+                              if (isIncoming) {
+                                await api.challenges.delete(challenge.id as any); 
+                                toast.success('Challenge declined');
+                              } else {
+                                await cancelChallenge(String(challenge.id));
+                              }
+                              onRefresh(); 
+                            } catch (e) { toast.error('Action failed'); } 
+                          }} 
+                          className="p-3 rounded-xl bg-white/5 text-muted-text hover:text-red-400 hover:bg-red-400/10 transition-all border border-white/5"
+                        >
+                          <X size={18} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="py-6 px-4 text-center border border-dashed border-white/10 rounded-2xl bg-white/5">
+                  <p className="text-xs text-muted-text">No pending challenges.</p>
+                </div>
+              )}
+            </div>
+          </motion.section>
+
+          {/* Incoming Friend Requests Sidebar */}
+          {pendingRequests.length > 0 && (
+            <motion.section 
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: 0.1 }}
+              className="glass rounded-[2rem] p-6 border-b-4 border-emerald-500/20"
+            >
+              <h2 className="text-lg font-bold text-main-text mb-4 flex items-center gap-2">
+                <UserPlus size={18} className="text-emerald-400" />
+                New Requests
+              </h2>
+              <div className="space-y-3">
+                {pendingRequests.map(req => (
+                  <div key={req.id} className="p-3 bg-white/5 rounded-xl border border-white/5 flex items-center justify-between gap-3 group">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-400 font-bold text-xs shrink-0">{(req.sender_username?.slice(0, 1) || 'U').toUpperCase()}</div>
+                      <span className="text-main-text text-sm font-medium truncate">{req.sender_username || 'Unknown User'}</span>
+                    </div>
+                    <div className="flex gap-1 shrink-0">
+                      <button onClick={() => respondToRequest(String(req.id), 'accepted')} disabled={actionLoading[req.id]} className="p-2 text-emerald-400 hover:bg-emerald-400/20 rounded-lg transition-all"><Check size={16} /></button>
+                      <button onClick={() => respondToRequest(String(req.id), 'rejected')} disabled={actionLoading[req.id]} className="p-2 text-muted-text hover:text-red-400 hover:bg-red-400/20 rounded-lg transition-all"><X size={16} /></button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </motion.section>
+          )}
+
+          {/* Sent Requests Sidebar */}
+          {sentRequests.length > 0 && (
+            <section className="glass rounded-[2rem] p-6 border border-white/5">
+              <h2 className="text-sm font-bold text-muted-text mb-4 uppercase tracking-widest flex items-center gap-2">
+                <Sparkles size={14} className="text-gold" />
+                Sent Requests
+              </h2>
+              <div className="space-y-2">
+                {sentRequests.map(req => (
+                  <div key={req.id} className="p-3 bg-white/5 rounded-xl border border-white/5 flex items-center justify-between">
+                    <span className="text-main-text text-xs font-medium">{req.receiver_username}</span>
+                    <button onClick={() => cancelRequest(String(req.id))} disabled={actionLoading[req.id]} className="p-1.5 hover:text-red-400 transition-colors"><X size={14} /></button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Active Duels Sidebar - Persistent */}
+          <section className="glass rounded-[2rem] p-6 border border-white/5">
+            <h2 className="text-sm font-bold text-muted-text mb-4 uppercase tracking-widest flex items-center gap-2">
+              <Swords size={14} className="text-gold" />
+              Active Duels
+            </h2>
+            <div className="space-y-3">
+              {challenges.filter(c => c.status === 'pending' && (c.type === 'quiz' || !c.type)).length > 0 ? (
+                challenges.filter(c => c.status === 'pending' && (c.type === 'quiz' || !c.type)).map(challenge => {
+                  const isSender = challenge.sender_id === user?.id;
+                  const myScore = isSender ? challenge.sender_score : challenge.receiver_score;
+                  const hasFinished = myScore !== null && myScore !== undefined;
+                  return (
+                    <div key={challenge.id} className="p-3 bg-white/5 rounded-xl border border-white/5 space-y-2">
+                      <div className="flex justify-between items-center text-[10px] font-bold">
+                        <span className="text-gold uppercase">{challenge.type?.replace('_', ' ') || 'Quiz'}</span>
+                        <span className={hasFinished ? 'text-emerald-400' : 'text-gold'}>{hasFinished ? 'Waiting' : 'Pending'}</span>
+                      </div>
+                      <p className="text-xs text-main-text truncate">
+                        {challenge.sender_username || 'Opponent'} vs {challenge.receiver_username || 'You'}
+                      </p>
+                      {!hasFinished && (
+                        <button onClick={() => startDuel(String(challenge.id))} className="w-full bg-gold text-navy-900 text-[10px] font-bold py-1.5 rounded-lg transition-transform active:scale-95">START DUEL</button>
+                      )}
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="py-6 text-center border border-dashed border-white/10 rounded-xl bg-white/5">
+                  <p className="text-[10px] text-muted-text">No active duels at the moment.</p>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Recent History Sidebar */}
+          {challenges.filter(c => c.status === 'completed' && c.type === 'quiz').length > 0 && (
+            <section className="glass rounded-[2rem] p-6 border border-white/5">
+              <h2 className="text-sm font-bold text-muted-text mb-4 uppercase tracking-widest flex items-center gap-2">
+                <Trophy size={14} className="text-gold" />
+                Recent History
+              </h2>
+              <div className="space-y-3">
+                {challenges.filter(c => c.status === 'completed' && c.type === 'quiz').slice(0, 3).map(challenge => {
+                  const sScore = challenge.sender_score || 0;
+                  const rScore = challenge.receiver_score || 0;
+                  const sName = challenge.sender_username || 'Opponent';
+                  const rName = challenge.receiver_username || 'You';
+                  const isWinner = sScore > rScore ? sName : rScore > sScore ? rName : 'Draw';
+                  
+                  return (
+                    <div key={challenge.id} className="p-3 bg-white/5 rounded-xl border border-white/5">
+                      <div className="flex justify-between text-[10px] text-muted-text mb-1">
+                        <span>{challenge.completed_at ? new Date(challenge.completed_at).toLocaleDateString() : 'Recent'}</span>
+                        <span className="text-emerald-400 font-bold">{isWinner === 'Draw' ? 'Draw' : `Winner: ${isWinner}`}</span>
+                      </div>
+                      <p className="text-[11px] text-main-text truncate text-center font-bold">{sScore} - {rScore}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </div>
+      </div>
 
 
       {/* Crew Detail Modal */}

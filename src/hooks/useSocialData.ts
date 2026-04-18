@@ -184,12 +184,14 @@ export function useSocialData(user: User, userStats: UserStats | null, transacti
     if (!challenge) return null;
 
     if (challenge.type === 'quiz') {
-      const quizData = JSON.parse(challenge.quiz_data);
+      const quizData = typeof challenge.quiz_data === 'string'
+        ? JSON.parse(challenge.quiz_data || '{}')
+        : (challenge.quiz_data || {});
       return {
         type: 'quiz',
         data: {
           challengeId,
-          questions: quizData.questions,
+          questions: quizData.questions || quizData,
           currentIndex: 0,
           score: 0
         }

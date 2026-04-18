@@ -2214,10 +2214,14 @@ async function startServer() {
         if (!challenge) throw new Error("Challenge not found");
 
         const updateData: any = {};
-        if (challenge.sender_id === req.user.id) {
+        const userIdStr = String(req.user.id);
+        const senderIdStr = String(challenge.sender_id);
+        const receiverIdStr = String(challenge.receiver_id);
+
+        if (senderIdStr === userIdStr) {
           updateData.sender_score = score;
           if (taunt) updateData.sender_taunt = taunt;
-        } else if (challenge.receiver_id === req.user.id) {
+        } else if (receiverIdStr === userIdStr) {
           updateData.receiver_score = score;
           if (taunt) updateData.receiver_taunt = taunt;
         }
@@ -2232,6 +2236,8 @@ async function startServer() {
         if (updateError) throw updateError;
         return data;
       });
+      
+      if (!updatedChallenge) throw new Error("Failed to update challenge");
 
       // Check if both have finished
       if (updatedChallenge.sender_score !== null && updatedChallenge.receiver_score !== null) {

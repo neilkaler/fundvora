@@ -57,7 +57,7 @@ export default function NotificationModal({ isOpen, onClose, userEmail }: Notifi
     message: '',
     category: 'system' as const,
     type: 'update' as const,
-    user_id: 'all'
+    user_id: null as string | null
   });
 
   const isAdmin = userEmail === 'kalerneil@gmail.com';
@@ -234,7 +234,7 @@ export default function NotificationModal({ isOpen, onClose, userEmail }: Notifi
       });
       toast.success('Notification published successfully!');
       setShowAdminForm(false);
-      setAdminData({ title: '', message: '', category: 'system', type: 'update', user_id: 'all' });
+      setAdminData({ title: '', message: '', category: 'system', type: 'update', user_id: null });
       fetchNotifications(true);
     } catch (err) {
       toast.error('Failed to publish notification');

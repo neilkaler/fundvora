@@ -20,8 +20,9 @@ import { cn } from './lib/utils';
 import { supabase } from './lib/supabase';
 import { isDeleting } from './services/supabaseService';
 import { Transaction, Goal, User, UserStats, Subscription } from './types';
-import { Loader2 } from 'lucide-react';
-import { Toaster } from 'sonner';
+import { Loader2, ArrowUpRight, Check, X, Sparkles, Coins, Brain } from 'lucide-react';
+import { Toaster, toast } from 'sonner';
+import { motion, AnimatePresence } from 'motion/react';
 import { useAchievements } from './hooks/useAchievements';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
@@ -75,7 +76,42 @@ export default function App() {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [isSessionExpired, setIsSessionExpired] = useState(false);
   const [isFetching, setIsFetching] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
   const lastFetchedRef = useRef<number>(0);
+
+  useEffect(() => {
+    // Check if we should show onboarding
+    if (user && transactions.length === 0) {
+      const skipped = localStorage.getItem('fundvora_onboarding_skipped') === 'true';
+      const completed = localStorage.getItem('fundvora_onboarding_completed') === 'true';
+      if (!skipped && !completed) {
+        setShowOnboarding(true);
+      }
+    }
+  }, [user, transactions.length]);
+
+  const handleOnboardingComplete = async (amount: number, category: string) => {
+    try {
+      await api.transactions.create({
+        type: 'income',
+        amount,
+        category,
+        note: 'Starting Balance',
+        date: new Date().toISOString()
+      });
+      localStorage.setItem('fundvora_onboarding_completed', 'true');
+      setShowOnboarding(false);
+      toast.success("Balance seeded! Welcome to Fundvora.");
+      fetchData(0, true);
+    } catch (err: any) {
+      toast.error("Failed to seed balance: " + err.message);
+    }
+  };
+
+  const handleOnboardingSkip = () => {
+    localStorage.setItem('fundvora_onboarding_skipped', 'true');
+    setShowOnboarding(false);
+  };
 
   useAchievements(transactions, goals, userStats, subscriptions, () => fetchData());
 
@@ -507,7 +543,120 @@ export default function App() {
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
+
+        <AnimatePresence>
+          {showOnboarding && (
+            <InitialBalanceModal 
+              onComplete={handleOnboardingComplete}
+              onSkip={handleOnboardingSkip}
+              userStats={userStats}
+            />
+          )}
+        </AnimatePresence>
       </Layout>
     </ErrorBoundary>
+  );
+}
+
+function InitialBalanceModal({ 
+  onComplete, 
+  onSkip, 
+  userStats 
+}: { 
+  onComplete: (amount: number, category: string) => void, 
+  onSkip: () => void,
+  userStats: any 
+}) {
+  const [amount, setAmount] = useState('');
+  const [category, setCategory] = useState('Initial Balance');
+  const currency = userStats?.currency || '$';
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+      <motion.div 
+        initial={{ opacity: 0 }} 
+        animate={{ opacity: 1 }} 
+        exit={{ opacity: 0 }}
+        className="absolute inset-0 bg-navy-950/90 backdrop-blur-xl" 
+      />
+      <motion.div 
+        initial={{ opacity: 0, scale: 0.9, y: 20 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.9, y: 20 }}
+        className="relative w-full max-w-lg glass-gold rounded-[2.5rem] p-8 md:p-12 overflow-hidden border-2 border-gold/30 shadow-[0_0_50px_rgba(212,175,55,0.2)]"
+      >
+        <div className="absolute top-0 right-0 p-8 opacity-10">
+          <Coins size={120} className="text-gold" />
+        </div>
+
+        <div className="relative z-10 space-y-8">
+          <div className="space-y-3">
+            <div className="flex items-center gap-3 text-gold font-bold uppercase tracking-[0.2em] text-xs">
+              <Sparkles size={16} />
+              Welcome to Fundvora
+            </div>
+            <h2 className="text-4xl font-display font-bold text-main-text leading-tight">
+              Let's seed your <span className="text-gold">financial garden.</span>
+            </h2>
+            <p className="text-muted-text text-lg pr-12">
+              What is your current real-life balance? We'll log this as your starting income.
+            </p>
+          </div>
+
+          <div className="space-y-6">
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-muted-text uppercase tracking-widest ml-1">Current Balance</label>
+              <div className="relative group">
+                <span className="absolute left-6 top-1/2 -translate-y-1/2 text-2xl font-display font-bold text-gold group-focus-within:scale-110 transition-transform">{currency}</span>
+                <input 
+                  type="number"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  placeholder="0.00"
+                  autoFocus
+                  className="w-full bg-white/5 border-2 border-white/10 rounded-2xl pl-16 pr-6 py-5 text-3xl font-display font-bold text-main-text focus:outline-none focus:border-gold/50 transition-all placeholder:text-white/10"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-muted-text uppercase tracking-widest ml-1">Category</label>
+              <div className="grid grid-cols-2 gap-3">
+                {['Initial Balance', 'Salary', 'Freelance', 'Savings', 'Gifts'].map(cat => (
+                  <button
+                    key={cat}
+                    onClick={() => setCategory(cat)}
+                    className={cn(
+                      "py-3 rounded-xl text-sm font-bold transition-all border",
+                      category === cat 
+                        ? "bg-gold text-navy-900 border-gold shadow-lg shadow-gold/20" 
+                        : "bg-white/5 text-muted-text border-white/5 hover:bg-white/10 hover:border-white/10"
+                    )}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <button 
+            onClick={() => onComplete(Number(amount), category)}
+            disabled={!amount || Number(amount) <= 0}
+            className="w-full py-5 rounded-2xl bg-gold text-navy-900 font-bold text-lg hover:bg-gold/90 transition-all shadow-xl shadow-gold/20 active:scale-95 disabled:opacity-50 flex items-center justify-center gap-3"
+          >
+            Get Started
+            <ArrowUpRight size={24} />
+          </button>
+        </div>
+
+        <button 
+          onClick={onSkip}
+          className="absolute bottom-6 right-8 text-[10px] font-bold text-muted-text uppercase tracking-widest hover:text-white transition-colors p-2"
+        >
+          I'll do this later
+        </button>
+      </motion.div>
+    </div>
   );
 }

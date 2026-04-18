@@ -32,8 +32,8 @@ interface WalletProps {
 }
 
 const categories = {
-  income: ['Allowance', 'Job', 'Gift', 'Side Hustle'],
-  expense: ['Food', 'Entertainment', 'Transport', 'Shopping', 'Education']
+  income: ['Allowance', 'Job', 'Gift', 'Side Hustle', 'Initial Balance', 'Goals'],
+  expense: ['Food', 'Entertainment', 'Transport', 'Shopping', 'Education', 'Goals']
 };
 
 export default function Wallet({ transactions, userStats, onRefresh }: WalletProps) {

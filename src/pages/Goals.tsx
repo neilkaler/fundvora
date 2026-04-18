@@ -9,6 +9,7 @@ import {
   Trash2, 
   X,
   TrendingUp,
+  TrendingDown,
   Clock,
   CheckCircle2,
   Loader2
@@ -69,7 +70,7 @@ export default function Goals({ goals, transactions, userStats, onRefresh }: Goa
       await api.transactions.create({
         type: 'expense',
         amount: amount,
-        category: 'Savings',
+        category: 'Goals',
         note: `Goal Allocation: ${goal.name}`,
         date: new Date().toISOString()
       });
@@ -83,6 +84,47 @@ export default function Goals({ goals, transactions, userStats, onRefresh }: Goa
       toast.error('Failed to allocate funds: ' + err.message);
     } finally {
       setAllocatingId(null);
+    }
+  };
+
+  const [withdrawingId, setWithdrawingId] = useState<string | number | null>(null);
+
+  const handleWithdraw = async (goal: Goal) => {
+    const amount = Number(allocationAmounts[goal.id]);
+    if (isNaN(amount) || amount <= 0) {
+      toast.error('Please enter a valid amount to withdraw.');
+      return;
+    }
+
+    if (amount > goal.current_amount) {
+      toast.error("Can't withdraw more than you've saved for this goal.");
+      return;
+    }
+
+    setWithdrawingId(goal.id);
+    try {
+      // 1. Update goal progress
+      const newTotal = goal.current_amount - amount;
+      await api.goals.updateProgress(goal.id as any, newTotal);
+
+      // 2. Create a transaction to reflect the addition to balance
+      await api.transactions.create({
+        type: 'income',
+        amount: amount,
+        category: 'Goals',
+        note: `Goal Withdrawal: ${goal.name}`,
+        date: new Date().toISOString()
+      });
+
+      toast.success(`Withdrew ${formatCurrency(amount, userStats)} from ${goal.name}`);
+      // 3. Clear input and refresh
+      setAllocationAmounts(prev => ({ ...prev, [goal.id]: '' }));
+      await onRefresh();
+    } catch (err: any) {
+      console.error('Withdrawal error:', err);
+      toast.error('Failed to withdraw funds: ' + err.message);
+    } finally {
+      setWithdrawingId(null);
     }
   };
 
@@ -253,20 +295,36 @@ export default function Goals({ goals, transactions, userStats, onRefresh }: Goa
                         className="w-full bg-main-text/5 border border-white/10 rounded-xl py-2 pl-14 pr-3 text-sm focus:outline-none focus:border-gold/50 transition-all text-main-text"
                       />
                     </div>
-                    <button
-                      onClick={() => handleAllocate(goal)}
-                      disabled={allocatingId !== null || !allocationAmounts[goal.id]}
-                      className="bg-gold text-navy-900 px-4 py-2 rounded-xl text-xs font-bold hover:opacity-90 transition-all disabled:opacity-50 flex items-center gap-2"
-                    >
-                      {allocatingId === goal.id ? (
-                        <Loader2 className="animate-spin" size={14} />
-                      ) : (
-                        <>
-                          <TrendingUp size={14} />
-                          <span>Allocate</span>
-                        </>
-                      )}
-                    </button>
+                    <div className="flex flex-col gap-2">
+                      <button
+                        onClick={() => handleAllocate(goal)}
+                        disabled={allocatingId !== null || withdrawingId !== null || !allocationAmounts[goal.id]}
+                        className="bg-gold text-navy-900 px-4 py-2 rounded-xl text-xs font-bold hover:opacity-90 transition-all disabled:opacity-50 flex items-center gap-2 whitespace-nowrap"
+                      >
+                        {allocatingId === goal.id ? (
+                          <Loader2 className="animate-spin" size={14} />
+                        ) : (
+                          <>
+                            <TrendingUp size={14} />
+                            <span>Allocate</span>
+                          </>
+                        )}
+                      </button>
+                      <button
+                        onClick={() => handleWithdraw(goal)}
+                        disabled={allocatingId !== null || withdrawingId !== null || !allocationAmounts[goal.id]}
+                        className="bg-red-500/10 text-red-500 border border-red-500/20 px-4 py-2 rounded-xl text-xs font-bold hover:bg-red-500/20 transition-all disabled:opacity-50 flex items-center gap-2 whitespace-nowrap"
+                      >
+                        {withdrawingId === goal.id ? (
+                          <Loader2 className="animate-spin" size={14} />
+                        ) : (
+                          <>
+                            <TrendingDown size={14} />
+                            <span>Withdraw</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>

@@ -572,6 +572,71 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     };
   }, [activeDraftGame?.challengeId]);
 
+  useEffect(() => {
+    if (!user?.id) return;
+
+    const channel = supabase
+      .channel('user-challenges-realtime')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'challenges',
+        },
+        async (payload: any) => {
+          const { eventType, new: newRecord, old: oldRecord } = payload;
+          const challenge = newRecord || oldRecord;
+          if (!challenge) return;
+
+          const isSender = String(challenge.sender_id) === String(user.id);
+          const isReceiver = String(challenge.receiver_id) === String(user.id);
+
+          if (!isSender && !isReceiver) return;
+
+          // Update local status
+          if (eventType === 'UPDATE' || eventType === 'INSERT') {
+            // Re-fetch or manually update list
+            // Fetching is safer to get full joins (though we might not need them here)
+            // But let's just update the list to avoid full refresh flutter
+            setChallenges((prev: any) => {
+              const exists = prev.find((c: any) => String(c.id) === String(challenge.id));
+              if (eventType === 'INSERT') {
+                if (exists) return prev;
+                return [challenge, ...prev];
+              }
+              return prev.map((c: any) => String(c.id) === String(challenge.id) ? { ...c, ...challenge } : c);
+            });
+
+            // Special: If I am sender and it becomes active, jump in!
+            if (
+              eventType === 'UPDATE' && 
+              isSender && 
+              challenge.status === 'active' && 
+              oldRecord.status === 'pending' &&
+              challenge.type === 'budget_draft' &&
+              !activeDraftGame
+            ) {
+              startDuel(String(challenge.id), challenge);
+            }
+            
+            // If it was completed, refresh all data to see results
+            if (eventType === 'UPDATE' && challenge.status === 'completed') {
+               fetchSocialData();
+               onRefresh();
+            }
+          } else if (eventType === 'DELETE') {
+            setChallenges((prev: any) => prev.filter((c: any) => String(c.id) === String(challenge.id)));
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id, activeDraftGame]);
+
   const handleUpdateCrew = async () => {
     if (!myCrew) return;
     setCreatingCrew(true);
@@ -1244,9 +1309,12 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     }
   };
 
-  const startDuel = async (challengeId: string) => {
-    const challenge = challenges.find(c => c.id === challengeId);
-    if (!challenge) return;
+  const startDuel = async (challengeId: string, challengeObj?: Challenge) => {
+    const challenge = challengeObj || challenges.find(c => String(c.id) === String(challengeId));
+    if (!challenge) {
+      console.warn('Challenge not found:', challengeId);
+      return;
+    }
 
     try {
       let challengeData: any;
@@ -1259,6 +1327,21 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         challengeData = challenge.type === 'quiz' ? [] : {};
       }
       
+      // Update challenge status to 'active' if it's pending and we're the receiver
+      if (challenge.status === 'pending' && String(challenge.receiver_id) === String(user?.id)) {
+        try {
+          // We can use updateChallengeData or a dedicated accept method if available
+          // For now, let's just mark it active locally and assume the game handles sync
+          // Actually, let's update the status in the DB so others can see it's ongoing
+          await supabase
+            .from('challenges')
+            .update({ status: 'active' })
+            .eq('id', challengeId);
+        } catch (dbErr) {
+          console.error('Failed to update challenge status:', dbErr);
+        }
+      }
+
       if (challenge.type === 'quiz') {
         const questions = Array.isArray(challengeData) ? challengeData : [];
         if (questions.length === 0) {
@@ -3806,32 +3889,70 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
           </section>
 
           {/* Recent History Sidebar */}
-          {challenges.filter(c => c.status === 'completed' && c.type === 'quiz').length > 0 && (
-            <section className="glass rounded-[2rem] p-6 border border-white/5">
+          {challenges.filter(c => c.status === 'completed').length > 0 && (
+            <motion.section 
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              className="glass rounded-[2rem] p-6 border border-white/5"
+            >
               <h2 className="text-sm font-bold text-muted-text mb-4 uppercase tracking-widest flex items-center gap-2">
-                <Trophy size={14} className="text-gold" />
-                Recent History
+                <Shield size={14} className="text-gold" />
+                Duel History
               </h2>
               <div className="space-y-3">
-                {challenges.filter(c => c.status === 'completed' && c.type === 'quiz').slice(0, 3).map(challenge => {
+                {challenges.filter(c => c.status === 'completed').slice(0, 5).map(challenge => {
                   const sScore = challenge.sender_score || 0;
                   const rScore = challenge.receiver_score || 0;
-                  const sName = challenge.sender_username || 'Opponent';
-                  const rName = challenge.receiver_username || 'You';
-                  const isWinner = sScore > rScore ? sName : rScore > sScore ? rName : 'Draw';
+                  const isSender = String(challenge.sender_id) === String(user?.id);
+                  const myScore = isSender ? sScore : rScore;
+                  const oppScore = isSender ? rScore : sScore;
+                  
+                  const opponent = isSender ? challenge.receiver : challenge.sender;
+                  const winStatus = myScore > oppScore ? 'won' : myScore < oppScore ? 'lost' : 'draw';
                   
                   return (
-                    <div key={challenge.id} className="p-3 bg-white/5 rounded-xl border border-white/5">
-                      <div className="flex justify-between text-[10px] text-muted-text mb-1">
-                        <span>{challenge.completed_at ? new Date(challenge.completed_at).toLocaleDateString() : 'Recent'}</span>
-                        <span className="text-emerald-400 font-bold">{isWinner === 'Draw' ? 'Draw' : `Winner: ${isWinner}`}</span>
+                    <div key={challenge.id} className="p-4 bg-white/5 rounded-2xl border border-white/5 hover:border-white/20 transition-all">
+                      <div className="flex justify-between items-center mb-2">
+                        <span className="text-[10px] text-muted-text uppercase font-bold tracking-tighter">
+                          {challenge.type?.replace('_', ' ') || 'Quiz'}
+                        </span>
+                        <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded ${
+                          winStatus === 'won' ? 'bg-emerald-500/20 text-emerald-400' : 
+                          winStatus === 'lost' ? 'bg-red-500/20 text-red-400' : 
+                          'bg-gold/20 text-gold'
+                        }`}>
+                          {winStatus}
+                        </span>
                       </div>
-                      <p className="text-[11px] text-main-text truncate text-center font-bold">{sScore} - {rScore}</p>
+                      
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-col items-start min-w-0">
+                          <span className="text-xs font-bold text-main-text truncate w-full">You</span>
+                          <span className="text-lg font-display font-black text-main-text">{myScore}</span>
+                        </div>
+                        
+                        <div className="flex flex-col items-center">
+                          <span className="text-[10px] text-muted-text font-black">VS</span>
+                        </div>
+                        
+                        <div className="flex flex-col items-end min-w-0">
+                          <span className="text-xs font-bold text-main-text truncate w-full text-right">
+                            {opponent?.display_name || opponent?.username || 'Opponent'}
+                          </span>
+                          <span className="text-lg font-display font-black text-muted-text">{oppScore}</span>
+                        </div>
+                      </div>
+                      
+                      {challenge.completed_at && (
+                        <p className="text-[8px] text-muted-text mt-2 text-center uppercase tracking-widest opacity-50">
+                          {new Date(challenge.completed_at).toLocaleDateString()}
+                        </p>
+                      )}
                     </div>
                   );
                 })}
               </div>
-            </section>
+            </motion.section>
           )}
         </div>
       </div>

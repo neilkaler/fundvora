@@ -2635,6 +2635,26 @@ export const supabaseService = {
           throw new Error("You are not a participant in this challenge");
         }
 
+        // Send Taunt Notification immediately if provided
+        if (taunt) {
+          try {
+            const otherPlayerId = senderIdStr === userIdStr ? challenge.receiver_id : challenge.sender_id;
+            const { data: senderUser } = await supabase.from('users').select('username').eq('id', user.id).single();
+            await supabase.from('notifications').insert([{
+              user_id: otherPlayerId,
+              type: 'update',
+              category: 'duels',
+              title: 'Duel Taunt!',
+              message: `${senderUser?.username || 'Your opponent'} says: "${taunt}"`,
+              data: { challenge_id: id },
+              is_read: false,
+              created_at: new Date().toISOString()
+            }]);
+          } catch (nErr) {
+            console.warn('Failed to send taunt notification:', nErr);
+          }
+        }
+
         const { data: updatedChallenge, error: updateError } = await supabase
           .from('challenges')
           .update(updateData)
@@ -2664,7 +2684,7 @@ export const supabaseService = {
             const { data: finisher } = await supabase.from('users').select('username').eq('id', user.id).single();
             // Logic for win/loss message
             let resultMessage = 'See who won!';
-            const opponentScore = finalChallenge.sender_id === user.id ? finalChallenge.receiver_score : finalChallenge.sender_id;
+            const opponentScore = finalChallenge.sender_id === user.id ? finalChallenge.receiver_score : finalChallenge.sender_score;
             if (opponentScore !== null && typeof opponentScore === 'number') {
               if (score > opponentScore) resultMessage = 'You won!';
               else if (score < opponentScore) resultMessage = 'They won!';
@@ -2689,7 +2709,7 @@ export const supabaseService = {
             console.error('Failed to send duel finish notifications:', err);
           }
 
-          let winnerId = null;
+          let winnerId: string | number | null = null;
           if (sScore > rScore) {
             // Winner is sender
             winnerId = finalChallenge.sender_id;
@@ -2740,7 +2760,8 @@ export const supabaseService = {
               .from("challenges")
               .update({ 
                 status: 'completed', 
-                completed_at: new Date().toISOString()
+                completed_at: new Date().toISOString(),
+                winner_id: null
               })
               .eq("id", id);
           }

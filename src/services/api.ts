@@ -616,6 +616,10 @@ export const api = {
       });
       return handleResponse(res);
     },
+    updateChallengeData: async (id: string | number, quizData: any): Promise<void> => {
+      if (isSupabaseConfigured) return supabaseService.challenges.updateChallengeData(id, quizData);
+      return Promise.resolve();
+    },
     delete: async (id: string | number): Promise<void> => {
       if (isSupabaseConfigured) return supabaseService.challenges.delete(id);
       const res = await safeFetch(`${API_BASE}/challenges/${id}`, {

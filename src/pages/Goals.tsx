@@ -277,15 +277,14 @@ export default function Goals({ goals, transactions, userStats, onRefresh }: Goa
                   )}
                 </div>
                 
-                <div className="pt-2 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <label className="text-sm font-medium text-muted-text">Allocate Funds</label>
-                    <span className="text-[10px] font-bold text-gold uppercase tracking-wider">
-                      Balance: {formatCurrency(currentBalance, userStats)}
-                    </span>
-                  </div>
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
+                  <div className="pt-2 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <label className="text-sm font-medium text-muted-text">Allocate Funds</label>
+                      <span className="text-[10px] font-bold text-gold uppercase tracking-wider">
+                        Balance: {formatCurrency(currentBalance, userStats)}
+                      </span>
+                    </div>
+                    <div className="relative w-full">
                       <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text font-bold text-xs">{userStats?.currency || '$'}</span>
                       <input 
                         type="number"
@@ -295,11 +294,11 @@ export default function Goals({ goals, transactions, userStats, onRefresh }: Goa
                         className="w-full bg-main-text/5 border border-white/10 rounded-xl py-2 pl-14 pr-3 text-sm focus:outline-none focus:border-gold/50 transition-all text-main-text"
                       />
                     </div>
-                    <div className="flex flex-col gap-2">
+                    <div className="flex gap-2">
                       <button
                         onClick={() => handleAllocate(goal)}
                         disabled={allocatingId !== null || withdrawingId !== null || !allocationAmounts[goal.id]}
-                        className="bg-gold text-navy-900 px-4 py-2 rounded-xl text-xs font-bold hover:opacity-90 transition-all disabled:opacity-50 flex items-center gap-2 whitespace-nowrap"
+                        className="flex-1 bg-gold text-navy-900 px-4 py-2.5 rounded-xl text-xs font-bold hover:opacity-90 transition-all disabled:opacity-50 flex items-center justify-center gap-2 whitespace-nowrap"
                       >
                         {allocatingId === goal.id ? (
                           <Loader2 className="animate-spin" size={14} />
@@ -313,7 +312,7 @@ export default function Goals({ goals, transactions, userStats, onRefresh }: Goa
                       <button
                         onClick={() => handleWithdraw(goal)}
                         disabled={allocatingId !== null || withdrawingId !== null || !allocationAmounts[goal.id]}
-                        className="bg-red-500/10 text-red-500 border border-red-500/20 px-4 py-2 rounded-xl text-xs font-bold hover:bg-red-500/20 transition-all disabled:opacity-50 flex items-center gap-2 whitespace-nowrap"
+                        className="flex-1 bg-red-500/10 text-red-500 border border-red-500/20 px-4 py-2.5 rounded-xl text-xs font-bold hover:bg-red-500/20 transition-all disabled:opacity-50 flex items-center justify-center gap-2 whitespace-nowrap"
                       >
                         {withdrawingId === goal.id ? (
                           <Loader2 className="animate-spin" size={14} />
@@ -326,7 +325,6 @@ export default function Goals({ goals, transactions, userStats, onRefresh }: Goa
                       </button>
                     </div>
                   </div>
-                </div>
               </div>
             </motion.div>
           );

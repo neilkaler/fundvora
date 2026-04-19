@@ -2809,6 +2809,15 @@ export const supabaseService = {
         }
       });
     },
+    updateChallengeData: async (id: string | number, quizData: any): Promise<void> => {
+      return withRetry(async () => {
+        const { error } = await supabase
+          .from('challenges')
+          .update({ quiz_data: quizData })
+          .eq('id', id);
+        if (error) handleSupabaseError(error);
+      });
+    },
     delete: async (id: string | number): Promise<void> => {
       return withRetry(async () => {
         const { error } = await supabase.from('challenges').delete().eq('id', id);

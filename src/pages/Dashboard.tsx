@@ -16,7 +16,11 @@ import {
   Flame,
   Zap,
   Coins,
-  Info
+  Info,
+  Maximize2,
+  ChevronLeft,
+  ChevronRight,
+  X
 } from 'lucide-react';
 import { 
   AreaChart, 
@@ -34,6 +38,7 @@ import PremiumReport from '../components/PremiumReport';
 import { TransactionModal } from './Wallet';
 import { formatCurrency } from '../utils/format';
 import { calculateFinancialMetrics } from '../utils/metrics';
+import { cn } from '../lib/utils';
 
 interface DashboardProps {
   transactions: Transaction[];
@@ -48,6 +53,9 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
   const isPremium = userStats?.is_premium === 1;
   const [viewMode, setViewMode] = useState<'chart' | 'calendar'>('chart');
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
+  const [fullScreenMode, setFullScreenMode] = useState<'none' | 'chart' | 'calendar'>('none');
+  const [chartTimeframe, setChartTimeframe] = useState<'1D' | '5D' | '1M' | '6M' | '1Y' | '5Y' | 'Max'>('1M');
+  const [calendarDate, setCalendarDate] = useState(new Date());
 
   // Time periods
   const now = new Date();
@@ -126,14 +134,62 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
     .reduce((acc, t) => acc + (t.type === 'income' ? t.amount : -t.amount), 0);
   const balanceTrend = calculateTrend(balance, lastMonthEndBalance);
 
-  // Prepare chart data (last 7 days)
-  const chartData = Array.from({ length: 7 }).map((_, i) => {
-    const date = format(new Date(Date.now() - (6 - i) * 24 * 60 * 60 * 1000), 'MMM dd');
-    const dayTransactions = transactions.filter(t => format(new Date(t.date), 'MMM dd') === date);
-    const income = dayTransactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
-    const expense = dayTransactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
-    return { name: date, income, expense };
-  });
+  // Chart data calculation based on timeframe
+  const getChartData = (timeframe: string) => {
+    if (timeframe === '1D') {
+      // Hourly data for 1D
+      return Array.from({ length: 24 }).map((_, i) => {
+        const targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), i);
+        const label = format(targetDate, 'HH:00');
+        
+        const dayTransactions = transactions.filter(t => {
+          const d = new Date(t.date);
+          return d.getDate() === targetDate.getDate() && 
+                 d.getMonth() === targetDate.getMonth() && 
+                 d.getHours() === i;
+        });
+        
+        const income = dayTransactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
+        const expense = dayTransactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
+        
+        return { name: label, income, expense };
+      });
+    }
+
+    let days = 30;
+    if (timeframe === '5D') days = 5;
+    else if (timeframe === '1M') days = 30;
+    else if (timeframe === '6M') days = 180;
+    else if (timeframe === '1Y') days = 365;
+    else if (timeframe === '5Y') days = 365 * 5;
+    else if (timeframe === 'Max') {
+      const earliest = transactions.length > 0 
+        ? Math.min(...transactions.map(t => new Date(t.date).getTime())) 
+        : Date.now();
+      days = Math.ceil((Date.now() - earliest) / (1000 * 60 * 60 * 24)) + 1;
+    }
+
+    const resolution = timeframe === 'Max' || timeframe === '5Y' ? 60 : 30;
+    const data = Array.from({ length: resolution }).map((_, i) => {
+      const step = Math.max(1, Math.floor(days / resolution));
+      const targetDate = new Date(Date.now() - (days - 1 - (i * step)) * 24 * 60 * 60 * 1000);
+      const label = format(targetDate, 'MMM dd');
+      
+      const dayTransactions = transactions.filter(t => {
+        const d = new Date(t.date);
+        return d.toDateString() === targetDate.toDateString();
+      });
+      
+      const income = dayTransactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
+      const expense = dayTransactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
+      
+      return { name: label, income, expense };
+    });
+    return data;
+  };
+
+  const chartData = getChartData(chartTimeframe);
+  const fullScreenChartData = getChartData(chartTimeframe);
 
   const expenseToIncomeRatio = monthlyIncome > 0 ? (monthlyExpenses / monthlyIncome) * 100 : 0;
 
@@ -234,18 +290,43 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
           </div>
 
           {viewMode === 'chart' ? (
-            <div className="glass rounded-3xl p-8 min-h-[400px]">
+            <div className="glass rounded-3xl p-8 min-h-[400px] relative">
               <div className="flex items-center justify-between mb-8">
-                <h3 className="text-xl font-display font-bold text-main-text">Financial Trend</h3>
-                <div className="flex items-center space-x-4 text-sm">
-                  <div className="flex items-center space-x-2">
-                    <div className="w-3 h-3 rounded-full bg-teal-accent"></div>
-                    <span className="text-muted-text">Income</span>
+                <div className="flex items-center gap-4">
+                  <h3 className="text-xl font-display font-bold text-main-text">Financial Trend</h3>
+                  <div className="flex bg-main-text/5 p-1 rounded-lg">
+                    {['1M', '6M', '1Y'].map(tf => (
+                      <button
+                        key={tf}
+                        onClick={() => setChartTimeframe(tf as any)}
+                        className={cn(
+                          "px-2 py-1 rounded text-[10px] font-bold transition-all",
+                          chartTimeframe === tf ? "bg-gold text-navy-900" : "text-muted-text hover:text-main-text"
+                        )}
+                      >
+                        {tf}
+                      </button>
+                    ))}
                   </div>
-                  <div className="flex items-center space-x-2">
-                    <div className="w-3 h-3 rounded-full bg-orange-accent"></div>
-                    <span className="text-muted-text">Expenses</span>
+                </div>
+                <div className="flex items-center gap-4">
+                  <div className="hidden sm:flex items-center space-x-4 text-sm">
+                    <div className="flex items-center space-x-2">
+                      <div className="w-3 h-3 rounded-full bg-teal-accent"></div>
+                      <span className="text-muted-text">Income</span>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <div className="w-3 h-3 rounded-full bg-orange-accent"></div>
+                      <span className="text-muted-text">Expenses</span>
+                    </div>
                   </div>
+                  <button 
+                    onClick={() => setFullScreenMode('chart')}
+                    className="p-2 rounded-xl bg-main-text/5 text-muted-text hover:text-gold transition-all"
+                    title="Full Screen Statistics"
+                  >
+                    <Maximize2 size={18} />
+                  </button>
                 </div>
               </div>
               <div className="h-[300px] w-full">
@@ -302,8 +383,39 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
                   </button>
                 </div>
               )}
-              <div className={!isPremium ? 'blur-md pointer-events-none' : ''}>
-                <CalendarView transactions={transactions} userStats={userStats} />
+              <div className="glass rounded-3xl p-8 min-h-[400px]">
+                <div className="flex items-center justify-between mb-8">
+                  <h3 className="text-xl font-display font-bold text-main-text">Money Calendar</h3>
+                  <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-2 bg-main-text/5 px-3 py-1.5 rounded-xl border border-white/5">
+                      <button 
+                        onClick={() => setCalendarDate(subMonths(calendarDate, 1))}
+                        className="text-muted-text hover:text-gold transition-colors"
+                      >
+                        <ChevronLeft size={16} />
+                      </button>
+                      <span className="text-xs font-bold text-main-text min-w-[100px] text-center">
+                        {format(calendarDate, 'MMMM yyyy')}
+                      </span>
+                      <button 
+                        onClick={() => setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1))}
+                        className="text-muted-text hover:text-gold transition-colors"
+                      >
+                        <ChevronRight size={16} />
+                      </button>
+                    </div>
+                    <button 
+                      onClick={() => setFullScreenMode('calendar')}
+                      className="p-2 rounded-xl bg-main-text/5 text-muted-text hover:text-gold transition-all"
+                      title="Full Screen Calendar"
+                    >
+                      <Maximize2 size={18} />
+                    </button>
+                  </div>
+                </div>
+                <div className={!isPremium ? 'blur-md pointer-events-none' : ''}>
+                  <CalendarView transactions={transactions} userStats={userStats} date={calendarDate} />
+                </div>
               </div>
             </div>
           )}
@@ -427,6 +539,132 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
             onSave={onAddTransaction} 
             userStats={userStats}
           />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {fullScreenMode !== 'none' && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 md:p-8 bg-navy-950/90 backdrop-blur-xl overflow-y-auto">
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="w-full max-w-6xl glass rounded-[3rem] p-8 border border-white/10 shadow-2xl relative"
+            >
+              <button 
+                onClick={() => setFullScreenMode('none')}
+                className="absolute top-6 right-6 p-2 rounded-xl bg-main-text/5 text-muted-text hover:text-red-400 hover:bg-red-400/10 transition-all"
+              >
+                <X size={24} />
+              </button>
+
+              {fullScreenMode === 'chart' ? (
+                <div className="space-y-8">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                    <div>
+                      <h3 className="text-3xl font-display font-bold text-main-text mb-2">Financial Trend Statistics</h3>
+                      <p className="text-muted-text">Detailed breakdown of your financial trajectory</p>
+                    </div>
+                    <div className="flex bg-main-text/10 p-1.5 rounded-2xl border border-white/5">
+                      {['1D', '5D', '1M', '6M', '1Y', '5Y', 'Max'].map(tf => (
+                        <button
+                          key={tf}
+                          onClick={() => setChartTimeframe(tf as any)}
+                          className={cn(
+                            "px-4 py-2 rounded-xl text-xs font-bold transition-all",
+                            chartTimeframe === tf ? "bg-gold text-navy-900 shadow-lg" : "text-muted-text hover:text-main-text"
+                          )}
+                        >
+                          {tf}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                    <div className="p-6 rounded-2xl bg-white/5 border border-white/10">
+                      <p className="text-xs text-muted-text uppercase font-bold tracking-widest mb-1">Total Income</p>
+                      <p className="text-2xl font-display font-bold text-teal-accent">{formatCurrency(fullScreenChartData.reduce((acc, d) => acc + d.income, 0), userStats)}</p>
+                    </div>
+                    <div className="p-6 rounded-2xl bg-white/5 border border-white/10">
+                      <p className="text-xs text-muted-text uppercase font-bold tracking-widest mb-1">Total Expenses</p>
+                      <p className="text-2xl font-display font-bold text-orange-accent">{formatCurrency(fullScreenChartData.reduce((acc, d) => acc + d.expense, 0), userStats)}</p>
+                    </div>
+                    <div className="p-6 rounded-2xl bg-white/5 border border-white/10">
+                      <p className="text-xs text-muted-text uppercase font-bold tracking-widest mb-1">Net Savings</p>
+                      <p className="text-2xl font-display font-bold text-main-text">{formatCurrency(fullScreenChartData.reduce((acc, d) => acc + (d.income - d.expense), 0), userStats)}</p>
+                    </div>
+                    <div className="p-6 rounded-2xl bg-white/5 border border-white/10">
+                      <p className="text-xs text-muted-text uppercase font-bold tracking-widest mb-1">Savings Rate</p>
+                      <p className="text-2xl font-display font-bold text-gold">
+                        {fullScreenChartData.reduce((acc, d) => acc + d.income, 0) > 0 
+                          ? ((fullScreenChartData.reduce((acc, d) => acc + (d.income - d.expense), 0) / fullScreenChartData.reduce((acc, d) => acc + d.income, 0)) * 100).toFixed(1)
+                          : '0.0'}%
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="h-[400px] w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={fullScreenChartData}>
+                        <defs>
+                          <linearGradient id="fullColorIncome" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#14b8a6" stopOpacity={0.3}/>
+                            <stop offset="95%" stopColor="#14b8a6" stopOpacity={0}/>
+                          </linearGradient>
+                          <linearGradient id="fullColorExpense" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#f97316" stopOpacity={0.3}/>
+                            <stop offset="95%" stopColor="#f97316" stopOpacity={0}/>
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
+                        <XAxis dataKey="name" stroke="var(--color-muted-text)" fontSize={12} tickLine={false} axisLine={false} />
+                        <YAxis stroke="var(--color-muted-text)" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => formatCurrency(v, userStats)} />
+                        <Tooltip contentStyle={{ backgroundColor: 'var(--color-navy-900)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '16px' }} />
+                        <Area type="monotone" dataKey="income" stroke="#14b8a6" fillOpacity={1} fill="url(#fullColorIncome)" strokeWidth={4} />
+                        <Area type="monotone" dataKey="expense" stroke="#f97316" fillOpacity={1} fill="url(#fullColorExpense)" strokeWidth={4} />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-8">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                    <div>
+                      <h3 className="text-3xl font-display font-bold text-main-text mb-2">Money Calendar Masterview</h3>
+                      <p className="text-muted-text">Navigate through your financial history and scheduled transactions</p>
+                    </div>
+                    <div className="flex items-center gap-4 bg-main-text/10 p-2 rounded-2xl border border-white/5">
+                      <button 
+                        onClick={() => setCalendarDate(subMonths(calendarDate, 1))}
+                        className="p-2 rounded-xl bg-white/5 text-muted-text hover:text-gold transition-all"
+                      >
+                        <ChevronLeft size={24} />
+                      </button>
+                      <div className="flex flex-col items-center min-w-[160px]">
+                        <span className="text-xl font-display font-bold text-main-text">
+                          {format(calendarDate, 'MMMM')}
+                        </span>
+                        <span className="text-xs font-bold text-gold uppercase tracking-[0.2em]">
+                          {format(calendarDate, 'yyyy')}
+                        </span>
+                      </div>
+                      <button 
+                        onClick={() => setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1))}
+                        className="p-2 rounded-xl bg-white/5 text-muted-text hover:text-gold transition-all"
+                      >
+                        <ChevronRight size={24} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="p-6 rounded-[2.5rem] bg-white/5 border border-white/10">
+                    <CalendarView transactions={transactions} userStats={userStats} date={calendarDate} isFullScreen={true} />
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          </div>
         )}
       </AnimatePresence>
     </div>
@@ -659,8 +897,4 @@ function StreakFire({ days, isActive }: { days: number, isActive?: boolean }) {
       )}
     </div>
   );
-}
-
-function cn(...inputs: any[]) {
-  return inputs.filter(Boolean).join(' ');
 }

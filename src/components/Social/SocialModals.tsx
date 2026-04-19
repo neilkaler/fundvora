@@ -450,9 +450,7 @@ export const SocialModals = React.memo(({
               <div className="grid grid-cols-1 gap-4">
                 {[
                   { id: 'quiz', label: 'Finance Quiz', icon: Zap, color: 'text-yellow-400', bg: 'bg-yellow-400/10', desc: '5 rapid-fire financial questions' },
-                  { id: 'budget_showdown', label: 'Budget Showdown', icon: Target, color: 'text-blue-400', bg: 'bg-blue-400/10', desc: 'Manage a random budget scenario' },
-                  { id: 'spending_audit', label: 'Spending Audit', icon: Shield, color: 'text-emerald-400', bg: 'bg-emerald-400/10', desc: 'Compare your discipline scores' },
-                  { id: 'survivor', label: 'Survivor Challenge', icon: Swords, color: 'text-red-400', bg: 'bg-red-400/10', desc: 'A week-long spending restriction' }
+                  { id: 'budget_showdown', label: 'Budget Showdown', icon: Target, color: 'text-blue-400', bg: 'bg-blue-400/10', desc: 'Manage a random budget scenario' }
                 ].map(type => (
                   <button
                     key={type.id}
@@ -586,43 +584,6 @@ export const SocialModals = React.memo(({
               >
                 Submit Budget
               </button>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Survivor Challenge Modal */}
-      <AnimatePresence>
-        {activeSurvivor && (
-          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-navy-950/95 backdrop-blur-xl">
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="w-full max-w-md bg-navy-900 border border-white/10 rounded-[3rem] p-10 shadow-2xl text-center"
-            >
-              <Swords className="mx-auto text-red-400 mb-6" size={64} />
-              <h3 className="text-2xl font-display font-bold text-main-text mb-4">Survivor Challenge</h3>
-              <div className="p-6 bg-red-400/5 border border-red-400/20 rounded-2xl mb-8">
-                <p className="text-lg font-bold text-red-400 mb-2">The Rule:</p>
-                <p className="text-main-text italic">"{activeSurvivor.rule}"</p>
-              </div>
-              <p className="text-sm text-muted-text mb-8">
-                This challenge lasts for 7 days. If you break the rule, you lose the duel!
-              </p>
-              <div className="flex gap-4">
-                <button
-                  onClick={() => onSurvivorComplete(true)}
-                  className="flex-1 py-4 bg-emerald-500 text-white font-bold rounded-2xl hover:bg-emerald-600 transition-all"
-                >
-                  I Accept
-                </button>
-                <button
-                  onClick={onCloseSurvivor}
-                  className="flex-1 py-4 bg-white/5 text-muted-text font-bold rounded-2xl hover:bg-white/10 transition-all"
-                >
-                  Decline
-                </button>
-              </div>
             </motion.div>
           </div>
         )}

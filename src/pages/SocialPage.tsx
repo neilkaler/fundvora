@@ -5,11 +5,12 @@ import { toast } from 'sonner';
 import { clsx } from 'clsx';
 import { cn } from '../lib/utils';
 import { toPng, toBlob } from 'html-to-image';
+import { supabase } from '../lib/supabase';
 import { api } from '../services/api';
 const fundvoraLogo = 'https://humdpngflnkhmcnbhtvg.supabase.co/storage/v1/object/public/public-assets/fundvora.png';
 import { User, FriendRequest, Challenge, UserStats, Transaction, Goal } from '../types';
 import { SOCIAL_CHALLENGES, SocialChallenge } from '../constants/socialChallenges';
-import { UserPlus, Check, X, Search, Trophy, Medal, Swords, Loader2, RefreshCw, RefreshCcw, MessageSquare, Sparkles, Brain, Zap, Target, Shield, BarChart3, Clock, Activity, Share2, ArrowUpRight, Copy, Download, Image as ImageIcon, Gift, MessageCircle, Send, Camera, LogOut, Home, Users, Layout, Plus, ShoppingBag, Plane, ShieldAlert, Coins, Lock, Pencil, Settings, Flame, Star, ChevronDown, ChevronUp, Crown } from 'lucide-react';
+import { UserPlus, Check, X, Search, Trophy, Medal, Swords, Loader2, RefreshCw, RefreshCcw, MessageSquare, Sparkles, Brain, Zap, Target, Shield, BarChart3, Clock, Activity, Share2, ArrowUpRight, Copy, Download, Image as ImageIcon, Gift, MessageCircle, Send, Camera, LogOut, Home, Users, Layout, Plus, ShoppingBag, Plane, ShieldAlert, Coins, Lock, Pencil, Settings, Flame, Star, ChevronDown, ChevronUp, Crown, TrendingUp, TrendingDown, ChevronRight, ChevronLeft } from 'lucide-react';
 import { DUEL_QUESTIONS } from '../constants/duelQuestions';
 import { calculateFinancialMetrics } from '../utils/metrics';
 import UserAvatar from '../components/Social/UserAvatar';
@@ -48,7 +49,7 @@ const getCrewRank = (xp: number) => {
   if (xp < 30000) return { name: 'Wired', color: 'text-amber-500', bg: 'bg-amber-500/10', border: 'border-amber-500/20 shadow-[0_0_10px_rgba(245,158,11,0.3)]' };
   if (xp < 40000) return { name: 'Mythic 1', color: 'text-gold', bg: 'bg-gold/10', border: 'border-gold/30 shadow-[0_0_15px_rgba(255,215,0,0.4)]' };
   if (xp < 50000) return { name: 'Mythic 2', color: 'text-gold', bg: 'bg-gold/20 shadow-[0_0_20px_rgba(0,0,0,0.8)]', border: 'border-gold/40' };
-  if (xp < 60000) return { name: 'Mythic 3', color: 'text-gold', bg: 'bg-gold/30 animate-pulse shadow-[0_0_25px_rgba(220,38,38,0.4)]', border: 'border-red-500/40' };
+  if (xp < 60000) return { name: 'Mythic 3', color: 'text-gold', bg: 'bg-gold/30 border-red-500/40', border: 'border-red-500/40' };
   return { name: 'Ascended', color: 'text-white', bg: 'bg-gradient-to-r from-white via-gold to-white animate-gradient-x shadow-[0_0_30px_rgba(255,255,255,0.8)]', border: 'border-white' };
 };
 
@@ -477,6 +478,14 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showCrewModal, setShowCrewModal] = useState(false);
   const [showEditCrewModal, setShowEditCrewModal] = useState(false);
+  const [activeDraftGame, setActiveDraftGame] = useState<any>(null);
+  const [activeQuiz, setActiveQuiz] = useState<{
+    challengeId: string | number;
+    questions: any[];
+    currentIndex: number;
+    score: number;
+    isSender: boolean;
+  } | null>(null);
   const [selectedUserProfile, setSelectedUserProfile] = useState<User | null>(null);
   const [editCrewMotto, setEditCrewMotto] = useState('');
   const [editCrewIcon, setEditCrewIcon] = useState('🛡️');
@@ -514,6 +523,54 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       setIsWeeklyChallengeCompleted(isDone);
     }
   }, [currentWeeklyChallenge, weeklyChallengeCompletions]);
+
+  useEffect(() => {
+    if (!activeDraftGame || !activeDraftGame.challengeId) return;
+    
+    const channel = supabase
+      .channel(`draft-${activeDraftGame.challengeId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'challenges',
+          filter: `id=eq.${activeDraftGame.challengeId}`
+        },
+        (payload) => {
+          const updated = payload.new;
+          const freshData = typeof updated.quiz_data === 'string' 
+            ? JSON.parse(updated.quiz_data || '{}') 
+            : (updated.quiz_data || {});
+          
+          if (Object.keys(freshData).length === 0) return;
+          
+          setActiveDraftGame((prev: any) => {
+            if (!prev) return null;
+            // Prevent state revert if we just updated locally
+            if (freshData.lastUpdate && prev.lastUpdate && freshData.lastUpdate < prev.lastUpdate) {
+              return prev;
+            }
+            return {
+              ...prev,
+              ...freshData,
+              challenge: updated
+            };
+          });
+          
+          // If status changed to completed, refresh social data
+          if (updated.status === 'completed') {
+            fetchSocialData();
+            onRefresh();
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [activeDraftGame?.challengeId]);
 
   const handleUpdateCrew = async () => {
     if (!myCrew) return;
@@ -721,34 +778,9 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [crewFeed, setCrewFeed] = useState<any[]>([]);
   const [chatMessage, setChatMessage] = useState('');
   const [sendingChat, setSendingChat] = useState(false);
-  const [activeQuiz, setActiveQuiz] = useState<{
-    challengeId: string;
-    questions: any[];
-    currentIndex: number;
-    score: number;
-    isSender: boolean;
-    friendId?: string;
-  } | null>(null);
-
   const [challengeSelector, setChallengeSelector] = useState<{
     friendId: string;
     friendName: string;
-  } | null>(null);
-
-  const [activeBudgetGame, setActiveBudgetGame] = useState<{
-    challengeId: string;
-    income: number;
-    expenses: { name: string; cost: number; priority: 'high' | 'medium' | 'low' }[];
-    goals: { name: string; target: number }[];
-    timeLeft: number;
-    selections: string[];
-    isSender: boolean;
-  } | null>(null);
-
-  const [activeSurvivor, setActiveSurvivor] = useState<{
-    challengeId: string;
-    rule: string;
-    isSender: boolean;
   } | null>(null);
 
   const [tauntSelector, setTauntSelector] = useState<{
@@ -778,18 +810,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       });
     }
   }, [activeCrewTab, crewChat]);
-
-  useEffect(() => {
-    let timer: any;
-    if (activeBudgetGame && activeBudgetGame.timeLeft > 0) {
-      timer = setInterval(() => {
-        setActiveBudgetGame(prev => prev ? { ...prev, timeLeft: prev.timeLeft - 1 } : null);
-      }, 1000);
-    } else if (activeBudgetGame && activeBudgetGame.timeLeft === 0) {
-      handleBudgetSubmit();
-    }
-    return () => clearInterval(timer);
-  }, [activeBudgetGame?.timeLeft]);
 
   useEffect(() => {
     const initFetch = async () => {
@@ -1163,42 +1183,48 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       if (type === 'quiz') {
         const shuffled = [...DUEL_QUESTIONS].sort(() => 0.5 - Math.random());
         quizData = shuffled.slice(0, 5);
-      } else if (type === 'spending_audit') {
-        // Calculate current discipline score for sender
-        const [transactions, goals] = await Promise.all([
-          api.transactions.list(),
-          api.goals.list()
-        ]);
-        const metrics = calculateFinancialMetrics(transactions, goals, userStats);
-        senderScore = metrics.disciplineIndex.score;
-        quizData = { disciplineScore: senderScore };
-      } else if (type === 'budget_showdown') {
-        // Generate random budget scenario
-        quizData = {
-          income: Math.floor(Math.random() * 2000) + 3000,
-          expenses: [
-            { name: 'Rent', cost: 1200, priority: 'high' },
-            { name: 'Groceries', cost: 400, priority: 'high' },
-            { name: 'Utilities', cost: 200, priority: 'high' },
-            { name: 'Netflix', cost: 20, priority: 'low' },
-            { name: 'Gym', cost: 50, priority: 'medium' },
-            { name: 'Dining Out', cost: 300, priority: 'low' },
-            { name: 'Savings', cost: 500, priority: 'high' },
-            { name: 'Gaming', cost: 100, priority: 'low' },
-          ].sort(() => 0.5 - Math.random()),
-          goals: [
-            { name: 'Emergency Fund', target: 1000 },
-            { name: 'New Laptop', target: 500 },
-          ]
-        };
-      } else if (type === 'survivor') {
-        const rules = [
-          "No unnecessary spending for 7 days",
-          "Save at least $50 this week",
-          "No dining out for 5 days",
-          "Log every single transaction for 7 days"
+      } else if (type === 'budget_draft') {
+        const incomeA = Math.floor(Math.random() * (4200 - 1400 + 1)) + 1400;
+        const incomeB = Math.floor(Math.random() * (4200 - 1400 + 1)) + 1400;
+        
+        const baseExpenses = [
+          { name: 'Rent (Fixed)', cost: 1200, isVariable: false, type: 'Housing' },
+          { name: 'Utilities', cost: 250, isVariable: true, type: 'Utilities' },
+          { name: 'Dining Out', cost: 400, isVariable: true, type: 'Dining' },
+          { name: 'Groceries', cost: 500, isVariable: false, type: 'Food' },
+          { name: 'Transport', cost: 150, isVariable: false, type: 'Transport' },
+          { name: 'Insurance', cost: 200, isVariable: false, type: 'Safety' },
+          { name: 'Tech / Setup', cost: 600, isVariable: false, type: 'Work' },
+          { name: 'Global Sub', cost: 120, isVariable: true, type: 'Service' },
+          { name: 'Health/Gym', cost: 80, isVariable: false, type: 'Health' },
+          { name: 'Shopping', cost: 350, isVariable: true, type: 'Lifestyle' },
+          { name: 'Entertainment', cost: 300, isVariable: true, type: 'Entertainment' },
+          { name: 'Study/Courses', cost: 180, isVariable: false, type: 'Education' }
         ];
-        quizData = { rule: rules[Math.floor(Math.random() * rules.length)] };
+
+        const expenses = baseExpenses.map(e => ({
+          ...e,
+          id: Math.random().toString(36).substr(2, 9),
+          listedCost: e.cost,
+          trueCostMultiplier: e.isVariable ? (1 + (Math.random() * 0.5 + 0.1)) : (1 + (Math.random() * 0.05)),
+          claimedBy: null
+        }));
+
+        quizData = {
+          incomeA,
+          incomeB,
+          expenses,
+          selectionsA: [],
+          selectionsB: [],
+          turn: user.id,
+          turnCount: 0,
+          stolenA: false,
+          stolenB: false,
+          callA: null,
+          callB: null,
+          status: 'drafting',
+          lastUpdate: Date.now()
+        };
       }
       
       await api.challenges.create({
@@ -1246,39 +1272,18 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
           score: 0,
           isSender: challenge.sender_id === user?.id
         });
-      } else if (challenge.type === 'spending_audit') {
-        // For spending audit, we just calculate the receiver's score and finish
-        if (challenge.sender_id === user?.id) {
-          toast.info("Waiting for opponent to complete their audit.");
-          return;
-        }
+      } else if (challenge.type === 'budget_draft') {
+        const isSender = String(challenge.sender_id) === String(user?.id);
+        const myIncome = isSender ? challengeData.incomeA : challengeData.incomeB;
+        const opponentUsername = isSender ? challenge.receiver_username : challenge.sender_username;
         
-        const [transactions, goals] = await Promise.all([
-          api.transactions.list(),
-          api.goals.list()
-        ]);
-        const metrics = calculateFinancialMetrics(transactions, goals, userStats);
-        const score = metrics.disciplineIndex.score;
-        
-        await api.challenges.complete(challengeId, score);
-        toast.success(`Audit complete! Your discipline score: ${score}`);
-        fetchSocialData();
-        onRefresh();
-      } else if (challenge.type === 'budget_showdown') {
-        setActiveBudgetGame({
+        setActiveDraftGame({
           challengeId,
-          income: challengeData.income || 0,
-          expenses: challengeData.expenses || [],
-          goals: challengeData.goals || [],
-          timeLeft: 60,
-          selections: [],
-          isSender: challenge.sender_id === user.id
-        });
-      } else if (challenge.type === 'survivor') {
-        setActiveSurvivor({
-          challengeId,
-          rule: challengeData.rule || {},
-          isSender: challenge.sender_id === user.id
+          challenge,
+          income: myIncome,
+          opponentUsername: opponentUsername || 'Friend',
+          ...challengeData,
+          isSender
         });
       }
     } catch (err) {
@@ -1287,49 +1292,131 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     }
   };
 
-  const handleBudgetSubmit = async () => {
-    if (!activeBudgetGame) return;
+  const handleDraftAction = async (action: any) => {
+    if (!activeDraftGame) return;
+    const isSender = activeDraftGame.isSender;
+    const myId = String(user.id);
     
-    // Calculate score based on priorities
-    let score = 0;
-    const selectedExpenses = activeBudgetGame.expenses.filter(e => activeBudgetGame.selections.includes(e.name));
-    const totalCost = selectedExpenses.reduce((acc, e) => acc + e.cost, 0);
-    
-    if (totalCost <= activeBudgetGame.income) {
-      score += 20; // Base score for staying in budget
-      selectedExpenses.forEach(e => {
-        if (e.priority === 'high') score += 15;
-        if (e.priority === 'medium') score += 10;
-        if (e.priority === 'low') score += 5;
-      });
-    } else {
-      score = 0; // Over budget
+    if (activeDraftGame.status === 'revealing' || activeDraftGame.status === 'finished') return;
+
+    // Validate turn
+    if (String(activeDraftGame.turn) !== myId && action.type !== 'call') {
+      toast.error("It's not your turn!");
+      return;
     }
 
-    try {
-      setTauntSelector({
-        challengeId: activeBudgetGame.challengeId,
-        score: score
-      });
-      setActiveBudgetGame(null);
-    } catch (err: any) {
-      toast.error(err.message);
-      setActiveBudgetGame(null);
+    let nextState = JSON.parse(JSON.stringify(activeDraftGame));
+    delete nextState.challenge;
+    delete nextState.isSender;
+    delete nextState.opponentUsername;
+    delete nextState.income;
+
+    if (action.type === 'claim') {
+      const expense = nextState.expenses.find((e: any) => e.id === action.expenseId);
+      if (!expense || expense.claimedBy) return;
+      
+      expense.claimedBy = myId;
+      if (isSender) nextState.selectionsA.push(expense.id);
+      else nextState.selectionsB.push(expense.id);
+      
+      nextState.turn = isSender ? String(activeDraftGame.challenge.receiver_id) : String(activeDraftGame.challenge.sender_id);
+      nextState.turnCount += 1;
+    } else if (action.type === 'steal') {
+      if ((isSender && nextState.stolenA) || (!isSender && nextState.stolenB)) {
+        toast.error("You already used your steal!");
+        return;
+      }
+
+      const expense = nextState.expenses.find((e: any) => e.id === action.expenseId);
+      if (!expense || !expense.claimedBy || String(expense.claimedBy) === myId) return;
+
+      const opponentId = String(expense.claimedBy);
+      if (isSender) {
+        nextState.selectionsB = nextState.selectionsB.filter((id: string) => id !== expense.id);
+        nextState.stolenA = true;
+      } else {
+        nextState.selectionsA = nextState.selectionsA.filter((id: string) => id !== expense.id);
+        nextState.stolenB = true;
+      }
+      expense.claimedBy = myId;
+      if (isSender) nextState.selectionsA.push(expense.id);
+      else nextState.selectionsB.push(expense.id);
+
+      nextState.turn = opponentId; // Special: opponent gets an extra turn to replace it
+      nextState.turnCount += 1;
+      toast.success("STOLEN! Opponent must replace it next turn.");
+    } else if (action.type === 'call') {
+      if ((isSender && nextState.callA) || (!isSender && nextState.callB)) {
+        toast.error("You already called it!");
+        return;
+      }
+
+      const selections = isSender ? nextState.selectionsB : nextState.selectionsA;
+      const listedTotal = nextState.expenses.filter((e: any) => selections.includes(e.id)).reduce((a: number, b: any) => a + b.listedCost, 0);
+      const opponentIncome = isSender ? nextState.incomeB : nextState.incomeA;
+      
+      const isOver = listedTotal > opponentIncome;
+      const result = isOver === (action.guess === 'over') ? 'right' : 'wrong';
+
+      if (isSender) nextState.callA = { guess: action.guess, result };
+      else nextState.callB = { guess: action.guess, result };
+      toast.success(`You called it! ${result === 'right' ? 'Spot on!' : 'Ouch, wrong guess.'}`);
     }
+
+    const claimedCount = nextState.expenses.filter((e: any) => e.claimedBy).length;
+    if (claimedCount >= 12) {
+      nextState.status = 'revealing';
+    }
+
+    nextState.lastUpdate = Date.now();
+    setActiveDraftGame((prev: any) => ({ ...prev, ...nextState }));
+    await api.challenges.updateChallengeData(activeDraftGame.challengeId, nextState);
   };
 
-  const handleSurvivorComplete = async (success: boolean) => {
-    if (!activeSurvivor) return;
-    const score = success ? 100 : 0;
+  const handleRevealComplete = async () => {
+    if (!activeDraftGame) return;
+    
+    // Calculate final scores
+    const isSender = activeDraftGame.isSender;
+    const itemsA = activeDraftGame.expenses.filter((e: any) => activeDraftGame.selectionsA.includes(e.id));
+    const itemsB = activeDraftGame.expenses.filter((e: any) => activeDraftGame.selectionsB.includes(e.id));
+    
+    const trueTotalA = itemsA.reduce((a: number, b: any) => a + (b.listedCost * b.trueCostMultiplier), 0);
+    const trueTotalB = itemsB.reduce((a: number, b: any) => a + (b.listedCost * b.trueCostMultiplier), 0);
+    
+    const budgetA = activeDraftGame.incomeA;
+    const budgetB = activeDraftGame.incomeB;
+
+    let scoreA = 0;
+    let scoreB = 0;
+
+    // Budget survival points
+    if (trueTotalA <= budgetA) scoreA += 500;
+    else scoreA += Math.max(0, 500 - (trueTotalA - budgetA)); // Partial points for close failure? No, let's keep it strict.
+    
+    if (trueTotalB <= budgetB) scoreB += 500;
+    
+    // Call out points
+    if (activeDraftGame.callA?.result === 'right') scoreA += 300;
+    else if (activeDraftGame.callA?.result === 'wrong') scoreA -= 150;
+    
+    if (activeDraftGame.callB?.result === 'right') scoreB += 300;
+    else if (activeDraftGame.callB?.result === 'wrong') scoreB -= 150;
+
+    // Item value points
+    scoreA += Math.floor(trueTotalA / 10);
+    scoreB += Math.floor(trueTotalB / 10);
+
+    const myScore = isSender ? scoreA : scoreB;
+    
     try {
-      setTauntSelector({
-        challengeId: activeSurvivor.challengeId,
-        score: score
-      });
-      setActiveSurvivor(null);
+      await api.challenges.complete(activeDraftGame.challengeId, myScore);
+      toast.success('Duel submitted! Waiting for final sync...');
+      setActiveDraftGame(null);
+      fetchSocialData();
+      onRefresh();
     } catch (err: any) {
       toast.error(err.message);
-      setActiveSurvivor(null);
     }
   };
 
@@ -1608,7 +1695,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
           <Layout size={18} />
           Overview
           {socialNotificationCount > 0 && (
-            <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-[10px] flex items-center justify-center rounded-full border-2 border-navy-900 animate-pulse">
+            <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-[10px] flex items-center justify-center rounded-full border-2 border-navy-900">
               {socialNotificationCount}
             </span>
           )}
@@ -1652,7 +1739,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
             >
               <button 
                 onClick={() => setCurrentView('overview')}
-                className="w-full flex items-center justify-between p-4 bg-gold rounded-2xl text-navy-900 font-bold shadow-lg shadow-gold/20"
+                className="w-full flex items-center justify-between p-4 bg-gold rounded-2xl text-navy-900 font-bold border border-gold/20"
               >
                 <div className="flex items-center gap-3">
                   <div className="bg-navy-900/10 p-2 rounded-xl">
@@ -1782,7 +1869,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                 <div className="grid grid-cols-1 gap-3">
                   <button 
                     onClick={() => setShowCrewDuelModal(true)}
-                    className="w-full py-5 rounded-2xl bg-gold text-navy-900 font-bold text-base flex items-center justify-center gap-3 hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-gold/20 group"
+                    className="w-full py-5 rounded-2xl bg-gold text-navy-900 font-bold text-base flex items-center justify-center gap-3 hover:scale-[1.02] active:scale-95 transition-all border border-gold/20 group"
                   >
                     <Swords size={24} className="group-hover:rotate-12 transition-transform" />
                     Crew Duels
@@ -1972,7 +2059,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                         <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest">
                           {myCrew.members?.length || 0} Online
                         </span>
-                        <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_10px_rgba(52,211,153,0.5)]" />
+                        <div className="w-2 h-2 rounded-full bg-emerald-400" />
                       </div>
                     </div>
                 
@@ -2205,30 +2292,12 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               </button>
 
               <button
-                onClick={() => createChallenge(challengeSelector.friendId, 'spending_audit')}
+                onClick={() => createChallenge(challengeSelector.friendId, 'budget_draft')}
                 className="p-6 rounded-2xl bg-main-text/5 border border-main-text/10 hover:border-gold/50 transition-all text-left group"
               >
-                <Shield className="text-emerald-400 mb-4" size={32} />
-                <h4 className="text-lg font-bold text-main-text mb-2">Spending Audit</h4>
-                <p className="text-xs text-muted-text">Compare real discipline scores. Highest skill version.</p>
-              </button>
-
-              <button
-                onClick={() => createChallenge(challengeSelector.friendId, 'budget_showdown')}
-                className="p-6 rounded-2xl bg-main-text/5 border border-main-text/10 hover:border-gold/50 transition-all text-left group"
-              >
-                <BarChart3 className="text-blue-400 mb-4" size={32} />
-                <h4 className="text-lg font-bold text-main-text mb-2">Budget Builder</h4>
-                <p className="text-xs text-muted-text">Build the best budget in 60 seconds. High pressure!</p>
-              </button>
-
-              <button
-                onClick={() => createChallenge(challengeSelector.friendId, 'survivor')}
-                className="p-6 rounded-2xl bg-main-text/5 border border-main-text/10 hover:border-gold/50 transition-all text-left group"
-              >
-                <Clock className="text-orange-400 mb-4" size={32} />
-                <h4 className="text-lg font-bold text-main-text mb-2">Survivor</h4>
-                <p className="text-xs text-muted-text">Stick to a rule for a week. First one to break it loses.</p>
+                <TrendingUp className="text-emerald-400 mb-4" size={32} />
+                <h4 className="text-lg font-bold text-main-text mb-2">Expense Claim</h4>
+                <p className="text-xs text-muted-text">Strategic drafting with hidden costs and steal mechanics.</p>
               </button>
             </div>
           </motion.div>
@@ -2237,150 +2306,319 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       )}
 
       {/* Budget Showdown Modal */}
-      {activeBudgetGame && createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-main-bg/90 backdrop-blur-md">
+      {activeDraftGame && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 md:p-6 bg-main-bg/95 backdrop-blur-xl overflow-y-auto">
           <motion.div 
             initial={{ scale: 0.9, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            className="glass w-full max-w-2xl rounded-3xl p-8 relative overflow-hidden"
+            className="glass w-full max-w-5xl rounded-[2.5rem] p-6 md:p-10 relative overflow-hidden"
           >
-            <div className="flex items-center justify-between mb-8">
+            {/* Header / Info */}
+            <div className="flex flex-col md:flex-row items-center justify-between mb-8 gap-4">
               <div>
-                <h3 className="text-2xl font-display font-bold text-main-text">Budget Builder Showdown</h3>
-                <p className="text-muted-text text-sm">Income: <span className="text-gold font-bold">{currency}{activeBudgetGame.income}</span></p>
+                <h3 className="text-3xl font-display font-bold text-main-text pb-1">Expense Claim Duel</h3>
+                <div className="flex items-center gap-3">
+                  <span className="px-3 py-1 bg-gold/10 text-gold text-[10px] font-bold uppercase rounded-full">Phase: {activeDraftGame.status}</span>
+                  <p className="text-muted-text text-sm">Drafting items for your monthly budget</p>
+                </div>
               </div>
-              <div className="text-right">
-                <p className="text-xs text-muted-text uppercase font-bold tracking-widest">Time Left</p>
-                <p className="text-2xl font-display font-bold text-gold">{activeBudgetGame.timeLeft}s</p>
+              
+              <div className="flex items-center gap-6">
+                <div className="text-center group">
+                  <p className="text-[10px] text-muted-text uppercase font-bold tracking-widest mb-1">Your Budget</p>
+                  <p className="text-2xl font-display font-bold text-gold group-hover:scale-110 transition-transform">{currency}{activeDraftGame.income.toLocaleString()}</p>
+                </div>
+                <div className="w-px h-10 bg-white/10" />
+                <div className="text-center">
+                  <p className="text-[10px] text-muted-text uppercase font-bold tracking-widest mb-1">Opponent</p>
+                  <p className="text-lg font-display font-bold text-main-text">{activeDraftGame.opponentUsername}</p>
+                </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
-              <div>
-                <h4 className="text-sm font-bold text-main-text mb-4 uppercase tracking-wider">Available Expenses</h4>
-                <div className="space-y-2 max-h-64 overflow-y-auto pr-2">
-                  {activeBudgetGame.expenses.map(exp => {
-                    const isSelected = activeBudgetGame.selections.includes(exp.name);
-                    return (
-                      <button
-                        key={exp.name}
-                        onClick={() => {
-                          if (isSelected) {
-                            setActiveBudgetGame({
-                              ...activeBudgetGame,
-                              selections: activeBudgetGame.selections.filter(s => s !== exp.name)
-                            });
-                          } else {
-                            setActiveBudgetGame({
-                              ...activeBudgetGame,
-                              selections: [...activeBudgetGame.selections, exp.name]
-                            });
-                          }
-                        }}
-                        className={`w-full flex items-center justify-between p-3 rounded-xl border transition-all ${
-                          isSelected 
-                            ? 'bg-gold/20 border-gold text-main-text' 
-                            : 'bg-main-text/5 border-main-text/10 text-muted-text hover:border-main-text/30'
-                        }`}
-                      >
-                        <div className="text-left">
-                          <p className="text-sm font-bold">{exp.name}</p>
-                          <p className="text-[10px] uppercase tracking-widest opacity-60">{exp.priority} priority</p>
+            {activeDraftGame.status === 'drafting' && (
+              <>
+                {/* Turn Banner */}
+                <div className={`w-full py-3 mb-8 rounded-2xl text-center font-bold text-sm tracking-wide transition-colors ${
+                  String(activeDraftGame.turn) === String(user.id) 
+                    ? 'bg-gold text-navy-900 animate-pulse' 
+                    : 'bg-white/5 text-muted-text'
+                }`}>
+                  {String(activeDraftGame.turn) === String(user.id) ? "IT'S YOUR TURN TO CLAIM AN EXPENSE" : `WAITING FOR ${activeDraftGame.opponentUsername}...`}
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                  {/* Left: Opponent Draft */}
+                  <div className="space-y-4 order-2 lg:order-1">
+                    <div className="flex items-center justify-between px-2">
+                       <h4 className="text-xs font-bold text-muted-text uppercase tracking-wider">{activeDraftGame.opponentUsername}'s Picks</h4>
+                       <div className="flex gap-1">
+                         {(activeDraftGame.isSender ? activeDraftGame.callB : activeDraftGame.callA) && (
+                           <span className="px-2 py-0.5 bg-blue-500/20 text-blue-400 text-[8px] font-bold rounded">CALL MADE</span>
+                         )}
+                       </div>
+                    </div>
+                    <div className="glass rounded-2xl p-4 min-h-[300px] border-white/5 space-y-2">
+                      {activeDraftGame.expenses.filter((e: any) => 
+                        (activeDraftGame.isSender ? activeDraftGame.selectionsB : activeDraftGame.selectionsA).includes(e.id)
+                      ).map((item: any) => (
+                        <div key={item.id} className="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-white/5">
+                          <span className="text-sm font-medium text-main-text">{item.name}</span>
+                          <span className="text-sm font-mono text-muted-text">{currency}{item.listedCost}</span>
                         </div>
-                        <p className="font-bold">{currency}{exp.cost}</p>
-                      </button>
-                    );
-                  })}
+                      ))}
+                      {activeDraftGame.expenses.filter((e: any) => 
+                        (activeDraftGame.isSender ? activeDraftGame.selectionsB : activeDraftGame.selectionsA).includes(e.id)
+                      ).length === 0 && (
+                        <div className="h-full flex items-center justify-center opacity-20 py-10">
+                          <p className="text-xs italic">No items claimed yet</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Center: Pool */}
+                  <div className="space-y-4 order-1 lg:order-2 lg:col-span-1">
+                    <h4 className="text-xs font-bold text-main-text uppercase tracking-wider text-center">Shared Expense Pool</h4>
+                    <div className="grid grid-cols-1 gap-2 max-h-[450px] overflow-y-auto pr-2 custom-scrollbar">
+                      {activeDraftGame.expenses.map((expense: any) => {
+                        const isClaimed = !!expense.claimedBy;
+                        const isMine = String(expense.claimedBy) === String(user.id);
+                        const isTurn = String(activeDraftGame.turn) === String(user.id);
+                        const canSteal = (activeDraftGame.isSender ? !activeDraftGame.stolenA : !activeDraftGame.stolenB) && isClaimed && !isMine;
+                        
+                        return (
+                          <div 
+                            key={expense.id}
+                            className={cn(
+                              "group relative p-4 rounded-2xl border transition-all duration-300",
+                              isClaimed 
+                                ? isMine ? "bg-emerald-500/10 border-emerald-500/30" : "bg-red-500/10 border-red-500/30 grayscale"
+                                : "bg-white/5 border-white/10 hover:border-gold/50 hover:bg-white/[0.08]"
+                            )}
+                          >
+                            <div className="flex items-center justify-between mb-3">
+                              <div>
+                                <p className="text-sm font-bold text-main-text">{expense.name}</p>
+                                <p className="text-[10px] text-muted-text uppercase tracking-wider">{expense.type}</p>
+                              </div>
+                              <p className="text-lg font-mono font-bold text-gold">{currency}{expense.listedCost}</p>
+                            </div>
+
+                            <div className="flex gap-2">
+                              {!isClaimed ? (
+                                <button
+                                  onClick={() => handleDraftAction({ type: 'claim', expenseId: expense.id })}
+                                  disabled={!isTurn}
+                                  className="flex-1 py-2 bg-gold text-navy-900 text-xs font-bold rounded-xl hover:opacity-90 transition-all disabled:opacity-30"
+                                >
+                                  Claim Expense
+                                </button>
+                              ) : (
+                                <>
+                                  <div className="flex-1 py-2 bg-white/10 text-white/40 text-xs font-bold rounded-xl text-center border border-white/5">
+                                    {isMine ? 'Your Item' : `${activeDraftGame.opponentUsername}'s`}
+                                  </div>
+                                  {canSteal && isTurn && (
+                                    <button
+                                      onClick={() => handleDraftAction({ type: 'steal', expenseId: expense.id })}
+                                      className="px-4 py-2 bg-blue-500 text-white text-xs font-bold rounded-xl hover:bg-blue-400 transition-all shadow-lg shadow-blue-500/20"
+                                    >
+                                      STEAL
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Right: Your Picks & Strategy */}
+                  <div className="space-y-6 order-3">
+                    <div className="space-y-4">
+                      <h4 className="text-xs font-bold text-muted-text uppercase tracking-wider">Your Draft</h4>
+                      <div className="glass rounded-2xl p-4 min-h-[200px] border-white/5 space-y-2">
+                        {activeDraftGame.expenses.filter((e: any) => 
+                          (activeDraftGame.isSender ? activeDraftGame.selectionsA : activeDraftGame.selectionsB).includes(e.id)
+                        ).map((item: any) => (
+                          <div key={item.id} className="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-white/5">
+                            <span className="text-sm font-medium text-main-text">{item.name}</span>
+                            <span className="text-sm font-mono text-gold">{currency}{item.listedCost}</span>
+                          </div>
+                        ))}
+                        <div className="pt-4 mt-2 border-t border-white/5 flex justify-between items-center px-1">
+                          <span className="text-xs font-bold text-muted-text">Listed Total:</span>
+                          <span className="text-lg font-mono font-bold text-main-text">
+                            {currency}{activeDraftGame.expenses.filter((e: any) => 
+                              (activeDraftGame.isSender ? activeDraftGame.selectionsA : activeDraftGame.selectionsB).includes(e.id)
+                            ).reduce((a: number, b: any) => a + b.listedCost, 0).toLocaleString()}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-4">
+                      <h4 className="text-xs font-bold text-muted-text uppercase tracking-wider">Strategy Tools</h4>
+                      <div className="grid grid-cols-2 gap-3">
+                        <button
+                          disabled={activeDraftGame.isSender ? activeDraftGame.callA : activeDraftGame.callB}
+                          onClick={() => handleDraftAction({ type: 'call', guess: 'over' })}
+                          className="flex flex-col items-center justify-center gap-2 p-4 rounded-2xl bg-red-500/10 border border-red-500/20 hover:bg-red-500/20 transition-all group disabled:opacity-30"
+                        >
+                          <TrendingUp size={20} className="text-red-400 group-hover:scale-110 transition-transform" />
+                          <span className="text-[10px] font-bold text-red-200">CALL OVER</span>
+                        </button>
+                        <button
+                          disabled={activeDraftGame.isSender ? activeDraftGame.callA : activeDraftGame.callB}
+                          onClick={() => handleDraftAction({ type: 'call', guess: 'under' })}
+                          className="flex flex-col items-center justify-center gap-2 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500/20 transition-all group disabled:opacity-30"
+                        >
+                          <TrendingDown size={20} className="text-emerald-400 group-hover:scale-110 transition-transform" />
+                          <span className="text-[10px] font-bold text-emerald-200">CALL UNDER</span>
+                        </button>
+                      </div>
+                      <p className="text-[10px] text-muted-text text-center italic">Bet on whether your opponent is currently over their budget!</p>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {(activeDraftGame.status === 'revealing' || activeDraftGame.status === 'finished') && (
+              <div className="space-y-8 animate-in fade-in zoom-in duration-500">
+                <div className="text-center py-6">
+                  <h4 className="text-4xl font-display font-bold text-main-text mb-2">The Moment of Truth</h4>
+                  <p className="text-muted-text">Revealing hidden costs and calculating final scores...</p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
+                   {/* Results Column - You */}
+                   <div className="space-y-6">
+                      <div className="flex items-center justify-between">
+                         <h5 className="font-display font-bold text-xl text-main-text">Your Statement</h5>
+                         <span className="text-xs font-mono text-muted-text">Budget: {currency}{activeDraftGame.income}</span>
+                      </div>
+                      <div className="space-y-3">
+                         {activeDraftGame.expenses.filter((e: any) => 
+                           (activeDraftGame.isSender ? activeDraftGame.selectionsA : activeDraftGame.selectionsB).includes(e.id)
+                         ).map((item: any, idx: number) => {
+                            const trueCost = item.listedCost * item.trueCostMultiplier;
+                            return (
+                              <motion.div 
+                                initial={{ x: -20, opacity: 0 }}
+                                animate={{ x: 0, opacity: 1 }}
+                                transition={{ delay: idx * 0.2 }}
+                                key={item.id} 
+                                className="flex items-center justify-between p-4 glass rounded-2xl border-white/5"
+                              >
+                                <div>
+                                  <p className="text-sm font-bold text-main-text">{item.name}</p>
+                                  <p className="text-[10px] text-muted-text">Listed: {currency}{item.listedCost}</p>
+                                </div>
+                                <div className="text-right">
+                                  <p className="text-lg font-mono font-bold text-gold">{currency}{Math.floor(trueCost).toLocaleString()}</p>
+                                  <p className="text-[8px] text-red-400 font-bold uppercase">+{Math.round((item.trueCostMultiplier - 1) * 100)}% Var</p>
+                                </div>
+                              </motion.div>
+                            );
+                         })}
+                      </div>
+                   </div>
+
+                   {/* Results Column - Opponent */}
+                   <div className="space-y-6">
+                      <div className="flex items-center justify-between">
+                         <h5 className="font-display font-bold text-xl text-muted-text">{activeDraftGame.opponentUsername}'s Reality</h5>
+                         <span className="text-xs font-mono text-muted-text">Budget: {currency}{(activeDraftGame.isSender ? activeDraftGame.incomeB : activeDraftGame.incomeA).toLocaleString()}</span>
+                      </div>
+                      <div className="space-y-3">
+                         {activeDraftGame.expenses.filter((e: any) => 
+                           (activeDraftGame.isSender ? activeDraftGame.selectionsB : activeDraftGame.selectionsA).includes(e.id)
+                         ).map((item: any, idx: number) => {
+                            const trueCost = item.listedCost * item.trueCostMultiplier;
+                            return (
+                              <motion.div 
+                                initial={{ x: 20, opacity: 0 }}
+                                animate={{ x: 0, opacity: 1 }}
+                                transition={{ delay: idx * 0.2 + 0.5 }}
+                                key={item.id} 
+                                className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border-white/5 opacity-80"
+                              >
+                                <div>
+                                  <p className="text-sm font-bold text-main-text">{item.name}</p>
+                                  <p className="text-[10px] text-muted-text">Listed: {currency}{item.listedCost}</p>
+                                </div>
+                                <div className="text-right">
+                                  <p className="text-lg font-mono font-bold text-main-text">{currency}{Math.floor(trueCost).toLocaleString()}</p>
+                                  <p className="text-[8px] text-red-400/50 font-bold uppercase">+{Math.round((item.trueCostMultiplier - 1) * 100)}% Var</p>
+                                </div>
+                              </motion.div>
+                            );
+                         })}
+                      </div>
+                   </div>
+                </div>
+
+                <div className="pt-8 border-t border-white/10 flex flex-col items-center">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-10 w-full">
+                    <div className="text-center">
+                       <p className="text-[10px] text-muted-text uppercase font-bold mb-1">Your Total</p>
+                       <p className="text-2xl font-mono font-bold text-main-text">
+                        {currency}{Math.floor(activeDraftGame.expenses.filter((e: any) => 
+                          (activeDraftGame.isSender ? activeDraftGame.selectionsA : activeDraftGame.selectionsB).includes(e.id)
+                        ).reduce((a: number, b: any) => a + (b.listedCost * b.trueCostMultiplier), 0)).toLocaleString()}
+                       </p>
+                    </div>
+                    <div className="text-center">
+                       <p className="text-[10px] text-muted-text uppercase font-bold mb-1">Status</p>
+                       <p className={`text-xl font-bold ${
+                         Math.floor(activeDraftGame.expenses.filter((e: any) => 
+                           (activeDraftGame.isSender ? activeDraftGame.selectionsA : activeDraftGame.selectionsB).includes(e.id)
+                         ).reduce((a: number, b: any) => a + (b.listedCost * b.trueCostMultiplier), 0)) <= activeDraftGame.income ? 'text-emerald-400' : 'text-red-400'
+                       }`}>
+                         {Math.floor(activeDraftGame.expenses.filter((e: any) => 
+                           (activeDraftGame.isSender ? activeDraftGame.selectionsA : activeDraftGame.selectionsB).includes(e.id)
+                         ).reduce((a: number, b: any) => a + (b.listedCost * b.trueCostMultiplier), 0)) <= activeDraftGame.income ? 'SURVIVED' : 'BANKRUPT'}
+                       </p>
+                    </div>
+                    <div className="text-center">
+                       <p className="text-[10px] text-muted-text uppercase font-bold mb-1">Call It Pts</p>
+                       <p className={`text-xl font-bold ${
+                         (activeDraftGame.isSender ? activeDraftGame.callA : activeDraftGame.callB)?.result === 'right' ? 'text-gold' : 'text-red-400'
+                       }`}>
+                         {(activeDraftGame.isSender ? activeDraftGame.callA : activeDraftGame.callB)?.result === 'right' ? '+300' : 
+                          (activeDraftGame.isSender ? activeDraftGame.callA : activeDraftGame.callB)?.result === 'wrong' ? '-150' : '0'}
+                       </p>
+                    </div>
+                    <div className="text-center">
+                       <p className="text-[10px] text-muted-text uppercase font-bold mb-1">Bonus Pts</p>
+                       <p className="text-xl font-bold text-blue-400">
+                         +{Math.floor(activeDraftGame.expenses.filter((e: any) => 
+                           (activeDraftGame.isSender ? activeDraftGame.selectionsA : activeDraftGame.selectionsB).includes(e.id)
+                         ).reduce((a: number, b: any) => a + (b.listedCost * b.trueCostMultiplier), 0) / 10)}
+                       </p>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={handleRevealComplete}
+                    className="w-full max-w-sm py-5 rounded-3xl bg-gold text-navy-900 font-bold text-lg hover:shadow-[0_0_30px_rgba(212,175,55,0.3)] transition-all flex items-center justify-center gap-3"
+                  >
+                    Complete Duel <ChevronRight />
+                  </button>
                 </div>
               </div>
+            )}
 
-              <div>
-                <h4 className="text-sm font-bold text-main-text mb-4 uppercase tracking-wider">Summary</h4>
-                <div className="glass rounded-2xl p-6 space-y-4">
-                  <div className="flex justify-between items-center">
-                    <span className="text-muted-text">Total Cost:</span>
-                    <span className={`font-bold ${
-                      activeBudgetGame.expenses.filter(e => activeBudgetGame.selections.includes(e.name)).reduce((a, b) => a + b.cost, 0) > activeBudgetGame.income 
-                        ? 'text-red-400' 
-                        : 'text-emerald-400'
-                    }`}>
-                      {currency}{activeBudgetGame.expenses.filter(e => activeBudgetGame.selections.includes(e.name)).reduce((a, b) => a + b.cost, 0)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-muted-text">Remaining:</span>
-                    <span className="font-bold text-main-text">
-                      {currency}{activeBudgetGame.income - activeBudgetGame.expenses.filter(e => activeBudgetGame.selections.includes(e.name)).reduce((a, b) => a + b.cost, 0)}
-                    </span>
-                  </div>
-                  <div className="pt-4 border-t border-main-text/10">
-                    <p className="text-[10px] text-muted-text italic">Tip: Prioritize high-priority expenses first to maximize your score!</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex gap-4">
-              <button
-                onClick={() => setActiveBudgetGame(null)}
-                className="flex-1 py-4 rounded-2xl bg-main-text/5 text-muted-text font-bold hover:bg-main-text/10 transition-all"
-              >
-                Quit
-              </button>
-              <button
-                onClick={handleBudgetSubmit}
-                className="flex-[2] py-4 rounded-2xl bg-gold text-navy-900 font-bold hover:opacity-90 transition-all"
-              >
-                Submit Budget
-              </button>
-            </div>
-          </motion.div>
-        </div>,
-        document.body
-      )}
-
-      {/* Survivor Modal */}
-      {activeSurvivor && createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-main-bg/90 backdrop-blur-md">
-          <motion.div 
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            className="glass w-full max-w-md rounded-3xl p-8 relative overflow-hidden text-center"
-          >
-            <Clock className="text-orange-400 mx-auto mb-6" size={48} />
-            <h3 className="text-2xl font-display font-bold text-main-text mb-4">Survivor Challenge</h3>
-            <p className="text-muted-text mb-8">This is an asynchronous challenge. You must stick to the following rule:</p>
-            
-            <div className="bg-orange-400/10 border border-orange-400/20 rounded-2xl p-6 mb-8">
-              <p className="text-xl font-bold text-orange-400 leading-tight">
-                "{activeSurvivor.rule}"
-              </p>
-            </div>
-
-            <p className="text-xs text-muted-text mb-8 italic">
-              Check back in a week. If you break the rule, you lose. If you stick to it, you win!
-            </p>
-
-            <div className="space-y-3">
-              <button
-                onClick={() => handleSurvivorComplete(true)}
-                className="w-full py-4 rounded-2xl bg-emerald-500 text-white font-bold hover:opacity-90 transition-all"
-              >
-                I Succeeded!
-              </button>
-              <button
-                onClick={() => handleSurvivorComplete(false)}
-                className="w-full py-4 rounded-2xl bg-red-500/10 text-red-400 font-bold hover:bg-red-500 hover:text-white transition-all"
-              >
-                I Failed
-              </button>
-              <button
-                onClick={() => setActiveSurvivor(null)}
-                className="w-full py-4 rounded-2xl bg-main-text/5 text-muted-text font-bold hover:bg-main-text/10 transition-all"
-              >
-                Close
-              </button>
-            </div>
+            <button 
+              onClick={() => setActiveDraftGame(null)}
+              className="absolute top-6 right-6 p-2 rounded-full hover:bg-white/5 text-muted-text"
+            >
+              <X size={20} />
+            </button>
           </motion.div>
         </div>,
         document.body
@@ -2928,7 +3166,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               {loadingLeaderboard ? (
                 <div className="flex flex-col items-center justify-center py-24 gap-4">
                   <Loader2 size={48} className="text-purple-500 animate-spin" />
-                  <p className="text-muted-text font-bold animate-pulse">Summoning the Greats...</p>
+                  <p className="text-muted-text font-bold">Summoning the Greats...</p>
                 </div>
               ) : leaderboardData.length > 0 ? (
                 <div className="space-y-4">
@@ -2942,7 +3180,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                       onClick={() => setSelectedUserProfile(player)}
                       className={cn(
                         "flex items-center justify-between p-6 rounded-[2rem] transition-all cursor-pointer group relative overflow-hidden",
-                        index === 0 ? "bg-gold/10 border-2 border-gold/30 shadow-2xl shadow-gold/10" :
+                        index === 0 ? "bg-gold/10 border-2 border-gold/30" :
                         index === 1 ? "bg-slate-400/10 border-2 border-slate-400/20" :
                         index === 2 ? "bg-amber-700/10 border-2 border-amber-700/20" : "bg-white/5 border border-white/10 hover:border-white/20"
                       )}
@@ -2960,7 +3198,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                             {index + 1}
                           </div>
                           {index < 3 && (
-                            <div className="absolute inset-0 bg-white/20 blur-md rounded-full animate-pulse" />
+                            <div className="absolute inset-0 bg-white/20 blur-md rounded-full" />
                           )}
                         </div>
 
@@ -3225,7 +3463,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                               sendFriendRequest(String(user.id));
                             }}
                             disabled={actionLoading[user.id]}
-                            className="flex items-center gap-2 text-xs font-bold bg-gold text-navy-900 px-5 py-3 rounded-xl transition-all hover:scale-105 active:scale-95 disabled:opacity-50 shadow-lg shadow-gold/20"
+                            className="flex items-center gap-2 text-xs font-bold bg-gold text-navy-900 px-5 py-3 rounded-xl transition-all hover:scale-105 active:scale-95 disabled:opacity-50"
                           >
                             {actionLoading[user.id] ? <Loader2 className="animate-spin" size={16} /> : <UserPlus size={16} />}
                             Add
@@ -3321,7 +3559,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                                       sendFriendRequest(String(user.id));
                                     }}
                                     disabled={actionLoading[user.id]}
-                                    className="p-2 rounded-lg bg-gold/10 text-gold hover:bg-gold hover:text-navy-900 transition-all shadow-sm shadow-gold/5 disabled:opacity-50"
+                                    className="p-2 rounded-lg bg-gold/10 text-gold hover:bg-gold hover:text-navy-900 transition-all disabled:opacity-50"
                                   >
                                     {actionLoading[user.id] ? <Loader2 className="animate-spin" size={14} /> : <UserPlus size={14} />}
                                   </button>
@@ -3410,7 +3648,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                     disabled={isClaimingXP}
                     className={cn(
                       "w-full py-3 rounded-xl font-bold text-xs transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-50",
-                      checkWeeklyChallengeCondition() ? "bg-emerald-500 text-white" : "bg-gold text-navy-900 shadow-gold/20 border border-gold/20"
+                      checkWeeklyChallengeCondition() ? "bg-emerald-500 text-white" : "bg-gold text-navy-900 border border-gold/20"
                     )}
                   >
                     {isClaimingXP ? <Loader2 className="animate-spin" size={16} /> : <Coins size={16} />} Claim {currentWeeklyChallenge.xpReward} XP
@@ -3424,13 +3662,13 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
           <motion.section 
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
-            className="glass rounded-[2rem] p-6 border-2 border-gold/30 shadow-2xl shadow-gold/10 relative overflow-hidden"
+            className="glass rounded-[2rem] p-6 border-2 border-gold/30 relative overflow-hidden"
           >
             <div className="absolute top-0 right-0 w-32 h-32 bg-gold/5 blur-3xl -mr-16 -mt-16" />
             <h2 className="text-xl font-bold text-main-text mb-4 flex items-center gap-2 relative z-10">
               <Swords size={20} className="text-gold" />
               Pending Challenges
-              <span className="ml-auto bg-gold text-navy-900 text-[10px] px-2 py-0.5 rounded-full font-black animate-pulse">{allPendingChallenges.length}</span>
+              <span className="ml-auto bg-gold text-navy-900 text-[10px] px-2 py-0.5 rounded-full font-black">{allPendingChallenges.length}</span>
             </h2>
             <div className="space-y-4 relative z-10">
               {allPendingChallenges.length > 0 ? (
@@ -3453,7 +3691,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                       </div>
                       <div className="flex items-center gap-2">
                         {isIncoming ? (
-                          <button onClick={() => startDuel(String(challenge.id))} className="flex-1 py-3 rounded-xl bg-gold text-navy-900 text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-95 transition-all shadow-lg shadow-gold/20">ACCEPT</button>
+                          <button onClick={() => startDuel(String(challenge.id))} className="flex-1 py-3 rounded-xl bg-gold text-navy-900 text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-95 transition-all">ACCEPT</button>
                         ) : (
                           <div className="flex-1 py-2 text-center bg-white/5 border border-white/10 rounded-xl text-[10px] font-bold text-gold uppercase tracking-wider">Waiting for Opponent</div>
                         )}
@@ -3846,7 +4084,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                       toast.error(err.message);
                     }
                   }}
-                  className="w-full py-4 rounded-2xl bg-gold text-navy-900 font-bold text-sm shadow-lg shadow-gold/20 hover:opacity-90 transition-all"
+                  className="w-full py-4 rounded-2xl bg-gold text-navy-900 font-bold text-sm hover:opacity-90 transition-all"
                 >
                   Join the War
                 </button>

@@ -15,10 +15,14 @@ import { formatCurrency } from '../utils/format';
 interface CalendarViewProps {
   transactions: Transaction[];
   userStats: UserStats | null;
+  date?: Date;
+  isFullScreen?: boolean;
 }
 
-export default function CalendarView({ transactions, userStats }: CalendarViewProps) {
-  const [currentMonth, setCurrentMonth] = React.useState(new Date());
+export default function CalendarView({ transactions, userStats, date, isFullScreen }: CalendarViewProps) {
+  const [internalMonth, setInternalMonth] = React.useState(new Date());
+  
+  const currentMonth = date || internalMonth;
 
   const monthStart = startOfMonth(currentMonth);
   const monthEnd = endOfMonth(monthStart);
@@ -58,25 +62,30 @@ export default function CalendarView({ transactions, userStats }: CalendarViewPr
   };
 
   return (
-    <div className="glass rounded-3xl p-8 border border-main-text/5">
-      <div className="flex items-center justify-between mb-8">
-        <h3 className="text-xl font-display font-bold text-main-text">Money Calendar</h3>
-        <div className="flex items-center space-x-4">
-          <button 
-            onClick={() => setCurrentMonth(new Date(currentMonth.setMonth(currentMonth.getMonth() - 1)))}
-            className="p-2 hover:bg-main-text/10 rounded-xl transition-all text-main-text"
-          >
-            &larr;
-          </button>
-          <span className="font-display font-bold text-main-text">{format(currentMonth, 'MMMM yyyy')}</span>
-          <button 
-            onClick={() => setCurrentMonth(new Date(currentMonth.setMonth(currentMonth.getMonth() + 1)))}
-            className="p-2 hover:bg-main-text/10 rounded-xl transition-all text-main-text"
-          >
-            &rarr;
-          </button>
+    <div className={clsx(
+      "rounded-3xl transition-all",
+      !isFullScreen ? "glass p-8 border border-main-text/5" : "bg-transparent p-0"
+    )}>
+      {!isFullScreen && (
+        <div className="flex items-center justify-between mb-8">
+          <h3 className="text-xl font-display font-bold text-main-text">Money Calendar</h3>
+          <div className="flex items-center space-x-4">
+            <button 
+              onClick={() => setInternalMonth(new Date(currentMonth.setMonth(currentMonth.getMonth() - 1)))}
+              className="p-2 hover:bg-main-text/10 rounded-xl transition-all text-main-text"
+            >
+              &larr;
+            </button>
+            <span className="font-display font-bold text-main-text">{format(currentMonth, 'MMMM yyyy')}</span>
+            <button 
+              onClick={() => setInternalMonth(new Date(currentMonth.setMonth(currentMonth.getMonth() + 1)))}
+              className="p-2 hover:bg-main-text/10 rounded-xl transition-all text-main-text"
+            >
+              &rarr;
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="grid grid-cols-7 gap-2 mb-2">
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (

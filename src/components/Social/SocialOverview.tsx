@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'framer-motion';
+import { motion } from 'motion/react';
 import { Trophy, Users, Target, ArrowRight, Share2, Swords, UserPlus, Gift, Check, X, Shield } from 'lucide-react';
 import { User, UserStats, FriendRequest, Challenge } from '../../types';
 import UserAvatar from './UserAvatar';
@@ -44,8 +44,9 @@ export const SocialOverview = React.memo(({
   onCancelChallenge,
   onSwitchView
 }: SocialOverviewProps) => {
-  const pendingChallenges = challenges.filter(c => c.status === 'pending' && c.receiver_id === user.id);
-  const sentChallenges = challenges.filter(c => c.status === 'pending' && c.sender_id === user.id);
+  const pendingChallenges = challenges.filter(c => (c.status === 'pending' || c.status === 'active') && String(c.receiver_id) === String(user.id));
+  const sentChallenges = challenges.filter(c => (c.status === 'pending' || c.status === 'active') && String(c.sender_id) === String(user.id));
+  const completedChallenges = challenges.filter(c => c.status === 'completed').slice(0, 5);
 
   return (
     <div className="space-y-8 pb-32">
@@ -130,18 +131,34 @@ export const SocialOverview = React.memo(({
                     className="p-4 bg-red-400/5 border border-red-400/20 rounded-2xl flex items-center justify-between"
                   >
                     <div className="flex items-center gap-3">
-                      <UserAvatar user={challenge.sender || {}} size="sm" />
+                      <UserAvatar 
+                        user={challenge.sender || { 
+                          username: 'user',
+                          current_avatar: '🦁',
+                          current_frame: 'Bronze Ring'
+                        }} 
+                        size="sm" 
+                      />
                       <div>
-                        <p className="text-sm font-bold text-main-text">{challenge.sender?.username}</p>
+                        <p className="text-sm font-bold text-main-text">{challenge.sender?.display_name || challenge.sender?.username || 'Unknown'}</p>
                         <p className="text-[10px] text-muted-text uppercase tracking-wider">{challenge.type.replace('_', ' ')}</p>
                       </div>
                     </div>
-                    <button
-                      onClick={() => onStartDuel(challenge.id)}
-                      className="px-4 py-2 bg-red-400 text-white text-xs font-bold rounded-lg hover:bg-red-500 transition-all"
-                    >
-                      Accept
-                    </button>
+                    {challenge.status === 'pending' ? (
+                      <button
+                        onClick={() => onStartDuel(challenge.id)}
+                        className="px-4 py-2 bg-red-400 text-white text-xs font-bold rounded-lg hover:bg-red-500 transition-all"
+                      >
+                        Accept
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => onStartDuel(challenge.id)}
+                        className="px-4 py-2 bg-emerald-500 text-white text-xs font-bold rounded-lg hover:bg-emerald-600 transition-all"
+                      >
+                        Resume
+                      </button>
+                    )}
                   </motion.div>
                 ))}
                 {sentChallenges.map(challenge => (
@@ -152,20 +169,63 @@ export const SocialOverview = React.memo(({
                     className="p-4 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-between opacity-75"
                   >
                     <div className="flex items-center gap-3">
-                      <UserAvatar user={challenge.receiver || {}} size="sm" />
+                      <UserAvatar 
+                        user={challenge.receiver || { 
+                          username: 'user',
+                          current_avatar: '🦁',
+                          current_frame: 'Bronze Ring'
+                        }} 
+                        size="sm" 
+                      />
                       <div>
-                        <p className="text-sm font-bold text-main-text">{challenge.receiver?.username}</p>
-                        <p className="text-[10px] text-muted-text">Waiting for response...</p>
+                        <p className="text-sm font-bold text-main-text">{challenge.receiver?.display_name || challenge.receiver?.username || 'Unknown'}</p>
+                        <p className="text-[10px] text-muted-text">
+                          {challenge.status === 'active' ? 'Duel in progress...' : 'Waiting for response...'}
+                        </p>
                       </div>
                     </div>
-                    <button
-                      onClick={() => onCancelChallenge(challenge.id)}
-                      className="text-[10px] font-bold text-red-400 hover:underline"
-                    >
-                      Cancel
-                    </button>
+                    {challenge.status === 'pending' && (
+                      <button
+                        onClick={() => onCancelChallenge(challenge.id)}
+                        className="text-[10px] font-bold text-red-400 hover:underline"
+                      >
+                        Cancel
+                      </button>
+                    )}
                   </motion.div>
                 ))}
+              </div>
+            </section>
+          )}
+
+          {/* Recently Completed Duels */}
+          {completedChallenges.length > 0 && (
+            <section>
+              <h3 className="text-xl font-display font-bold text-main-text mb-4 flex items-center gap-2">
+                <Trophy className="text-gold" size={20} />
+                Recent History
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {completedChallenges.map(challenge => {
+                  const isWinner = String(challenge.winner_id) === String(user.id);
+                  const opponent = String(challenge.sender_id) === String(user.id) ? challenge.receiver : challenge.sender;
+                  return (
+                    <div key={challenge.id} className="p-4 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <UserAvatar user={opponent || {}} size="sm" />
+                        <div>
+                          <p className="text-sm font-bold text-main-text">{opponent?.display_name || opponent?.username || 'Friend'}</p>
+                          <p className={`text-[10px] font-bold uppercase ${isWinner ? 'text-emerald-400' : 'text-red-400'}`}>
+                            {isWinner ? 'Victory' : 'Defeat'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-xs font-bold text-main-text">{challenge.sender_score} - {challenge.receiver_score}</p>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -181,8 +241,15 @@ export const SocialOverview = React.memo(({
                 {requests.map(request => (
                   <div key={request.id} className="p-4 bg-blue-400/5 border border-blue-400/20 rounded-2xl flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <UserAvatar user={request.sender || {}} size="sm" />
-                      <p className="text-sm font-bold text-main-text">{request.sender?.username}</p>
+                      <UserAvatar 
+                        user={request.sender || { 
+                          username: 'user',
+                          current_avatar: '🦁',
+                          current_frame: 'Bronze Ring'
+                        }} 
+                        size="sm" 
+                      />
+                      <p className="text-sm font-bold text-main-text">{request.sender?.display_name || request.sender?.username || 'Unknown'}</p>
                     </div>
                     <div className="flex gap-2">
                       <button

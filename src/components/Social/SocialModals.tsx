@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from 'motion/react';
 import { 
   X, Shield, Trophy, Swords, Target, Calendar, 
   Plus, Search, Send, MoreVertical, LogOut, 
@@ -198,7 +198,10 @@ export const SocialModals = React.memo(({
                     <div key={result.id} className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/10">
                       <div className="flex items-center gap-3">
                         <UserAvatar user={result} size="sm" />
-                        <p className="text-sm font-bold text-main-text">{result.username}</p>
+                        <div>
+                          <p className="text-sm font-bold text-main-text">{result.display_name || result.username}</p>
+                          <p className="text-[10px] text-muted-text">@{result.username}</p>
+                        </div>
                       </div>
                       <button
                         onClick={() => onSendFriendRequest(result.id as string)}

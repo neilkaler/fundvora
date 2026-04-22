@@ -64,7 +64,7 @@ export default function CalendarView({ transactions, userStats, date, isFullScre
   return (
     <div className={clsx(
       "rounded-3xl transition-all",
-      !isFullScreen ? "glass p-8 border border-main-text/5" : "bg-transparent p-0"
+      !isFullScreen ? "glass p-8 border border-main-text/5" : "bg-transparent p-0 pt-10"
     )}>
       {!isFullScreen && (
         <div className="flex items-center justify-between mb-8">
@@ -105,7 +105,8 @@ export default function CalendarView({ transactions, userStats, date, isFullScre
             <div 
               key={i}
               className={clsx(
-                "aspect-square rounded-xl p-2 flex flex-col justify-between transition-all relative group",
+                "rounded-xl p-2 flex flex-col justify-between transition-all relative group",
+                isFullScreen ? "min-h-[100px] md:min-h-[120px]" : "aspect-square",
                 isCurrentMonth ? getHeatmapColor(spending, income) : 'opacity-20 bg-main-text/5'
               )}
             >

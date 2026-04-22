@@ -1064,7 +1064,7 @@ async function startServer() {
     // Search by username
     const { data: users, error } = await supabase
       .from("users")
-      .select("id, username, display_name")
+      .select("id, username, display_name, current_avatar, current_frame, current_title")
       .ilike("username", `%${query}%`)
       .neq("id", req.user.id)
       .limit(10);
@@ -1075,7 +1075,7 @@ async function startServer() {
     const userIds = (users || []).map(u => u.id);
     const { data: stats } = await supabase
       .from("user_stats")
-      .select("user_id, current_avatar, current_frame, current_title, streak_days, duel_wins")
+      .select("user_id, streak_days, duel_wins")
       .in("user_id", userIds);
 
     // Filter out existing friends/requests (could be done in SQL but simpler here for now)
@@ -1094,9 +1094,9 @@ async function startServer() {
           id: u.id,
           username: u.username,
           display_name: u.display_name || u.username,
-          current_avatar: userStats?.current_avatar || '🦁',
-          current_frame: userStats?.current_frame || 'Bronze Ring',
-          current_title: userStats?.current_title || 'Member',
+          current_avatar: u.current_avatar || '🦁',
+          current_frame: u.current_frame || 'Bronze Ring',
+          current_title: u.current_title || 'Member',
           streak_days: userStats?.streak_days || 0,
           duel_wins: userStats?.duel_wins || 0
         };
@@ -1544,14 +1544,14 @@ async function startServer() {
         // Fetch all members for this crew
         const { data: members, error: mError } = await supabase
           .from("crew_members")
-          .select("*, user:users!user_id(username, display_name)")
+          .select("*, user:users!user_id(username, display_name, current_avatar, current_frame, current_title)")
           .eq("crew_id", membership.crew_id);
 
         if (mError) {
            // Even deeper fallback
            const { data: rawMembers } = await supabase.from("crew_members").select("*").eq("crew_id", membership.crew_id);
            const uIds = (rawMembers || []).map(m => m.user_id);
-           const { data: users } = await supabase.from("users").select("id, username, display_name").in("id", uIds);
+           const { data: users } = await supabase.from("users").select("id, username, display_name, current_avatar, current_frame, current_title").in("id", uIds);
            
            crew.members = (rawMembers || []).map(m => {
              const u = (users || []).find(user => user.id === m.user_id);
@@ -1593,9 +1593,9 @@ async function startServer() {
               ...m,
               username: m.user?.username || 'Unknown',
               display_name: m.user?.display_name || m.user?.username || 'Unknown',
-              current_avatar: userStats?.current_avatar || '🦁',
-              current_frame: userStats?.current_frame || 'Bronze Ring',
-              current_title: userStats?.current_title || 'Member',
+              current_avatar: m.user?.current_avatar || '🦁',
+              current_frame: m.user?.current_frame || 'Bronze Ring',
+              current_title: m.user?.current_title || 'Member',
               streak_days: userStats?.streak_days || 0,
               duel_wins: userStats?.duel_wins || 0
             };
@@ -1688,7 +1688,7 @@ async function startServer() {
         .from("crew_chat")
         .select(`
           *,
-          user:users!user_id(id, username, display_name)
+          user:users!user_id(id, username, display_name, current_avatar, current_frame, current_title)
         `)
         .eq("crew_id", req.params.id)
         .order("created_at", { ascending: true })
@@ -1731,9 +1731,9 @@ async function startServer() {
           ...m,
           username: m.user?.username || 'Unknown',
           display_name: m.user?.display_name || m.user?.username || 'Unknown',
-          current_avatar: userStats?.current_avatar || '🦁',
-          current_frame: userStats?.current_frame || 'Bronze Ring',
-          current_title: userStats?.current_title || 'Member',
+          current_avatar: m.user?.current_avatar || '🦁',
+          current_frame: m.user?.current_frame || 'Bronze Ring',
+          current_title: m.user?.current_title || 'Member',
           streak_days: userStats?.streak_days || 0,
           duel_wins: userStats?.duel_wins || 0
         };
@@ -1763,7 +1763,7 @@ async function startServer() {
         .from("crew_feed")
         .select(`
           *,
-          user:users!user_id(id, username, display_name)
+          user:users!user_id(id, username, display_name, current_avatar, current_frame, current_title)
         `)
         .eq("crew_id", req.params.id)
         .order("created_at", { ascending: false })
@@ -1798,7 +1798,7 @@ async function startServer() {
       const userIds = [...new Set((feed || []).map(f => f.user_id))];
       const { data: stats } = await supabase
         .from("user_stats")
-        .select("user_id, current_avatar, current_frame, current_title, streak_days, duel_wins")
+        .select("user_id, streak_days, duel_wins")
         .in("user_id", userIds);
 
       const formatted = (feed || []).map((f: any) => {
@@ -1807,9 +1807,9 @@ async function startServer() {
           ...f,
           username: f.user?.username || 'Unknown',
           display_name: f.user?.display_name || f.user?.username || 'Unknown',
-          current_avatar: userStats?.current_avatar || '🦁',
-          current_frame: userStats?.current_frame || 'Bronze Ring',
-          current_title: userStats?.current_title || 'Member',
+          current_avatar: f.user?.current_avatar || '🦁',
+          current_frame: f.user?.current_frame || 'Bronze Ring',
+          current_title: f.user?.current_title || 'Member',
           streak_days: userStats?.streak_days || 0,
           duel_wins: userStats?.duel_wins || 0
         };

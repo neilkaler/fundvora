@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from 'motion/react';
 import { 
   Shield, Users, Trophy, MessageSquare, Settings, 
   Plus, Search, Send, MoreVertical, LogOut, 
@@ -283,12 +283,20 @@ export const CrewHubView = React.memo(({
                               "flex items-end gap-3",
                               isMe ? "flex-row-reverse" : "flex-row"
                             )}>
-                              <UserAvatar user={msg.user || {}} size="sm" />
+                              <UserAvatar 
+                                user={{ 
+                                  id: msg.user_id, 
+                                  username: msg.username || 'user', 
+                                  current_avatar: msg.current_avatar || '🦁',
+                                  current_frame: msg.current_frame || 'Bronze Ring'
+                                }} 
+                                size="sm" 
+                              />
                               <div className={clsx(
                                 "max-w-[70%] p-3 rounded-2xl text-sm",
                                 isMe ? "bg-purple-500 text-white rounded-br-none" : "bg-white/5 text-main-text rounded-bl-none border border-white/10"
                               )}>
-                                {!isMe && <p className="text-[10px] font-bold text-purple-400 mb-1">{msg.user?.username}</p>}
+                                {!isMe && <p className="text-[10px] font-bold text-purple-400 mb-1">{msg.display_name || msg.username || 'user'}</p>}
                                 <p>{msg.message}</p>
                                 <p className={clsx(
                                   "text-[8px] mt-1 opacity-50",
@@ -337,10 +345,16 @@ export const CrewHubView = React.memo(({
                     {myCrew.members?.map((member: any) => (
                       <div key={member.user_id} className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/10">
                         <div className="flex items-center gap-4">
-                          <UserAvatar user={member.user || {}} />
+                          <UserAvatar 
+                            user={{
+                              ...member.user,
+                              current_avatar: member.user?.current_avatar || '🦁',
+                              current_frame: member.user?.current_frame || 'Bronze Ring'
+                            }} 
+                          />
                           <div>
                             <div className="flex items-center gap-2">
-                              <p className="font-bold text-main-text">{member.user?.username}</p>
+                              <p className="font-bold text-main-text">{member.user?.display_name || member.user?.username || member.username || 'user'}</p>
                               {member.role === 'President' && <Crown size={14} className="text-gold" />}
                               {member.role === 'Vice President' && <Star size={14} className="text-purple-400" />}
                             </div>

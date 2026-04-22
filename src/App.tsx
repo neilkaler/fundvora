@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Layout from './components/Layout';
 import Auth from './components/Auth';
@@ -20,7 +20,7 @@ import { cn } from './lib/utils';
 import { supabase } from './lib/supabase';
 import { isDeleting } from './services/supabaseService';
 import { Transaction, Goal, User, UserStats, Subscription } from './types';
-import { Loader2, ArrowUpRight, Check, X, Sparkles, Coins, Brain } from 'lucide-react';
+import { Loader2, ArrowUpRight, Check, X, Coins, Brain } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAchievements } from './hooks/useAchievements';
@@ -76,19 +76,146 @@ export default function App() {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [isSessionExpired, setIsSessionExpired] = useState(false);
   const [isFetching, setIsFetching] = useState(false);
+  const [hasAttemptedFetch, setHasAttemptedFetch] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const lastFetchedRef = useRef<number>(0);
 
+  const isSupabaseConfigured = !!(import.meta as any).env?.VITE_SUPABASE_URL && 
+                                 !!(import.meta as any).env?.VITE_SUPABASE_ANON_KEY &&
+                                 (import.meta as any).env?.VITE_SUPABASE_URL.startsWith('http');
+
+  const fetchData = useCallback(async (retryCount = 0, force = false) => {
+    if (isDeleting) return;
+    const currentToken = localStorage.getItem('fundvora_token');
+    if (!currentToken && !isSupabaseConfigured) return;
+    
+    // Throttle fetches to once every 10 seconds unless forced
+    const now = Date.now();
+    if (!force && now - lastFetchedRef.current < 10000 && retryCount === 0) {
+      return;
+    }
+
+    if (isFetching && retryCount === 0) return;
+
+    setIsFetching(true);
+    setFetchError(null);
+    try {
+      const [tData, gData, sData, uData, subData] = await Promise.all([
+        api.transactions.list(),
+        api.goals.list(),
+        api.userStats.get(),
+        api.auth.me(),
+        api.subscriptions.list()
+      ]);
+      
+      // Check if we are still logged in with the same session
+      if (localStorage.getItem('fundvora_token') !== currentToken && !isSupabaseConfigured) {
+        setIsFetching(false);
+        return;
+      }
+
+      setTransactions(tData);
+      setGoals(gData);
+      setSubscriptions(subData);
+      setUserStats(sData);
+      
+      // Update cache
+      localStorage.setItem('fundvora_transactions', JSON.stringify(tData));
+      localStorage.setItem('fundvora_goals', JSON.stringify(gData));
+      localStorage.setItem('fundvora_subscriptions', JSON.stringify(subData));
+      localStorage.setItem('fundvora_user_stats', JSON.stringify(sData));
+      
+      // Only set user if it's actually different to avoid unnecessary re-renders
+      const newUser = uData.user;
+      setUser(prev => {
+        if (!prev || !newUser || JSON.stringify(prev) !== JSON.stringify(newUser)) {
+          localStorage.setItem('fundvora_user', JSON.stringify(newUser));
+          return newUser;
+        }
+        return prev;
+      });
+      
+      lastFetchedRef.current = Date.now();
+      setIsFetching(false);
+      setLoading(false);
+      setHasAttemptedFetch(true);
+    } catch (err) {
+      const msg = ((err as Error).message || String(err)).toLowerCase();
+      
+      const isLockError = msg.includes('lock broken');
+      if (isLockError) {
+        console.warn('Supabase lock issue in fetchData (likely cross-tab sync). Ignoring...');
+        setIsFetching(false);
+        return;
+      }
+
+      const isNetworkError = msg.includes('failed to fetch') || 
+                            msg.includes('net::err') || 
+                            msg.includes('disconnected') ||
+                            msg.includes('network error') || 
+                            msg.includes('load failed') ||
+                            msg.includes('aborted') ||
+                            msg.includes('connection') ||
+                            msg.includes('timeout') ||
+                            msg.includes('unreachable') ||
+                            msg.includes('dns') ||
+                            msg.includes('proxy') ||
+                            msg.includes('socket');
+
+      // Auto-retry network errors up to 5 times with exponential backoff
+      if (isNetworkError && retryCount < 5) {
+        const delay = Math.min(1000 * Math.pow(1.5, retryCount), 8000);
+        console.warn(`Network error in fetchData, retrying in ${delay}ms (${retryCount + 1}/5)... Error: ${msg}`);
+        setTimeout(() => fetchData(retryCount + 1), delay);
+        return;
+      }
+
+      console.error('Error fetching data:', msg);
+      setIsFetching(false);
+      
+      // Only logout if it's a definitive authentication error from our API
+      const isAuthError = msg.includes('401') || 
+                         msg.includes('403') || 
+                         msg.includes('unauthorized') || 
+                         msg.includes('forbidden') ||
+                         msg.includes('expired') || 
+                         msg.includes('login again') ||
+                         msg.includes('session_not_found') ||
+                         msg.includes('invalid refresh token');
+      
+      const isProxyError = msg.includes('<html>') || msg.includes('nginx') || msg.includes('cloudflare') || msg.includes('vercel');
+
+      if (isAuthError && !isProxyError) {
+        setIsSessionExpired(true);
+        setFetchError('Your session has expired. Please log in again.');
+        setLoading(false);
+        setHasAttemptedFetch(true);
+        return;
+      }
+
+      if (msg.includes('currency')) {
+        setFetchError("Database schema mismatch detected (missing 'currency' column). Please refresh the page.");
+      } else if (isNetworkError || isProxyError) {
+        setFetchError("Connection unstable. Please check your internet connection.");
+      } else {
+        setFetchError((err as Error).message || String(err));
+      }
+
+      setLoading(false);
+      setHasAttemptedFetch(true);
+    }
+  }, [isSupabaseConfigured, isDeleting]);
+
   useEffect(() => {
     // Check if we should show onboarding
-    if (user && transactions.length === 0) {
+    if (!loading && !fetchError && user && transactions.length === 0 && hasAttemptedFetch) {
       const skipped = localStorage.getItem('fundvora_onboarding_skipped') === 'true';
       const completed = localStorage.getItem('fundvora_onboarding_completed') === 'true';
       if (!skipped && !completed) {
         setShowOnboarding(true);
       }
     }
-  }, [user, transactions.length]);
+  }, [user, transactions.length, loading, fetchError, hasAttemptedFetch]);
 
   const handleOnboardingComplete = async (amount: number, category: string) => {
     try {
@@ -118,10 +245,6 @@ export default function App() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [location.pathname]);
-
-  const isSupabaseConfigured = !!(import.meta as any).env?.VITE_SUPABASE_URL && 
-                                 !!(import.meta as any).env?.VITE_SUPABASE_ANON_KEY &&
-                                 (import.meta as any).env?.VITE_SUPABASE_URL.startsWith('http');
 
   useEffect(() => {
     // Seeding is now handled by the backend on startup and by the XPShop page if needed
@@ -222,24 +345,15 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const handleGlobalError = (event: PromiseRejectionEvent) => {
-      const msg = (event.reason?.message || String(event.reason)).toLowerCase();
-      if (msg.includes('failed to fetch') || msg.includes('network error') || msg.includes('load failed') || msg.includes('aborted') || msg.includes('connection')) {
-        console.warn('Caught global network error:', msg);
-        setFetchError("Connection unstable. Retrying...");
-        fetchData();
-      }
-    };
+    // Global notification removal handled elsewhere
+  }, [user?.id, location.pathname]);
 
-    window.addEventListener('unhandledrejection', handleGlobalError);
-    return () => window.removeEventListener('unhandledrejection', handleGlobalError);
-  }, []);
-
+  const userId = user?.id;
   useEffect(() => {
-    if (user && (token || isSupabaseConfigured)) {
+    if (userId && (token || isSupabaseConfigured)) {
       fetchData();
     }
-  }, [user, token, isSupabaseConfigured]);
+  }, [userId, token, isSupabaseConfigured, fetchData]);
 
   useEffect(() => {
     const activePage = location.pathname.split('/')[1] || 'dashboard';
@@ -254,116 +368,50 @@ export default function App() {
     }
   }, [userStats?.current_theme, user, location.pathname, showAuth]);
 
-  const fetchData = async (retryCount = 0, force = false) => {
-    if (isDeleting) return;
-    const currentToken = localStorage.getItem('fundvora_token');
-    if (!currentToken && !isSupabaseConfigured) return;
+  useEffect(() => {
+    if (!user?.id) return;
     
-    // Throttle fetches to once every 10 seconds unless forced
-    const now = Date.now();
-    if (!force && now - lastFetchedRef.current < 10000 && retryCount === 0) {
-      return;
-    }
+    console.log('App.tsx: Setting up global notification listener for user:', user.id);
+    const channel = supabase
+      .channel(`user-notifications-${user.id}`)
+      .on(
+        'postgres_changes',
+        { 
+          event: 'INSERT', 
+          schema: 'public', 
+          table: 'notifications',
+          filter: `user_id=eq.${user.id}`
+        },
+        (payload) => {
+          const notification = payload.new;
+          console.log('App.tsx: Received global notification:', notification);
+          
+          if (notification.type === 'update' && notification.title === 'Duel Taunt!') {
+            toast(notification.message, {
+              icon: '🗣️',
+              duration: 8000,
+            });
+            // If we are on social page, we might want to refresh data
+            if (location.pathname === '/social') {
+              fetchData();
+            }
+          } else if (notification.type === 'update' && notification.title === 'Duel Finished!') {
+            toast.success(notification.message);
+            fetchData();
+          } else if (notification.category === 'duels' || notification.type === 'challenge') {
+            toast.info(notification.message);
+            fetchData();
+          }
+        }
+      )
+      .subscribe((status) => {
+        console.log('App.tsx: Global notification channel status:', status);
+      });
 
-    if (isFetching && retryCount === 0) return;
-
-    setIsFetching(true);
-    setFetchError(null);
-    try {
-      const [tData, gData, sData, uData, subData] = await Promise.all([
-        api.transactions.list(),
-        api.goals.list(),
-        api.userStats.get(),
-        api.auth.me(),
-        api.subscriptions.list()
-      ]);
-      
-      // Check if we are still logged in with the same session
-      if (localStorage.getItem('fundvora_token') !== currentToken && !isSupabaseConfigured) {
-        setIsFetching(false);
-        return;
-      }
-
-      setTransactions(tData);
-      setGoals(gData);
-      setSubscriptions(subData);
-      setUserStats(sData);
-      
-      // Update cache
-      localStorage.setItem('fundvora_transactions', JSON.stringify(tData));
-      localStorage.setItem('fundvora_goals', JSON.stringify(gData));
-      localStorage.setItem('fundvora_subscriptions', JSON.stringify(subData));
-      localStorage.setItem('fundvora_user_stats', JSON.stringify(sData));
-      setUser(uData.user);
-      localStorage.setItem('fundvora_user', JSON.stringify(uData.user));
-      
-      lastFetchedRef.current = Date.now();
-      setIsFetching(false);
-      setLoading(false);
-    } catch (err) {
-      const msg = ((err as Error).message || String(err)).toLowerCase();
-      
-      const isLockError = msg.includes('lock broken');
-      if (isLockError) {
-        console.warn('Supabase lock issue in fetchData (likely cross-tab sync). Ignoring...');
-        setIsFetching(false);
-        return;
-      }
-
-      const isNetworkError = msg.includes('failed to fetch') || 
-                            msg.includes('net::err') || 
-                            msg.includes('disconnected') ||
-                            msg.includes('network error') || 
-                            msg.includes('load failed') ||
-                            msg.includes('aborted') ||
-                            msg.includes('connection') ||
-                            msg.includes('timeout') ||
-                            msg.includes('unreachable') ||
-                            msg.includes('dns') ||
-                            msg.includes('proxy') ||
-                            msg.includes('socket');
-
-      // Auto-retry network errors up to 5 times with exponential backoff
-      if (isNetworkError && retryCount < 5) {
-        const delay = Math.min(1000 * Math.pow(1.5, retryCount), 8000);
-        console.warn(`Network error in fetchData, retrying in ${delay}ms (${retryCount + 1}/5)... Error: ${msg}`);
-        setTimeout(() => fetchData(retryCount + 1), delay);
-        return;
-      }
-
-      console.error('Error fetching data:', msg);
-      setIsFetching(false);
-      
-      // Only logout if it's a definitive authentication error from our API
-      const isAuthError = msg.includes('401') || 
-                         msg.includes('403') || 
-                         msg.includes('unauthorized') || 
-                         msg.includes('forbidden') ||
-                         msg.includes('expired') ||
-                         msg.includes('login again') ||
-                         msg.includes('session_not_found') ||
-                         msg.includes('invalid refresh token');
-      
-      const isProxyError = msg.includes('<html>') || msg.includes('nginx') || msg.includes('cloudflare') || msg.includes('vercel');
-
-      if (isAuthError && !isProxyError) {
-        setIsSessionExpired(true);
-        setFetchError('Your session has expired. Please log in again.');
-        setLoading(false);
-        return;
-      }
-
-      if (msg.includes('currency')) {
-        setFetchError("Database schema mismatch detected (missing 'currency' column). Please refresh the page.");
-      } else if (isNetworkError || isProxyError) {
-        setFetchError("Connection unstable. Please check your internet connection.");
-      } else {
-        setFetchError((err as Error).message || String(err));
-      }
-
-      setLoading(false);
-    }
-  };
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id, location.pathname]);
 
   const handleAuthSuccess = (user: User, token: string) => {
     setUser(user);
@@ -592,7 +640,6 @@ function InitialBalanceModal({
         <div className="relative z-10 space-y-8">
           <div className="space-y-3">
             <div className="flex items-center gap-3 text-gold font-bold uppercase tracking-[0.2em] text-xs">
-              <Sparkles size={16} />
               Welcome to Fundvora
             </div>
             <h2 className="text-4xl font-display font-bold text-main-text leading-tight">

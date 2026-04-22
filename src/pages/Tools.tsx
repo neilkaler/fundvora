@@ -554,35 +554,41 @@ function BreakEvenFinder({ monthlySavings, userStats }: { monthlySavings: number
 }
 
 function RiskMeter({ balance, expenses, monthlySavings, isPremium, onGoPremium }: { balance: number, expenses: number, monthlySavings: number, isPremium: boolean, onGoPremium: () => void }) {
-  // Survival months is how long the current balance lasts if income stops
-  const survivalMonths = expenses > 0 ? Math.max(0, balance / expenses) : (balance > 0 ? 12 : 0);
+  // Calculations
+  const survivalMonths = expenses > 0 ? Math.max(0, balance / expenses) : (balance > 0 ? 24 : 0);
+  const income = monthlySavings + expenses;
+  const savingsRate = income > 0 ? (monthlySavings / income) * 100 : (monthlySavings > 0 ? 100 : 0);
+  const burnRate = income > 0 ? (expenses / income) * 100 : (expenses > 0 ? 100 : 0);
   
-  // Risk score calculation (0-100, lower is better)
-  // Factors: 
-  // 1. Survival months (0-6 months is high risk)
-  // 2. Savings rate (negative savings is high risk)
+  // Stability Score (0-100)
+  // 40% Survival Months (capped at 12 months)
+  // 30% Savings Rate (capped at 50%)
+  // 30% Cash Flow Health
+  const survivalPoints = Math.min(40, (survivalMonths / 12) * 40);
+  const savingsPoints = Math.max(0, Math.min(30, (savingsRate / 50) * 30));
+  const cashFlowPoints = monthlySavings > 0 ? 30 : (monthlySavings > -500 ? 10 : 0);
+  const stabilityScore = Math.min(100, Math.round(survivalPoints + savingsPoints + cashFlowPoints));
   
+  // Risk Score is inverse of stability
+  const riskScore = 100 - stabilityScore;
+
   let riskLevel = "Low";
-  let riskScore = 20; // Base score
   let color = "text-teal-accent";
   let bg = "bg-teal-accent/10";
   let advice = "Your financial position is stable. Keep maintaining your buffer.";
 
-  if (survivalMonths < 1 || monthlySavings < -500 || balance < 0) {
+  if (riskScore > 80 || survivalMonths < 1 || balance < 0) {
     riskLevel = "Critical";
-    riskScore = 90;
     color = "text-red-400";
     bg = "bg-red-400/10";
     advice = "Immediate action needed: Reduce non-essential spending and build an emergency fund.";
-  } else if (survivalMonths < 3 || monthlySavings < 0) {
+  } else if (riskScore > 60 || survivalMonths < 3 || monthlySavings < 0) {
     riskLevel = "High";
-    riskScore = 70;
     color = "text-orange-accent";
     bg = "bg-orange-accent/10";
     advice = "Your buffer is thin. Focus on increasing your monthly savings rate.";
-  } else if (survivalMonths < 6) {
+  } else if (riskScore > 30 || survivalMonths < 6) {
     riskLevel = "Moderate";
-    riskScore = 45;
     color = "text-gold";
     bg = "bg-gold/10";
     advice = "Good progress. Aim for 6 months of survival buffer for total peace of mind.";
@@ -607,37 +613,86 @@ function RiskMeter({ balance, expenses, monthlySavings, isPremium, onGoPremium }
       )}
       
       <div className={`glass rounded-3xl p-8 ${!isPremium ? 'blur-sm pointer-events-none' : ''}`}>
-        <h4 className="text-lg font-display font-bold mb-6 flex items-center space-x-2">
-          <Gauge size={20} className="text-orange-accent" />
-          <span>Financial Risk Meter</span>
-        </h4>
-        <div className="flex flex-col items-center text-center space-y-6">
-          <div className={`px-6 py-2 rounded-full font-bold uppercase tracking-widest text-sm ${bg} ${color}`}>
+        <div className="flex justify-between items-start mb-8">
+          <h4 className="text-lg font-display font-bold flex items-center space-x-2">
+            <Gauge size={20} className="text-orange-accent" />
+            <span>Financial Risk Meter</span>
+          </h4>
+          <div className={`px-4 py-1.5 rounded-full font-bold uppercase tracking-widest text-[10px] ${bg} ${color}`}>
             {riskLevel} Risk
           </div>
-          
-          <div className="grid grid-cols-2 gap-8 w-full">
-            <div className="space-y-1">
-              <p className="text-3xl font-display font-bold text-main-text">{survivalMonths.toFixed(1)}</p>
-              <p className="text-muted-text text-[10px] uppercase font-bold">Survival Months</p>
+        </div>
+
+        <div className="flex flex-col items-center text-center space-y-8">
+          {/* Stability Score Circle */}
+          <div className="relative w-40 h-40 flex items-center justify-center">
+            <svg className="w-full h-full -rotate-90">
+              <circle
+                cx="80"
+                cy="80"
+                r="70"
+                className="stroke-main-text/5 fill-none"
+                strokeWidth="12"
+              />
+              <motion.circle
+                cx="80"
+                cy="80"
+                r="70"
+                className={`fill-none ${color.replace('text-', 'stroke-')}`}
+                strokeWidth="12"
+                strokeDasharray={2 * Math.PI * 70}
+                initial={{ strokeDashoffset: 2 * Math.PI * 70 }}
+                animate={{ strokeDashoffset: (2 * Math.PI * 70) * (1 - stabilityScore / 100) }}
+                strokeLinecap="round"
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-4xl font-display font-bold text-main-text">{stabilityScore}</span>
+              <span className="text-[10px] text-muted-text uppercase font-bold">Stability Index</span>
             </div>
-            <div className="space-y-1">
-              <p className={`text-3xl font-display font-bold ${monthlySavings >= 0 ? 'text-teal-accent' : 'text-red-400'}`}>
+          </div>
+          
+          <div className="grid grid-cols-2 gap-4 w-full">
+            <div className="bg-main-text/5 p-4 rounded-2xl space-y-1">
+              <p className="text-2xl font-display font-bold text-main-text">{survivalMonths >= 24 ? '24+' : survivalMonths.toFixed(1)}</p>
+              <p className="text-muted-text text-[8px] lg:text-[10px] uppercase font-bold">Survival Months</p>
+            </div>
+            <div className={`bg-main-text/5 p-4 rounded-2xl space-y-1`}>
+              <p className={`text-2xl font-display font-bold ${monthlySavings >= 0 ? 'text-teal-accent' : 'text-red-400'}`}>
                 {monthlySavings >= 0 ? 'Positive' : 'Negative'}
               </p>
-              <p className="text-muted-text text-[10px] uppercase font-bold">Cash Flow</p>
+              <p className="text-muted-text text-[8px] lg:text-[10px] uppercase font-bold">Cash Flow</p>
+            </div>
+            <div className="bg-main-text/5 p-4 rounded-2xl space-y-1">
+              <p className={`text-2xl font-display font-bold ${savingsRate > 20 ? 'text-teal-accent' : (savingsRate > 0 ? 'text-gold' : 'text-red-400')}`}>
+                {savingsRate.toFixed(0)}%
+              </p>
+              <p className="text-muted-text text-[8px] lg:text-[10px] uppercase font-bold">Savings Rate</p>
+            </div>
+            <div className="bg-main-text/5 p-4 rounded-2xl space-y-1">
+              <p className={`text-2xl font-display font-bold ${burnRate < 70 ? 'text-teal-accent' : (burnRate < 90 ? 'text-gold' : 'text-red-400')}`}>
+                {burnRate.toFixed(0)}%
+              </p>
+              <p className="text-muted-text text-[8px] lg:text-[10px] uppercase font-bold">Burn Rate</p>
             </div>
           </div>
 
-          <div className="w-full h-2 bg-main-text/5 rounded-full overflow-hidden">
-            <motion.div 
-              initial={{ width: 0 }}
-              animate={{ width: `${riskScore}%` }}
-              className={`h-full ${bg.replace('/10', '')}`}
-            />
+          <div className="space-y-4 w-full">
+            <div className="flex justify-between text-[10px] uppercase font-bold tracking-wider">
+              <span className="text-muted-text">Risk Exposure</span>
+              <span className={color}>{riskScore}%</span>
+            </div>
+            <div className="w-full h-2 bg-main-text/5 rounded-full overflow-hidden">
+              <motion.div 
+                initial={{ width: 0 }}
+                animate={{ width: `${riskScore}%` }}
+                className={`h-full ${bg.replace('/10', '')}`}
+              />
+            </div>
           </div>
 
-          <p className="text-xs text-muted-text/60 italic">
+          <p className="text-xs text-muted-text/80 leading-relaxed max-w-[280px]">
+            <Sparkles size={12} className="inline mr-1 text-gold" />
             "{advice}"
           </p>
         </div>

@@ -119,8 +119,8 @@ export const UserAvatar = React.memo(({ user, size = "md" }: UserAvatarProps) =>
 
   const isUrl = (str: any) => typeof str === 'string' && (str.startsWith('http') || str.startsWith('data:image') || str.startsWith('/'));
 
-  const avatar = user?.current_avatar || user?.avatar_url || '🦁';
-  const frame = user?.current_frame || 'Bronze Ring';
+  const avatar = (user?.current_avatar && user.current_avatar.trim() !== "") ? user.current_avatar : (user?.avatar_url && user.avatar_url.trim() !== "") ? user.avatar_url : '🦁';
+  const frame = (user?.current_frame && user.current_frame.trim() !== "") ? user.current_frame : 'Bronze Ring';
   const frameStyle = FRAME_STYLES[frame];
 
   return (

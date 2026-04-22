@@ -196,14 +196,9 @@ export function useSocialData(user: User, userStats: UserStats | null, transacti
           score: 0
         }
       };
-    } else if (challenge.type === 'budget_showdown') {
+    } else if (challenge.type === 'budget_draft') {
       return {
-        type: 'budget_showdown',
-        data: { challengeId }
-      };
-    } else if (challenge.type === 'survivor') {
-      return {
-        type: 'survivor',
+        type: 'budget_draft',
         data: { challengeId }
       };
     }
@@ -340,6 +335,7 @@ export function useSocialData(user: User, userStats: UserStats | null, transacti
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible') {
         fetchCoreSocialData(true);
+        fetchEssentialSocialData();
       }
     }, 30000);
     

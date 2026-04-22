@@ -570,7 +570,7 @@ export default function XPShop({ userStats, onUpdateStats }: XPShopProps) {
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                {claimableFrames.map(item => renderItem(item))}
+                {claimableFrames.map(item => <React.Fragment key={item.id || item.name}>{renderItem(item)}</React.Fragment>)}
               </div>
             </section>
 
@@ -585,7 +585,7 @@ export default function XPShop({ userStats, onUpdateStats }: XPShopProps) {
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                {purchasableFrames.map(item => renderItem(item))}
+                {purchasableFrames.map(item => <React.Fragment key={item.id || item.name}>{renderItem(item)}</React.Fragment>)}
               </div>
             </section>
           </>

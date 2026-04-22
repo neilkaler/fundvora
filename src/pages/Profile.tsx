@@ -57,12 +57,7 @@ export default function Profile({ user, userStats, onRefresh, onLogout, onNaviga
             className="mb-6 group relative transition-transform hover:scale-105 active:scale-95"
           >
             <UserAvatar 
-              user={{
-                username: user?.username,
-                display_name: user?.display_name,
-                current_avatar: userStats?.current_avatar,
-                current_frame: userStats?.current_frame
-              }}
+              user={user}
               size="xl"
             />
             <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded-full">

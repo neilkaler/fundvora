@@ -218,12 +218,7 @@ export default function Layout({ children, user, userStats, onLogout, isPremium 
         <div className="p-4 space-y-2 mt-8 border-t border-black/40">
           <div className="flex items-center space-x-3 px-4 py-3 mb-2 relative group cursor-pointer" onClick={() => handleNavigate('profile')}>
             <UserAvatar 
-              user={{
-                username: user?.username,
-                display_name: user?.display_name,
-                current_avatar: userStats?.current_avatar,
-                current_frame: userStats?.current_frame
-              }}
+              user={user}
               size="sm"
             />
             <div className="flex-1 min-w-0">

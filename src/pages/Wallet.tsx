@@ -20,7 +20,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { Transaction, UserStats } from '../types';
-import { format } from 'date-fns';
+import { format, isValid } from 'date-fns';
 import { api } from '../services/api';
 import ConfirmationModal from '../components/ConfirmationModal';
 import { formatCurrency } from '../utils/format';
@@ -197,49 +197,53 @@ export default function Wallet({ transactions, userStats, onRefresh }: WalletPro
                 </tr>
               </thead>
               <tbody>
-                {filteredTransactions.map((t) => (
-                  <tr key={t.id} className="hover:bg-main-text/5 transition-colors group">
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-main-text/80">
-                      {format(new Date(t.date), 'MMM dd, yyyy')}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="flex items-center space-x-3">
-                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                          t.type === 'income' ? 'bg-teal-accent/20 text-teal-accent' : 'bg-orange-accent/20 text-orange-accent'
-                        }`}>
-                          {t.type === 'income' ? <TrendingUp size={16} /> : <TrendingDown size={16} />}
+                {filteredTransactions.map((t) => {
+                  const date = new Date(t.date);
+                  const formattedDate = isValid(date) ? format(date, 'MMM dd, yyyy') : 'Invalid Date';
+                  return (
+                    <tr key={`${t.id}-${t.date}`} className="hover:bg-main-text/5 transition-colors group">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-main-text/80">
+                        {formattedDate}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="flex items-center space-x-3">
+                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                            t.type === 'income' ? 'bg-teal-accent/20 text-teal-accent' : 'bg-orange-accent/20 text-orange-accent'
+                          }`}>
+                            {t.type === 'income' ? <TrendingUp size={16} /> : <TrendingDown size={16} />}
+                          </div>
+                          <span className="font-medium text-main-text">{t.category}</span>
                         </div>
-                        <span className="font-medium text-main-text">{t.category}</span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 text-sm text-muted-text max-w-xs truncate">
-                      {t.note || '-'}
-                    </td>
-                    <td className={`px-6 py-4 whitespace-nowrap text-right font-bold ${
-                      t.type === 'income' ? 'text-teal-accent' : 'text-main-text'
-                    }`}>
-                      {t.type === 'income' ? '+' : '-'}{formatCurrency(t.amount, userStats)}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right">
-                      <div className="flex items-center justify-end space-x-2 transition-opacity">
-                        <button 
-                          onClick={() => handleEdit(t)}
-                          disabled={deletingId !== null && String(deletingId) === String(t.id)}
-                          className="p-2 hover:bg-main-text/10 rounded-lg text-muted-text hover:text-gold transition-colors disabled:opacity-50"
-                        >
-                          <Edit2 size={16} />
-                        </button>
-                        <button 
-                          onClick={() => handleDelete(t.id)}
-                          disabled={deletingId !== null && String(deletingId) === String(t.id)}
-                          className="p-2 hover:bg-red-500/10 rounded-lg text-muted-text hover:text-red-400 transition-colors disabled:opacity-50"
-                        >
-                          {deletingId !== null && String(deletingId) === String(t.id) ? <Loader2 className="animate-spin" size={16} /> : <Trash2 size={16} />}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="px-6 py-4 text-sm text-muted-text max-w-xs truncate">
+                        {t.note || '-'}
+                      </td>
+                      <td className={`px-6 py-4 whitespace-nowrap text-right font-bold ${
+                        t.type === 'income' ? 'text-teal-accent' : 'text-main-text'
+                      }`}>
+                        {t.type === 'income' ? '+' : '-'}{formatCurrency(t.amount, userStats)}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-right">
+                        <div className="flex items-center justify-end space-x-2 transition-opacity">
+                          <button 
+                            onClick={() => handleEdit(t)}
+                            disabled={deletingId !== null && String(deletingId) === String(t.id)}
+                            className="p-2 hover:bg-main-text/10 rounded-lg text-muted-text hover:text-gold transition-colors disabled:opacity-50"
+                          >
+                            <Edit2 size={16} />
+                          </button>
+                          <button 
+                            onClick={() => handleDelete(t.id)}
+                            disabled={deletingId !== null && String(deletingId) === String(t.id)}
+                            className="p-2 hover:bg-red-500/10 rounded-lg text-muted-text hover:text-red-400 transition-colors disabled:opacity-50"
+                          >
+                            {deletingId !== null && String(deletingId) === String(t.id) ? <Loader2 className="animate-spin" size={16} /> : <Trash2 size={16} />}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

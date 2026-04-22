@@ -32,7 +32,7 @@ import {
   ResponsiveContainer
 } from 'recharts';
 import { Transaction, Goal, UserStats } from '../types';
-import { format, startOfMonth, endOfMonth, subMonths, isWithinInterval } from 'date-fns';
+import { format, startOfMonth, endOfMonth, subMonths, isWithinInterval, isValid } from 'date-fns';
 import CalendarView from '../components/CalendarView';
 import PremiumReport from '../components/PremiumReport';
 import { TransactionModal } from './Wallet';
@@ -170,22 +170,31 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
     }
 
     const resolution = timeframe === 'Max' || timeframe === '5Y' ? 60 : 30;
-    const data = Array.from({ length: resolution }).map((_, i) => {
-      const step = Math.max(1, Math.floor(days / resolution));
-      const targetDate = new Date(Date.now() - (days - 1 - (i * step)) * 24 * 60 * 60 * 1000);
-      const label = format(targetDate, 'MMM dd');
+    const stepDays = days / resolution;
+    const nowMs = Date.now();
+
+    return Array.from({ length: resolution }).map((_, i) => {
+      const startTime = nowMs - (days - (i * stepDays)) * 24 * 60 * 60 * 1000;
+      const endTime = nowMs - (days - ((i + 1) * stepDays)) * 24 * 60 * 60 * 1000;
       
-      const dayTransactions = transactions.filter(t => {
-        const d = new Date(t.date);
-        return d.toDateString() === targetDate.toDateString();
+      const targetDate = new Date(startTime);
+      let labelFormat = 'MMM dd';
+      if (days > 365) labelFormat = 'MMM yy';
+      else if (days > 180) labelFormat = 'MMM dd';
+      else if (days <= 5) labelFormat = 'MMM dd HH:mm';
+
+      const label = format(targetDate, labelFormat);
+      
+      const intervalTransactions = transactions.filter(t => {
+        const d = new Date(t.date).getTime();
+        return d >= startTime && d < endTime;
       });
       
-      const income = dayTransactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
-      const expense = dayTransactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
+      const income = intervalTransactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
+      const expense = intervalTransactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
       
       return { name: label, income, expense };
     });
-    return data;
   };
 
   const chartData = getChartData(chartTimeframe);
@@ -330,7 +339,7 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
                 </div>
               </div>
               <div className="h-[300px] w-full">
-                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
+                <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={chartData}>
                     <defs>
                       <linearGradient id="colorIncome" x1="0" y1="0" x2="0" y2="1">
@@ -490,31 +499,35 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
           </button>
         </div>
         <div className="space-y-4">
-          {transactions.slice(0, 5).map((t) => (
-            <div key={t.id} className="flex items-center justify-between p-4 rounded-2xl bg-main-text/5 hover:bg-main-text/10 transition-all">
-              <div className="flex items-center space-x-4">
-                <div className={cn(
-                  "w-10 h-10 rounded-xl flex items-center justify-center",
-                  t.type === 'income' ? "bg-teal-accent/20 text-teal-accent" : "bg-orange-accent/20 text-orange-accent"
-                )}>
-                  {t.type === 'income' ? <TrendingUp size={20} /> : <TrendingDown size={20} />}
+          {transactions.slice(0, 5).map((t) => {
+            const date = new Date(t.date);
+            const formattedDate = isValid(date) ? format(date, 'MMM dd, yyyy') : 'Invalid Date';
+            return (
+              <div key={`${t.id}-${t.date}`} className="flex items-center justify-between p-4 rounded-2xl bg-main-text/5 hover:bg-main-text/10 transition-all">
+                <div className="flex items-center space-x-4">
+                  <div className={cn(
+                    "w-10 h-10 rounded-xl flex items-center justify-center",
+                    t.type === 'income' ? "bg-teal-accent/20 text-teal-accent" : "bg-orange-accent/20 text-orange-accent"
+                  )}>
+                    {t.type === 'income' ? <TrendingUp size={20} /> : <TrendingDown size={20} />}
+                  </div>
+                  <div>
+                    <p className="font-medium text-main-text">{t.category}</p>
+                    <p className="text-xs text-muted-text">{formattedDate}</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="font-medium text-main-text">{t.category}</p>
-                  <p className="text-xs text-muted-text">{format(new Date(t.date), 'MMM dd, yyyy')}</p>
+                <div className="text-right">
+                  <p className={cn(
+                    "font-bold",
+                    t.type === 'income' ? "text-teal-accent" : "text-main-text"
+                  )}>
+                    {t.type === 'income' ? '+' : '-'}{formatCurrency(t.amount, userStats)}
+                  </p>
+                  <p className="text-xs text-muted-text">{t.note || 'No note'}</p>
                 </div>
               </div>
-              <div className="text-right">
-                <p className={cn(
-                  "font-bold",
-                  t.type === 'income' ? "text-teal-accent" : "text-main-text"
-                )}>
-                  {t.type === 'income' ? '+' : '-'}{formatCurrency(t.amount, userStats)}
-                </p>
-                <p className="text-xs text-muted-text">{t.note || 'No note'}</p>
-              </div>
-            </div>
-          ))}
+            );
+          })}
           {transactions.length === 0 && (
             <div className="text-center py-10 text-muted-text">
               No transactions yet. Start by adding one!
@@ -544,40 +557,42 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
 
       <AnimatePresence>
         {fullScreenMode !== 'none' && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 md:p-8 bg-navy-950/90 backdrop-blur-xl overflow-y-auto">
+          <div className="fixed inset-0 z-[100] bg-navy-950/95 backdrop-blur-2xl overflow-y-auto custom-scrollbar p-0 sm:p-4 md:p-8 flex flex-col items-center">
             <motion.div 
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-6xl glass rounded-[3rem] p-8 border border-white/10 shadow-2xl relative"
+              initial={{ opacity: 0, scale: 0.98, y: 30 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="w-full max-w-6xl glass rounded-none sm:rounded-[3rem] p-6 md:p-10 border-0 sm:border border-white/10 shadow-2xl relative my-0 sm:my-auto"
             >
               <button 
                 onClick={() => setFullScreenMode('none')}
-                className="absolute top-6 right-6 p-2 rounded-xl bg-main-text/5 text-muted-text hover:text-red-400 hover:bg-red-400/10 transition-all"
+                className="absolute top-4 right-4 md:top-8 md:right-8 p-2 rounded-xl bg-white/10 text-main-text hover:text-red-400 hover:bg-red-400/20 transition-all z-[110] border border-white/10"
               >
                 <X size={24} />
               </button>
 
               {fullScreenMode === 'chart' ? (
-                <div className="space-y-8">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div className="space-y-4 md:space-y-8 pt-6 md:pt-4">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 md:gap-6 pr-0 md:pr-16">
                     <div>
-                      <h3 className="text-3xl font-display font-bold text-main-text mb-2">Financial Trend Statistics</h3>
-                      <p className="text-muted-text">Detailed breakdown of your financial trajectory</p>
+                      <h3 className="text-2xl md:text-3xl font-display font-bold text-main-text mb-2">Financial Trend</h3>
+                      <p className="text-muted-text text-sm">Detailed breakdown of your financial trajectory</p>
                     </div>
-                    <div className="flex bg-main-text/10 p-1.5 rounded-2xl border border-white/5">
-                      {['1D', '5D', '1M', '6M', '1Y', '5Y', 'Max'].map(tf => (
-                        <button
-                          key={tf}
-                          onClick={() => setChartTimeframe(tf as any)}
-                          className={cn(
-                            "px-4 py-2 rounded-xl text-xs font-bold transition-all",
-                            chartTimeframe === tf ? "bg-gold text-navy-900 shadow-lg" : "text-muted-text hover:text-main-text"
-                          )}
-                        >
-                          {tf}
-                        </button>
-                      ))}
+                    <div className="flex bg-main-text/10 p-1.5 rounded-2xl border border-white/5 overflow-x-auto no-scrollbar">
+                      <div className="flex gap-1">
+                        {['1D', '5D', '1M', '6M', '1Y', '5Y', 'Max'].map(tf => (
+                          <button
+                            key={tf}
+                            onClick={() => setChartTimeframe(tf as any)}
+                            className={cn(
+                              "px-3 md:px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap",
+                              chartTimeframe === tf ? "bg-gold text-navy-900 shadow-lg" : "text-muted-text hover:text-main-text"
+                            )}
+                          >
+                            {tf}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
 
@@ -628,38 +643,64 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
                   </div>
                 </div>
               ) : (
-                <div className="space-y-8">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div className="space-y-6 md:space-y-8 pt-6 md:pt-4">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 md:gap-8 pr-0 lg:pr-16">
                     <div>
-                      <h3 className="text-3xl font-display font-bold text-main-text mb-2">Money Calendar Masterview</h3>
-                      <p className="text-muted-text">Navigate through your financial history and scheduled transactions</p>
+                      <h3 className="text-2xl md:text-4xl font-display font-bold text-main-text mb-2">Money Calendar Masterview</h3>
+                      <p className="text-sm md:text-base text-muted-text max-w-xl">Deep dive into your spending patterns and income cycles across any time period.</p>
                     </div>
-                    <div className="flex items-center gap-4 bg-main-text/10 p-2 rounded-2xl border border-white/5">
-                      <button 
-                        onClick={() => setCalendarDate(subMonths(calendarDate, 1))}
-                        className="p-2 rounded-xl bg-white/5 text-muted-text hover:text-gold transition-all"
-                      >
-                        <ChevronLeft size={24} />
-                      </button>
-                      <div className="flex flex-col items-center min-w-[160px]">
-                        <span className="text-xl font-display font-bold text-main-text">
-                          {format(calendarDate, 'MMMM')}
-                        </span>
-                        <span className="text-xs font-bold text-gold uppercase tracking-[0.2em]">
-                          {format(calendarDate, 'yyyy')}
-                        </span>
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3 bg-main-text/10 p-2.5 rounded-2xl border border-white/5 shrink-0">
+                      <div className="flex items-center gap-1">
+                        <button 
+                          onClick={() => setCalendarDate(subMonths(calendarDate, 1))}
+                          className="p-2.5 rounded-xl bg-white/5 text-muted-text hover:text-gold hover:bg-gold/10 transition-all"
+                        >
+                          <ChevronLeft size={20} />
+                        </button>
+                        
+                        <select 
+                          value={calendarDate.getMonth()}
+                          onChange={(e) => {
+                            const newDate = new Date(calendarDate);
+                            newDate.setMonth(parseInt(e.target.value));
+                            setCalendarDate(newDate);
+                          }}
+                          className="bg-navy-900 text-main-text font-bold text-sm px-4 py-2.5 rounded-xl border border-white/10 outline-none focus:border-gold/50 cursor-pointer hover:bg-white/5 transition-all"
+                        >
+                          {Array.from({ length: 12 }).map((_, i) => (
+                            <option key={i} value={i}>{format(new Date(2024, i, 1), 'MMMM')}</option>
+                          ))}
+                        </select>
+
+                        <select 
+                          value={calendarDate.getFullYear()}
+                          onChange={(e) => {
+                            const newDate = new Date(calendarDate);
+                            newDate.setFullYear(parseInt(e.target.value));
+                            setCalendarDate(newDate);
+                          }}
+                          className="bg-navy-900 text-main-text font-bold text-sm px-4 py-2.5 rounded-xl border border-white/10 outline-none focus:border-gold/50 cursor-pointer hover:bg-white/5 transition-all"
+                        >
+                          {Array.from({ length: 10 }).map((_, i) => {
+                            const year = new Date().getFullYear() - 5 + i;
+                            return <option key={year} value={year}>{year}</option>;
+                          })}
+                        </select>
+
+                        <button 
+                          onClick={() => setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1))}
+                          className="p-2.5 rounded-xl bg-white/5 text-muted-text hover:text-gold hover:bg-gold/10 transition-all"
+                        >
+                          <ChevronRight size={20} />
+                        </button>
                       </div>
-                      <button 
-                        onClick={() => setCalendarDate(new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1))}
-                        className="p-2 rounded-xl bg-white/5 text-muted-text hover:text-gold transition-all"
-                      >
-                        <ChevronRight size={24} />
-                      </button>
                     </div>
                   </div>
 
-                  <div className="p-6 rounded-[2.5rem] bg-white/5 border border-white/10">
-                    <CalendarView transactions={transactions} userStats={userStats} date={calendarDate} isFullScreen={true} />
+                  <div className="p-4 md:p-8 rounded-[2rem] sm:rounded-[3rem] bg-white/5 border border-white/10 overflow-x-auto custom-scrollbar shadow-inner">
+                    <div className="min-w-[850px] lg:min-w-0">
+                      <CalendarView transactions={transactions} userStats={userStats} date={calendarDate} isFullScreen={true} />
+                    </div>
                   </div>
                 </div>
               )}

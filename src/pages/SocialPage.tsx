@@ -14,6 +14,9 @@ import { UserPlus, Check, X, Search, Trophy, Medal, Swords, Loader2, RefreshCw, 
 import { DUEL_QUESTIONS } from '../constants/duelQuestions';
 import { calculateFinancialMetrics } from '../utils/metrics';
 import UserAvatar from '../components/Social/UserAvatar';
+import { CrewDuelsModal, CrewQuestsModal } from '../components/CrewFeatures';
+import { supabaseService } from '../services/supabaseService';
+import { CrewDuel, CrewQuest, CrewQuestProgress } from '../types';
 
 const CREW_ICONS = ['🛡️', '⚔️', '💰', '⚡', '🧠', '👑', '🪙', '🌕', '🔥', '🔒', '💎', '🧱', '🌐', '♾️'];
 const CREW_COLORS = [
@@ -322,7 +325,17 @@ const FriendItem = React.memo(({ friend, onChallenge, onViewProfile }: { friend:
 
 FriendItem.displayName = 'FriendItem';
 
-const CrewItem = React.memo(({ crew, userId, onSelect }: { crew: any, userId: string | number, onSelect: (crew: any) => void }) => {
+const CrewItem = React.memo(({ 
+  crew, 
+  userId, 
+  onSelect,
+  onChallenge 
+}: { 
+  crew: any, 
+  userId: string | number, 
+  onSelect: (crew: any) => void,
+  onChallenge?: (crewId: string | number) => void
+}) => {
   const isMember = crew.members?.some((m: any) => m.user_id === userId);
   const isFounder = crew.founder_id === userId;
 
@@ -391,6 +404,18 @@ const CrewItem = React.memo(({ crew, userId, onSelect }: { crew: any, userId: st
         </div>
         
         <div className="flex items-center gap-2">
+          {!isMember && onChallenge && (
+            <button 
+              onClick={(e) => {
+                e.stopPropagation();
+                onChallenge(crew.id);
+              }}
+              className="p-2 rounded-xl bg-gold/10 text-gold hover:bg-gold hover:text-navy-900 transition-all opacity-0 group-hover:opacity-100"
+              title="Challenge Crew"
+            >
+              <Swords size={18} />
+            </button>
+          )}
           {isMember ? (
             <div className="flex flex-col items-end gap-1">
               <span className="text-[10px] font-bold text-blue-400 flex items-center gap-1 bg-blue-400/10 px-3 py-1 rounded-full border border-blue-400/20">
@@ -493,6 +518,45 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [selectedMemberForAction, setSelectedMemberForAction] = useState<any>(null);
   const [showMemberActionMenu, setShowMemberActionMenu] = useState(false);
   
+  const [activeCrewDuel, setActiveCrewDuel] = useState<CrewDuel | null>(null);
+  const [crewQuests, setCrewQuests] = useState<CrewQuest[]>([]);
+  const [crewQuestProgress, setCrewQuestProgress] = useState<CrewQuestProgress[]>([]);
+  const [loadingCrewFeatures, setLoadingCrewFeatures] = useState(false);
+  const [showCrewDuelModal, setShowCrewDuelModal] = useState(false);
+  const [showCrewQuestsModal, setShowCrewQuestsModal] = useState(false);
+  const [crewDuelInvites, setCrewDuelInvites] = useState<CrewDuel[]>([]);
+  const [loadingDuelHistory, setLoadingDuelHistory] = useState(false);
+  const [crewDuelHistory, setCrewDuelHistory] = useState<CrewDuel[]>([]);
+
+  const fetchCrewFeatures = async () => {
+    if (!myCrew?.id) return;
+    setLoadingCrewFeatures(true);
+    try {
+      const [activeDuel, quests, progress, invites, history] = await Promise.all([
+        supabaseService.social.crewDuels.getActive(myCrew.id),
+        supabaseService.social.crewQuests.listWeekly(),
+        supabaseService.social.crewQuests.getProgress(myCrew.id),
+        supabaseService.social.crewDuels.getInvitations(myCrew.id),
+        supabaseService.social.crewDuels.getHistory(myCrew.id)
+      ]);
+      setActiveCrewDuel(activeDuel);
+      setCrewQuests(quests);
+      setCrewQuestProgress(progress);
+      setCrewDuelInvites(invites);
+      setCrewDuelHistory(history);
+    } catch (err) {
+      console.error('Error fetching crew features:', err);
+    } finally {
+      setLoadingCrewFeatures(false);
+    }
+  };
+
+  useEffect(() => {
+    if (myCrew?.id) {
+      fetchCrewFeatures();
+    }
+  }, [myCrew?.id]);
+
   const [weeklyChallengeCompletions, setWeeklyChallengeCompletions] = useState<any[]>([]);
   const [currentWeeklyChallenge, setCurrentWeeklyChallenge] = useState<SocialChallenge | null>(null);
   const [isWeeklyChallengeCompleted, setIsWeeklyChallengeCompleted] = useState(false);
@@ -573,6 +637,10 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   }, [activeDraftGame?.challengeId]);
 
   useEffect(() => {
+    // Redundant notification listener removed and moved to App.tsx for global visibility
+  }, [user?.id]);
+
+  useEffect(() => {
     if (!user?.id) return;
 
     const channel = supabase
@@ -594,20 +662,12 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
 
           if (!isSender && !isReceiver) return;
 
-          // Update local status
+          // Update local status with a re-fetch to get joined user data
           if (eventType === 'UPDATE' || eventType === 'INSERT') {
-            // Re-fetch or manually update list
-            // Fetching is safer to get full joins (though we might not need them here)
-            // But let's just update the list to avoid full refresh flutter
-            setChallenges((prev: any) => {
-              const exists = prev.find((c: any) => String(c.id) === String(challenge.id));
-              if (eventType === 'INSERT') {
-                if (exists) return prev;
-                return [challenge, ...prev];
-              }
-              return prev.map((c: any) => String(c.id) === String(challenge.id) ? { ...c, ...challenge } : c);
-            });
-
+            // Re-fetching is essential to get joined 'sender' and 'receiver' metadata
+            // which is lost if we just use the raw record from the real-time payload.
+            fetchCoreSocialData(true);
+            
             // Special: If I am sender and it becomes active, jump in!
             if (
               eventType === 'UPDATE' && 
@@ -860,8 +920,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
 
   const [selectedCrew, setSelectedCrew] = useState<any>(null);
   const [showCrewDetailModal, setShowCrewDetailModal] = useState(false);
-  const [showCrewDuelModal, setShowCrewDuelModal] = useState(false);
-  const [showCrewQuestsModal, setShowCrewQuestsModal] = useState(false);
   const [activeCrewTab, setActiveCrewTab] = useState<'chat' | 'members'>('members');
   const myCrewRef = useRef<HTMLDivElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -1056,7 +1114,11 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
 
   const fetchSocialData = async () => {
     setRefreshing(true);
-    await Promise.all([fetchCoreSocialData(true), fetchStaticSocialData()]);
+    await Promise.all([
+      fetchCoreSocialData(true), 
+      fetchStaticSocialData(),
+      fetchCrewFeatures()
+    ]);
     setRefreshing(false);
   };
 
@@ -1189,6 +1251,25 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     }
   };
 
+  const handleSendCrewDuel = async (receiverCrewId: string | number) => {
+    try {
+      await supabaseService.social.crewDuels.sendChallenge(receiverCrewId);
+      toast.success("Crew duel challenge sent!");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to send challenge.");
+    }
+  };
+
+  const handleRespondToCrewDuel = async (id: string | number, status: 'active' | 'rejected') => {
+    try {
+      await supabaseService.social.crewDuels.respond(id, status);
+      toast.success(status === 'active' ? "Duel started!" : "Challenge declined.");
+      fetchCrewFeatures(); 
+    } catch (err: any) {
+      toast.error(err.message || "Failed to respond.");
+    }
+  };
+
   const cancelRequest = async (requestId: string) => {
     const requestToCancel = sentRequests.find(r => r.id === requestId);
     setActionLoading(prev => ({ ...prev, [requestId]: true }));
@@ -1310,6 +1391,9 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   };
 
   const startDuel = async (challengeId: string, challengeObj?: Challenge) => {
+    // Optimistically update status to 'active' to hide from pending list immediately
+    setChallenges(prev => prev.map(c => String(c.id) === String(challengeId) ? { ...c, status: 'active' } : c));
+
     const challenge = challengeObj || challenges.find(c => String(c.id) === String(challengeId));
     if (!challenge) {
       console.warn('Challenge not found:', challengeId);
@@ -2073,8 +2157,8 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                                     ...member.user,
                                     id: member.user_id,
                                     username: member.user?.username || member.username || 'user',
-                                    current_avatar: member.user?.current_avatar || '🦁',
-                                    current_frame: member.user?.current_frame || 'Bronze Ring'
+                                    current_avatar: member.stats?.current_avatar || member.user?.current_avatar || member.current_avatar || '🦁',
+                                    current_frame: member.stats?.current_frame || member.user?.current_frame || member.current_frame || 'Bronze Ring'
                                   }} 
                                   size="md" 
                                 />
@@ -2314,6 +2398,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                       key={crew.id} 
                       crew={crew} 
                       userId={user.id} 
+                      onChallenge={isPresidentOrVP ? handleSendCrewDuel : undefined}
                       onSelect={async (c) => {
                         setSelectedCrew(c);
                         setShowCrewDetailModal(true);
@@ -3449,7 +3534,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               </h2>
               <form onSubmit={handleSearch} className="flex items-center gap-3 mb-6">
                 <div className="shrink-0">
-                  <UserAvatar user={{ ...user, current_avatar: userStats?.current_avatar, current_frame: userStats?.current_frame }} size="sm" />
+                  <UserAvatar user={user} size="sm" />
                 </div>
                 <div className="flex-1 flex gap-2">
                   <div className="relative flex-1">
@@ -3741,7 +3826,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
             </motion.section>
           )}
 
-          {/* Pending Challenges Sidebar - Persistent */}
+          {/* Active & Pending Duels Sidebar - Combined for clarity */}
           <motion.section 
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
@@ -3750,15 +3835,20 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
             <div className="absolute top-0 right-0 w-32 h-32 bg-gold/5 blur-3xl -mr-16 -mt-16" />
             <h2 className="text-xl font-bold text-main-text mb-4 flex items-center gap-2 relative z-10">
               <Swords size={20} className="text-gold" />
-              Pending Challenges
-              <span className="ml-auto bg-gold text-navy-900 text-[10px] px-2 py-0.5 rounded-full font-black">{allPendingChallenges.length}</span>
+              Active duels
+              <span className="ml-auto bg-gold text-navy-900 text-[10px] px-2 py-0.5 rounded-full font-black">
+                {challenges.filter(c => c.status === 'pending' || c.status === 'active').length}
+              </span>
             </h2>
             <div className="space-y-4 relative z-10">
-              {allPendingChallenges.length > 0 ? (
-                allPendingChallenges.map(challenge => {
-                  const isIncoming = String(challenge.receiver_id) === String(user?.id);
-                  const opponent = isIncoming ? challenge.sender : challenge.receiver;
-                  
+              {challenges.filter(c => c.status === 'pending' || c.status === 'active').length > 0 ? (
+                challenges.filter(c => c.status === 'pending' || c.status === 'active').map(challenge => {
+                  const isSender = String(challenge.sender_id) === String(user?.id);
+                  const isIncoming = !isSender && challenge.status === 'pending';
+                  const opponent = isSender ? challenge.receiver : challenge.sender;
+                  const myScore = isSender ? challenge.sender_score : challenge.receiver_score;
+                  const hasFinishedPart = myScore !== null && myScore !== undefined;
+
                   return (
                     <div key={challenge.id} className="p-4 bg-white/5 rounded-2xl border border-white/10 group hover:border-gold/30 transition-all">
                       <div className="flex items-center gap-3 mb-4">
@@ -3768,39 +3858,48 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                             {opponent?.display_name || opponent?.username || 'A Friend'}
                           </p>
                           <p className="text-[10px] text-muted-text uppercase tracking-widest">
-                            {challenge.type?.replace('_', ' ') || 'Quiz'} • {isIncoming ? 'Incoming' : 'Sent'}
+                            {challenge.type?.replace('_', ' ') || 'Quiz'} • {challenge.status}
                           </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
-                        {isIncoming ? (
-                          <button onClick={() => startDuel(String(challenge.id))} className="flex-1 py-3 rounded-xl bg-gold text-navy-900 text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-95 transition-all">ACCEPT</button>
+                        {challenge.status === 'active' || (challenge.status === 'pending' && !isIncoming) ? (
+                          <div className="flex-1 space-y-2">
+                            <div className="py-2 text-center bg-white/5 border border-white/10 rounded-xl text-[10px] font-bold text-gold uppercase tracking-wider">
+                              {hasFinishedPart ? 'Waiting for opponent' : 'In Progress'}
+                            </div>
+                            {!hasFinishedPart && (
+                               <button onClick={() => startDuel(String(challenge.id))} className="w-full py-2 bg-gold text-navy-900 text-[10px] font-bold rounded-lg hover:scale-105 active:scale-95 transition-all">RESUME DUEL</button>
+                            )}
+                          </div>
                         ) : (
-                          <div className="flex-1 py-2 text-center bg-white/5 border border-white/10 rounded-xl text-[10px] font-bold text-gold uppercase tracking-wider">Waiting for Opponent</div>
+                          <button onClick={() => startDuel(String(challenge.id))} className="flex-1 py-3 rounded-xl bg-gold text-navy-900 text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-95 transition-all">ACCEPT DUEL</button>
                         )}
-                        <button 
-                          onClick={async () => { 
-                            try { 
-                              if (isIncoming) {
-                                await api.challenges.delete(challenge.id as any); 
-                                toast.success('Challenge declined');
-                              } else {
-                                await cancelChallenge(String(challenge.id));
-                              }
-                              onRefresh(); 
-                            } catch (e) { toast.error('Action failed'); } 
-                          }} 
-                          className="p-3 rounded-xl bg-white/5 text-muted-text hover:text-red-400 hover:bg-red-400/10 transition-all border border-white/5"
-                        >
-                          <X size={18} />
-                        </button>
+                        {challenge.status === 'pending' && (
+                           <button 
+                             onClick={async () => { 
+                               try { 
+                                 if (isIncoming) {
+                                   await api.challenges.delete(challenge.id as any); 
+                                   toast.success('Challenge declined');
+                                 } else {
+                                   await cancelChallenge(String(challenge.id));
+                                 }
+                                 onRefresh(); 
+                               } catch (e) { toast.error('Action failed'); } 
+                             }} 
+                             className="p-3 rounded-xl bg-white/5 text-muted-text hover:text-red-400 hover:bg-red-400/10 transition-all border border-white/5"
+                           >
+                             <X size={18} />
+                           </button>
+                        )}
                       </div>
                     </div>
                   );
                 })
               ) : (
                 <div className="py-6 px-4 text-center border border-dashed border-white/10 rounded-2xl bg-white/5">
-                  <p className="text-xs text-muted-text">No pending challenges.</p>
+                  <p className="text-xs text-muted-text">No active duels at the moment.</p>
                 </div>
               )}
             </div>
@@ -3822,8 +3921,8 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                 {pendingRequests.map(req => (
                   <div key={req.id} className="p-3 bg-white/5 rounded-xl border border-white/5 flex items-center justify-between gap-3 group">
                     <div className="flex items-center gap-2 min-w-0">
-                      <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-400 font-bold text-xs shrink-0">{(req.sender_username?.slice(0, 1) || 'U').toUpperCase()}</div>
-                      <span className="text-main-text text-sm font-medium truncate">{req.sender_username || 'Unknown User'}</span>
+                      <UserAvatar user={req.sender || { username: req.sender_username }} size="sm" />
+                      <span className="text-main-text text-sm font-medium truncate">{req.sender?.display_name || req.sender_username || 'Unknown User'}</span>
                     </div>
                     <div className="flex gap-1 shrink-0">
                       <button onClick={() => respondToRequest(String(req.id), 'accepted')} disabled={actionLoading[req.id]} className="p-2 text-emerald-400 hover:bg-emerald-400/20 rounded-lg transition-all"><Check size={16} /></button>
@@ -3844,63 +3943,33 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               </h2>
               <div className="space-y-2">
                 {sentRequests.map(req => (
-                  <div key={req.id} className="p-3 bg-white/5 rounded-xl border border-white/5 flex items-center justify-between">
-                    <span className="text-main-text text-xs font-medium">{req.receiver_username}</span>
-                    <button onClick={() => cancelRequest(String(req.id))} disabled={actionLoading[req.id]} className="p-1.5 hover:text-red-400 transition-colors"><X size={14} /></button>
+                  <div key={req.id} className="p-3 bg-white/5 rounded-xl border border-white/5 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <UserAvatar user={req.receiver || { username: req.receiver_username }} size="sm" />
+                      <span className="text-main-text text-xs font-medium truncate">{req.receiver?.display_name || req.receiver_username}</span>
+                    </div>
+                    <button onClick={() => cancelRequest(String(req.id))} disabled={actionLoading[req.id]} className="p-1.5 hover:text-red-400 transition-colors shrink-0"><X size={14} /></button>
                   </div>
                 ))}
               </div>
             </section>
           )}
 
-          {/* Active Duels Sidebar - Persistent */}
-          <section className="glass rounded-[2rem] p-6 border border-white/5">
-            <h2 className="text-sm font-bold text-muted-text mb-4 uppercase tracking-widest flex items-center gap-2">
-              <Swords size={14} className="text-gold" />
-              Active Duels
-            </h2>
-            <div className="space-y-3">
-              {challenges.filter(c => c.status === 'pending' && (c.type === 'quiz' || !c.type)).length > 0 ? (
-                challenges.filter(c => c.status === 'pending' && (c.type === 'quiz' || !c.type)).map(challenge => {
-                  const isSender = challenge.sender_id === user?.id;
-                  const myScore = isSender ? challenge.sender_score : challenge.receiver_score;
-                  const hasFinished = myScore !== null && myScore !== undefined;
-                  return (
-                    <div key={challenge.id} className="p-3 bg-white/5 rounded-xl border border-white/5 space-y-2">
-                      <div className="flex justify-between items-center text-[10px] font-bold">
-                        <span className="text-gold uppercase">{challenge.type?.replace('_', ' ') || 'Quiz'}</span>
-                        <span className={hasFinished ? 'text-emerald-400' : 'text-gold'}>{hasFinished ? 'Waiting' : 'Pending'}</span>
-                      </div>
-                      <p className="text-xs text-main-text truncate">
-                        {challenge.sender_username || 'Opponent'} vs {challenge.receiver_username || 'You'}
-                      </p>
-                      {!hasFinished && (
-                        <button onClick={() => startDuel(String(challenge.id))} className="w-full bg-gold text-navy-900 text-[10px] font-bold py-1.5 rounded-lg transition-transform active:scale-95">START DUEL</button>
-                      )}
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="py-6 text-center border border-dashed border-white/10 rounded-xl bg-white/5">
-                  <p className="text-[10px] text-muted-text">No active duels at the moment.</p>
-                </div>
-              )}
-            </div>
-          </section>
+          {/* Active Duels Sidebar - Removed in favor of combined list */}
 
-          {/* Recent History Sidebar */}
+          {/* Duel History - Moved to be more prominent */}
           {challenges.filter(c => c.status === 'completed').length > 0 && (
             <motion.section 
               initial={{ opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
-              className="glass rounded-[2rem] p-6 border border-white/5"
+              className="glass rounded-[2rem] p-6 border border-white/10 shadow-xl"
             >
-              <h2 className="text-sm font-bold text-muted-text mb-4 uppercase tracking-widest flex items-center gap-2">
-                <Shield size={14} className="text-gold" />
-                Duel History
+              <h2 className="text-sm font-bold text-muted-text mb-4 uppercase tracking-[0.2em] flex items-center gap-2">
+                <Trophy size={14} className="text-gold" />
+                Battle History
               </h2>
-              <div className="space-y-3">
-                {challenges.filter(c => c.status === 'completed').slice(0, 5).map(challenge => {
+              <div className="space-y-4">
+                {challenges.filter(c => c.status === 'completed').slice(0, 10).map(challenge => {
                   const sScore = challenge.sender_score || 0;
                   const rScore = challenge.receiver_score || 0;
                   const isSender = String(challenge.sender_id) === String(user?.id);
@@ -3911,43 +3980,58 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                   const winStatus = myScore > oppScore ? 'won' : myScore < oppScore ? 'lost' : 'draw';
                   
                   return (
-                    <div key={challenge.id} className="p-4 bg-white/5 rounded-2xl border border-white/5 hover:border-white/20 transition-all">
-                      <div className="flex justify-between items-center mb-2">
-                        <span className="text-[10px] text-muted-text uppercase font-bold tracking-tighter">
-                          {challenge.type?.replace('_', ' ') || 'Quiz'}
-                        </span>
-                        <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded ${
-                          winStatus === 'won' ? 'bg-emerald-500/20 text-emerald-400' : 
-                          winStatus === 'lost' ? 'bg-red-500/20 text-red-400' : 
-                          'bg-gold/20 text-gold'
-                        }`}>
-                          {winStatus}
-                        </span>
-                      </div>
-                      
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex flex-col items-start min-w-0">
-                          <span className="text-xs font-bold text-main-text truncate w-full">You</span>
-                          <span className="text-lg font-display font-black text-main-text">{myScore}</span>
-                        </div>
-                        
-                        <div className="flex flex-col items-center">
-                          <span className="text-[10px] text-muted-text font-black">VS</span>
-                        </div>
-                        
-                        <div className="flex flex-col items-end min-w-0">
-                          <span className="text-xs font-bold text-main-text truncate w-full text-right">
-                            {opponent?.display_name || opponent?.username || 'Opponent'}
+                    <div key={challenge.id} className="p-4 bg-white/5 rounded-2xl border border-white/5 hover:border-white/20 transition-all group overflow-hidden relative">
+                      <div className="absolute top-0 right-0 w-24 h-24 bg-gold/5 rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-opacity" />
+                      <div className="relative z-10">
+                        <div className="flex justify-between items-center mb-3">
+                          <span className="text-[10px] text-gold font-black uppercase tracking-widest bg-gold/10 px-2 py-0.5 rounded">
+                            {challenge.type?.replace('_', ' ') || 'Quiz'}
                           </span>
-                          <span className="text-lg font-display font-black text-muted-text">{oppScore}</span>
+                          <span className={cn(
+                            "text-[10px] font-black uppercase px-2 py-0.5 rounded shadow-sm",
+                            winStatus === 'won' ? 'bg-emerald-500 text-navy-900' : 
+                            winStatus === 'lost' ? 'bg-red-500 text-white' : 
+                            'bg-gold text-navy-900'
+                          )}>
+                            {winStatus}
+                          </span>
                         </div>
+                        
+                        <div className="flex items-center justify-between gap-4">
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[10px] text-muted-text mb-1 uppercase font-bold opacity-50">You</p>
+                            <p className="text-2xl font-display font-black text-main-text leading-none">{myScore}</p>
+                          </div>
+                          
+                          <div className="shrink-0 flex flex-col items-center">
+                            <div className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center border border-white/10 mb-1">
+                               <p className="text-[10px] font-black text-muted-text">VS</p>
+                            </div>
+                          </div>
+                          
+                          <div className="flex-1 min-w-0 text-right">
+                            <p className="text-[10px] text-muted-text mb-1 uppercase font-bold opacity-50 truncate">
+                              {opponent?.username || 'Opponent'}
+                            </p>
+                            <p className="text-2xl font-display font-black text-muted-text leading-none">{oppScore}</p>
+                          </div>
+                        </div>
+                        
+                        {challenge.completed_at && (
+                          <div className="mt-3 pt-3 border-t border-white/5 flex items-center justify-between">
+                             <span className="text-[8px] text-muted-text uppercase font-bold tracking-widest">
+                               {new Date(challenge.completed_at).getFullYear() === 1970 
+                                 ? 'Just now' 
+                                 : new Date(challenge.completed_at).toLocaleDateString()}
+                             </span>
+                             {winStatus === 'won' && (
+                               <div className="flex gap-0.5">
+                                 {[...Array(3)].map((_, i) => <Star key={`star-${challenge.id}-${i}`} size={8} className="fill-gold text-gold" />)}
+                               </div>
+                             )}
+                          </div>
+                        )}
                       </div>
-                      
-                      {challenge.completed_at && (
-                        <p className="text-[8px] text-muted-text mt-2 text-center uppercase tracking-widest opacity-50">
-                          {new Date(challenge.completed_at).toLocaleDateString()}
-                        </p>
-                      )}
                     </div>
                   );
                 })}
@@ -4132,147 +4216,23 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         )}
       </AnimatePresence>
 
-      <AnimatePresence>
-        {showCrewDuelModal && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-navy-950/80 backdrop-blur-sm">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-lg glass rounded-[2rem] overflow-hidden border border-white/10"
-            >
-              <div className="p-6 border-b border-white/10 flex items-center justify-between bg-gradient-to-r from-gold/10 to-transparent">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-gold/20 flex items-center justify-center text-gold font-bold text-lg border border-gold/30">
-                    <Swords size={24} />
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-display font-bold text-main-text">Crew Duels</h3>
-                    <p className="text-[10px] text-muted-text uppercase font-bold tracking-widest">Competitive Saving</p>
-                  </div>
-                </div>
-                <button 
-                  onClick={() => setShowCrewDuelModal(false)}
-                  className="p-2 hover:bg-white/5 rounded-xl transition-all"
-                >
-                  <X size={20} className="text-muted-text" />
-                </button>
-              </div>
+      <CrewDuelsModal 
+        isOpen={showCrewDuelModal}
+        onClose={() => setShowCrewDuelModal(false)}
+        activeDuel={activeCrewDuel}
+        history={crewDuelHistory}
+        invites={crewDuelInvites}
+        onRespond={handleRespondToCrewDuel}
+        myCrewId={myCrew?.id}
+      />
 
-              <div className="p-6 space-y-6">
-                <div className="p-4 rounded-2xl bg-gold/5 border border-gold/20 text-center">
-                  <p className="text-sm text-gold font-bold mb-2">Next Crew War Starts In:</p>
-                  <div className="text-3xl font-display font-bold text-main-text tracking-widest">
-                    02d : 14h : 45m
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  <h4 className="text-xs font-bold text-muted-text uppercase tracking-widest">Active Challenges</h4>
-                  <div className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-blue-400/10 flex items-center justify-center text-blue-400 font-bold text-xs border border-blue-400/20">
-                        VS
-                      </div>
-                      <div>
-                        <p className="text-sm font-bold text-main-text">Saving Sprint</p>
-                        <p className="text-[10px] text-muted-text">Target: $500 collectively</p>
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-bold text-gold bg-gold/10 px-2 py-1 rounded">LIVE</span>
-                  </div>
-                </div>
-
-                <button 
-                  onClick={async () => {
-                    if (!friends || friends.length === 0) {
-                      toast.error("You need friends to start a Crew Duel!");
-                      return;
-                    }
-                    // Select a random friend for the duel
-                    const randomFriend = friends[Math.floor(Math.random() * friends.length)];
-                    try {
-                      await api.challenges.create({
-                        receiver_id: randomFriend.id,
-                        type: 'quiz',
-                        quiz_data: JSON.stringify({ is_crew_duel: true }),
-                        sender_score: 0
-                      });
-                      toast.success(`Crew Duel started against ${randomFriend.display_name}!`);
-                      setShowCrewDuelModal(false);
-                      fetchSocialData();
-                    } catch (err: any) {
-                      toast.error(err.message);
-                    }
-                  }}
-                  className="w-full py-4 rounded-2xl bg-gold text-navy-900 font-bold text-sm hover:opacity-90 transition-all"
-                >
-                  Join the War
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Crew Quests Modal */}
-      <AnimatePresence>
-        {showCrewQuestsModal && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-navy-950/80 backdrop-blur-sm">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-lg glass rounded-[2rem] overflow-hidden border border-white/10"
-            >
-              <div className="p-6 border-b border-white/10 flex items-center justify-between bg-gradient-to-r from-emerald-400/10 to-transparent">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-400/20 flex items-center justify-center text-emerald-400 font-bold text-lg border border-emerald-400/30">
-                    <Sparkles size={24} />
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-display font-bold text-main-text">Crew Quests</h3>
-                    <p className="text-[10px] text-muted-text uppercase font-bold tracking-widest">Weekly Team Goals</p>
-                  </div>
-                </div>
-                <button 
-                  onClick={() => setShowCrewQuestsModal(false)}
-                  className="p-2 hover:bg-white/5 rounded-xl transition-all"
-                >
-                  <X size={20} className="text-muted-text" />
-                </button>
-              </div>
-
-              <div className="p-6 space-y-4">
-                {[
-                  { title: "The Big Save", desc: `Crew members save ${currency}2,000 total`, progress: 65, reward: "500 XP" },
-                  { title: "Budget Masters", desc: "10 members complete a Budget Game", progress: 30, reward: "300 XP" },
-                  { title: "Social Butterflies", desc: "Invite 5 new members to the crew", progress: 80, reward: "200 XP" }
-                ].map((quest, i) => (
-                  <div key={i} className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-3">
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <p className="text-sm font-bold text-main-text">{quest.title}</p>
-                        <p className="text-[10px] text-muted-text">{quest.desc}</p>
-                      </div>
-                      <span className="text-[10px] font-bold text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded">{quest.reward}</span>
-                    </div>
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-[8px] font-bold text-muted-text uppercase tracking-widest">
-                        <span>Progress</span>
-                        <span>{quest.progress}%</span>
-                      </div>
-                      <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">
-                        <div className="h-full bg-emerald-400" style={{ width: `${quest.progress}%` }} />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      <CrewQuestsModal
+        isOpen={showCrewQuestsModal}
+        onClose={() => setShowCrewQuestsModal(false)}
+        quests={crewQuests}
+        progress={crewQuestProgress}
+        loading={loadingCrewFeatures}
+      />
     </div>
   );
 }

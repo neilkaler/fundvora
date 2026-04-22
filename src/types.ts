@@ -112,8 +112,8 @@ export interface Challenge {
   id: string | number;
   sender_id: string | number;
   receiver_id: string | number;
-  type: 'quiz' | 'spending_audit' | 'budget_showdown' | 'survivor' | 'budget_draft';
-  status: 'pending' | 'completed';
+  type: 'quiz' | 'budget_draft';
+  status: 'pending' | 'completed' | 'active';
   quiz_data: string;
   sender_score?: number;
   receiver_score?: number;
@@ -191,6 +191,43 @@ export interface CrewFeed {
   current_frame?: string;
   action: string;
   created_at: string;
+}
+
+export interface CrewDuel {
+  id: string | number;
+  sender_crew_id: string | number;
+  receiver_crew_id: string | number;
+  status: 'pending' | 'active' | 'completed';
+  type: 'collective_xp' | 'quiz_battle';
+  sender_total_score: number;
+  receiver_total_score: number;
+  winner_crew_id?: string | number;
+  created_at: string;
+  ends_at: string;
+  completed_at?: string;
+  sender_crew?: Crew;
+  receiver_crew?: Crew;
+}
+
+export interface CrewQuest {
+  id: string | number;
+  name: string;
+  description: string;
+  target_percentage: number;
+  type: 'savings' | 'xp' | 'duels' | 'consistency';
+  reward_xp: number;
+  is_global?: boolean;
+}
+
+export interface CrewQuestProgress {
+  id: string | number;
+  crew_id: string | number;
+  quest_id: string | number;
+  current_value: number; // Current percentage or absolute progress mapped to percentage
+  is_completed: boolean;
+  week_number: number;
+  year: number;
+  updated_at: string;
 }
 
 export interface CrewRivalry {

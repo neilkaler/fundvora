@@ -355,9 +355,10 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
                     dataKey="value"
                     isAnimationActive={true}
                     animationDuration={800}
+                    nameKey="name"
                   >
                     {activePieData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={activeTab === 'spending' ? COLORS[index % COLORS.length] : INCOME_COLORS[index % INCOME_COLORS.length]} />
+                      <Cell key={`cell-${activeTab}-${entry.name}-${index}`} fill={activeTab === 'spending' ? COLORS[index % COLORS.length] : INCOME_COLORS[index % INCOME_COLORS.length]} />
                     ))}
                   </Pie>
                   <Tooltip 
@@ -383,7 +384,7 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
                   className="space-y-4"
                 >
                   {activePieData.map((item, index) => (
-                    <div key={item.name} className="flex items-center justify-between">
+                    <div key={`legend-${activeTab}-${item.name}-${index}`} className="flex items-center justify-between">
                       <div className="flex items-center space-x-3">
                         <div className="w-3 h-3 rounded-full" style={{ backgroundColor: activeTab === 'spending' ? COLORS[index % COLORS.length] : INCOME_COLORS[index % INCOME_COLORS.length] }} />
                         <span className="text-sm text-main-text">{item.name}</span>
@@ -599,7 +600,7 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
           {advice.length > 0 ? (
             advice.map((tip, i) => (
               <motion.div 
-                key={i}
+                key={`advice-tip-${tip.substring(0, 10)}-${i}`}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: i * 0.1 }}

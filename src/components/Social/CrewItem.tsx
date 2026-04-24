@@ -26,6 +26,7 @@ interface CrewItemProps {
 export const CrewItem = React.memo(({ crew, userId, onSelect }: CrewItemProps) => {
   const isMember = crew.members?.some((m: any) => m.user_id === userId);
   const isFounder = crew.founder_id === userId;
+  const theme = COLOR_MAP[crew.banner_url || 'bg-blue-500'] || COLOR_MAP['bg-blue-500'];
 
   return (
     <motion.div
@@ -37,30 +38,31 @@ export const CrewItem = React.memo(({ crew, userId, onSelect }: CrewItemProps) =
         isMember 
           ? cn(
               "bg-opacity-10 shadow-lg",
-              COLOR_MAP[crew.banner_url || 'bg-blue-500']?.bg || 'bg-blue-400/20',
-              COLOR_MAP[crew.banner_url || 'bg-blue-500']?.border || 'border-blue-400/30',
-              COLOR_MAP[crew.banner_url || 'bg-blue-500']?.shadow || 'shadow-blue-400/5'
+              theme.bg,
+              theme.border,
+              theme.shadow
             )
-          : "bg-navy-900/40 border-white/5 hover:bg-navy-800/60 hover:border-white/10"
+          : cn(
+              "bg-navy-900/40 border-white/5 hover:bg-navy-800/60",
+              "hover:" + theme.border
+            )
       )}
     >
       {/* Background Accent */}
       <div className={clsx(
         "absolute -right-4 -top-4 w-24 h-24 blur-3xl opacity-20 transition-opacity group-hover:opacity-40",
-        isMember ? (COLOR_MAP[crew.banner_url || 'bg-blue-500']?.bg?.replace('/20', '') || "bg-blue-400") : "bg-emerald-400"
+        theme.bg?.replace('/20', '') || "bg-blue-400"
       )} />
 
       <div className="flex items-center justify-between gap-4 relative z-10">
         <div className="flex items-center gap-4">
           <div className={clsx(
             "w-14 h-14 rounded-xl flex items-center justify-center text-2xl shadow-inner border transition-transform group-hover:scale-110 overflow-hidden",
-            isMember 
-              ? cn(
-                  COLOR_MAP[crew.banner_url || 'bg-blue-500']?.bg || 'bg-blue-400/20',
-                  COLOR_MAP[crew.banner_url || 'bg-blue-500']?.text || 'text-blue-400',
-                  COLOR_MAP[crew.banner_url || 'bg-blue-500']?.border || 'border-blue-400/30'
-                )
-              : "bg-white/5 text-white/40 border-white/10"
+            cn(
+              theme.bg || 'bg-blue-400/20',
+              theme.text || 'text-blue-400',
+              theme.border || 'border-blue-400/30'
+            )
           )}>
             {(crew.badge_url || crew.badge) ? (
               (crew.badge_url?.startsWith('http') || crew.badge?.startsWith('http') || crew.badge_url?.startsWith('/') || crew.badge?.startsWith('/')) ? (
@@ -77,13 +79,17 @@ export const CrewItem = React.memo(({ crew, userId, onSelect }: CrewItemProps) =
           </div>
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <h4 className="font-bold text-main-text group-hover:text-blue-400 transition-colors">
+              <h4 className={clsx(
+                "font-bold text-main-text transition-colors",
+                "group-hover:" + theme.text
+              )}>
                 {crew.name}
               </h4>
               {crew.tag && (
                 <span className={clsx(
                   "text-[10px] font-black px-1.5 py-0.5 rounded uppercase tracking-tighter",
-                  isMember ? "bg-blue-400/20 text-blue-400" : "bg-white/5 text-muted-text"
+                  theme.bg || "bg-blue-400/20",
+                  theme.text || "text-blue-400"
                 )}>
                   {crew.tag}
                 </span>
@@ -91,7 +97,7 @@ export const CrewItem = React.memo(({ crew, userId, onSelect }: CrewItemProps) =
             </div>
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-1 text-xs text-muted-text">
-                <Users size={12} className="text-blue-400" />
+                <Users size={12} className={theme.text || "text-blue-400"} />
                 <span>{crew.members?.length || 0}</span>
               </div>
               <div className="flex items-center gap-1 text-xs text-muted-text">
@@ -105,7 +111,12 @@ export const CrewItem = React.memo(({ crew, userId, onSelect }: CrewItemProps) =
         <div className="flex items-center gap-2">
           {isMember ? (
             <div className="flex flex-col items-end gap-1">
-              <span className="text-[10px] font-bold text-blue-400 flex items-center gap-1 bg-blue-400/10 px-3 py-1 rounded-full border border-blue-400/20">
+              <span className={clsx(
+                "text-[10px] font-bold flex items-center gap-1 px-3 py-1 rounded-full border",
+                theme.text,
+                theme.bg,
+                theme.border
+              )}>
                 <Check size={10} />
                 YOUR CREW
               </span>
@@ -114,7 +125,11 @@ export const CrewItem = React.memo(({ crew, userId, onSelect }: CrewItemProps) =
               )}
             </div>
           ) : (
-            <div className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-muted-text group-hover:bg-blue-400 group-hover:text-navy-950 transition-all">
+            <div className={clsx(
+              "w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-muted-text transition-all",
+              "group-hover:" + theme.bg?.replace('/20', ''),
+              "group-hover:text-navy-950"
+            )}>
               <ArrowUpRight size={16} />
             </div>
           )}

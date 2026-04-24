@@ -1075,7 +1075,7 @@ async function startServer() {
     const userIds = (users || []).map(u => u.id);
     const { data: stats } = await supabase
       .from("user_stats")
-      .select("user_id, streak_days, duel_wins")
+      .select("user_id, streak_days, duel_wins, xp")
       .in("user_id", userIds);
 
     // Filter out existing friends/requests (could be done in SQL but simpler here for now)
@@ -1122,7 +1122,7 @@ async function startServer() {
     const friendIds = (requests || []).map((r: any) => r.sender_id === req.user.id ? r.receiver_id : r.sender_id);
     const { data: stats } = await supabase
       .from("user_stats")
-      .select("user_id, current_avatar, current_frame, current_title, streak_days, duel_wins")
+      .select("user_id, current_avatar, current_frame, current_title, streak_days, duel_wins, xp")
       .in("user_id", friendIds);
 
     const friends = (requests || []).map((r: any) => {
@@ -1340,7 +1340,7 @@ async function startServer() {
            const { data: users } = await supabase.from("users").select("id, username, display_name").in("id", userIds);
            
            // Fetch stats separately to avoid 400 on missing columns in users table
-           const { data: stats } = await supabase.from("user_stats").select("user_id, current_avatar, current_frame, current_title, streak_days, duel_wins").in("user_id", userIds);
+           const { data: stats } = await supabase.from("user_stats").select("user_id, current_avatar, current_frame, current_title, streak_days, duel_wins, xp").in("user_id", userIds);
 
            crews = (basicCrews || []).map(crew => ({
              ...crew,
@@ -1357,13 +1357,14 @@ async function startServer() {
                    current_frame: userStats?.current_frame || 'Bronze Ring',
                    current_title: userStats?.current_title || 'Member',
                    streak_days: userStats?.streak_days || 0,
-                   duel_wins: userStats?.duel_wins || 0
+                   duel_wins: userStats?.duel_wins || 0,
+                   xp: userStats?.xp || 0
                  };
                })
            }));
         } else {
           const userIds = [...new Set((allMembers || []).map(m => m.user_id))];
-          const { data: stats } = await supabase.from("user_stats").select("user_id, current_avatar, current_frame, current_title, streak_days, duel_wins").in("user_id", userIds);
+          const { data: stats } = await supabase.from("user_stats").select("user_id, current_avatar, current_frame, current_title, streak_days, duel_wins, xp").in("user_id", userIds);
 
           crews = (basicCrews || []).map(crew => ({
             ...crew,
@@ -1379,7 +1380,8 @@ async function startServer() {
                   current_frame: userStats?.current_frame || 'Bronze Ring',
                   current_title: userStats?.current_title || 'Member',
                   streak_days: userStats?.streak_days || 0,
-                  duel_wins: userStats?.duel_wins || 0
+                  duel_wins: userStats?.duel_wins || 0,
+                  xp: userStats?.xp || 0
                 };
               })
           }));
@@ -1580,7 +1582,7 @@ async function startServer() {
       const userIds = (crew.members || []).map((m: any) => m.user_id);
       const { data: stats } = await supabase
         .from("user_stats")
-        .select("user_id, current_avatar, current_frame, current_title, streak_days, duel_wins")
+        .select("user_id, current_avatar, current_frame, current_title, streak_days, duel_wins, xp")
         .in("user_id", userIds);
 
       const formattedCrew = {
@@ -1722,7 +1724,7 @@ async function startServer() {
       const userIds = [...new Set((messages || []).map(m => m.user_id))];
       const { data: stats } = await supabase
         .from("user_stats")
-        .select("user_id, current_avatar, current_frame, current_title, streak_days, duel_wins")
+        .select("user_id, current_avatar, current_frame, current_title, streak_days, duel_wins, xp")
         .in("user_id", userIds);
 
       const formatted = (messages || []).map((m: any) => {
@@ -1798,7 +1800,7 @@ async function startServer() {
       const userIds = [...new Set((feed || []).map(f => f.user_id))];
       const { data: stats } = await supabase
         .from("user_stats")
-        .select("user_id, streak_days, duel_wins")
+        .select("user_id, streak_days, duel_wins, xp")
         .in("user_id", userIds);
 
       const formatted = (feed || []).map((f: any) => {

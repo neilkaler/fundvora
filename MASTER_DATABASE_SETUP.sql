@@ -160,6 +160,29 @@ ALTER TABLE public.crew_duels ENABLE ROW LEVEL SECURITY;
 
 -- SET UP RLS POLICIES
 
+-- Ensure RLS is enabled on all tables
+DO $$ 
+BEGIN
+    ALTER TABLE IF EXISTS public.users ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE IF EXISTS public.user_stats ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE IF EXISTS public.transactions ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE IF EXISTS public.goals ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE IF EXISTS public.badges ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE IF EXISTS public.alerts ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE IF EXISTS public.crews ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE IF EXISTS public.crew_members ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE IF EXISTS public.crew_quest_progress ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE IF EXISTS public.crew_duels ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE IF EXISTS public.referrals ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE IF EXISTS public.savings_vaults ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE IF EXISTS public.user_inventory ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE IF EXISTS public.shop_items ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE IF EXISTS public.crew_feed ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE IF EXISTS public.crew_chat ENABLE ROW LEVEL SECURITY;
+EXCEPTION WHEN OTHERS THEN 
+    NULL;
+END $$;
+
 -- Users
 DROP POLICY IF EXISTS "Users can view all users" ON public.users;
 CREATE POLICY "Users can view all users" ON public.users FOR SELECT USING (true);
@@ -178,23 +201,25 @@ CREATE POLICY "Users can insert their own stats" ON public.user_stats FOR INSERT
 
 -- Transactions
 DROP POLICY IF EXISTS "Users can manage their own transactions" ON public.transactions;
-CREATE POLICY "Users can manage their own transactions" ON public.transactions FOR ALL USING (auth.uid() = user_id);
+CREATE POLICY "Users can manage their own transactions" ON public.transactions FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
 -- Goals
 DROP POLICY IF EXISTS "Users can manage their own goals" ON public.goals;
-CREATE POLICY "Users can manage their own goals" ON public.goals FOR ALL USING (auth.uid() = user_id);
+CREATE POLICY "Users can manage their own goals" ON public.goals FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
--- Badges
+-- Badges (Fixing the unlock error)
 DROP POLICY IF EXISTS "Users can view all badges" ON public.badges;
 CREATE POLICY "Users can view all badges" ON public.badges FOR SELECT USING (true);
 DROP POLICY IF EXISTS "Users can insert their own badges" ON public.badges;
 CREATE POLICY "Users can insert their own badges" ON public.badges FOR INSERT WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "Users can delete their own badges" ON public.badges;
+CREATE POLICY "Users can delete their own badges" ON public.badges FOR DELETE USING (auth.uid() = user_id);
 
 -- Alerts
 DROP POLICY IF EXISTS "Users can manage their own alerts" ON public.alerts;
-CREATE POLICY "Users can manage their own alerts" ON public.alerts FOR ALL USING (auth.uid() = user_id);
+CREATE POLICY "Users can manage their own alerts" ON public.alerts FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
--- Crews (Publicly readable, but restricted mutations)
+-- Crews
 DROP POLICY IF EXISTS "Crews are readable by everyone" ON public.crews;
 CREATE POLICY "Crews are readable by everyone" ON public.crews FOR SELECT USING (true);
 DROP POLICY IF EXISTS "Authenticated users can create crews" ON public.crews;
@@ -292,27 +317,35 @@ CREATE TABLE IF NOT EXISTS public.crew_chat (
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
--- ENABLE RLS ON NEW TABLES
-ALTER TABLE public.referrals ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.savings_vaults ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.user_inventory ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.shop_items ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.crew_feed ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.crew_chat ENABLE ROW LEVEL SECURITY;
-
--- NEW POLICIES
+-- Referrals
 DROP POLICY IF EXISTS "Users can manage their own referrals" ON public.referrals;
-CREATE POLICY "Users can manage their own referrals" ON public.referrals FOR ALL USING (auth.uid() = referrer_id OR auth.uid() = invitee_id);
+CREATE POLICY "Users can manage their own referrals" ON public.referrals FOR ALL USING (auth.uid() = referrer_id OR auth.uid() = invitee_id) WITH CHECK (auth.uid() = referrer_id OR auth.uid() = invitee_id);
+
+-- Savings Vaults
 DROP POLICY IF EXISTS "Users can manage their own vaults" ON public.savings_vaults;
-CREATE POLICY "Users can manage their own vaults" ON public.savings_vaults FOR ALL USING (auth.uid() = creator_id);
+CREATE POLICY "Users can manage their own vaults" ON public.savings_vaults FOR ALL USING (auth.uid() = creator_id) WITH CHECK (auth.uid() = creator_id);
+
+-- User Inventory
 DROP POLICY IF EXISTS "Users can manage their own inventory" ON public.user_inventory;
-CREATE POLICY "Users can manage their own inventory" ON public.user_inventory FOR ALL USING (auth.uid() = user_id);
+CREATE POLICY "Users can manage their own inventory" ON public.user_inventory FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+-- Shop Items
 DROP POLICY IF EXISTS "Shop items are readable by all" ON public.shop_items;
 CREATE POLICY "Shop items are readable by all" ON public.shop_items FOR SELECT USING (true);
+
+-- Crew Feed
 DROP POLICY IF EXISTS "Crew feed readable by members" ON public.crew_feed;
 CREATE POLICY "Crew feed readable by members" ON public.crew_feed FOR SELECT USING (EXISTS (SELECT 1 FROM public.crew_members WHERE crew_id = public.crew_feed.crew_id AND user_id = auth.uid()));
+DROP POLICY IF EXISTS "Crew feed insert by members" ON public.crew_feed;
+CREATE POLICY "Crew feed insert by members" ON public.crew_feed FOR INSERT WITH CHECK (EXISTS (SELECT 1 FROM public.crew_members WHERE crew_id = public.crew_feed.crew_id AND user_id = auth.uid()));
+
+-- Crew Chat
+DROP POLICY IF EXISTS "Crew chat readable by members" ON public.crew_chat;
+CREATE POLICY "Crew chat readable by members" ON public.crew_chat FOR SELECT USING (EXISTS (SELECT 1 FROM public.crew_members WHERE crew_id = public.crew_chat.crew_id AND user_id = auth.uid()));
 DROP POLICY IF EXISTS "Crew chat manage by members" ON public.crew_chat;
-CREATE POLICY "Crew chat manage by members" ON public.crew_chat FOR ALL USING (EXISTS (SELECT 1 FROM public.crew_members WHERE crew_id = public.crew_chat.crew_id AND user_id = auth.uid()));
+CREATE POLICY "Crew chat manage by members" ON public.crew_chat FOR INSERT WITH CHECK (auth.uid() = user_id AND EXISTS (SELECT 1 FROM public.crew_members WHERE crew_id = public.crew_chat.crew_id AND user_id = auth.uid()));
+DROP POLICY IF EXISTS "Users can delete their own chat messages" ON public.crew_chat;
+CREATE POLICY "Users can delete their own chat messages" ON public.crew_chat FOR DELETE USING (auth.uid() = user_id);
 
 -- 17. AUTOMATIC PROFILE CREATION TRIGGERS
 -- Create a function to handle new user registration

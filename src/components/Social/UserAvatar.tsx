@@ -14,7 +14,7 @@ interface UserAvatarProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
 }
 
-const FRAME_STYLES: Record<string, { container: string; inner: string; overlay?: React.ReactNode }> = {
+const FRAME_STYLES: Record<string, { container: string; inner: string }> = {
   'Bronze Ring': { 
     container: 'bg-amber-700 shadow-[0_0_10px_rgba(180,83,9,0.3)]', 
     inner: 'border-2 border-amber-900/20' 
@@ -61,28 +61,23 @@ const FRAME_STYLES: Record<string, { container: string; inner: string; overlay?:
   },
   'Bag Ring': { 
     container: 'bg-emerald-500 shadow-[0_0_20px_rgba(16,185,129,0.7)] ring-2 ring-emerald-400/50', 
-    inner: 'border-2 border-emerald-600/30',
-    overlay: <div className="absolute -bottom-1 -right-1 text-sm drop-shadow-[0_0_5px_rgba(16,185,129,0.8)]">💰</div>
+    inner: 'border-2 border-emerald-600/30'
   },
   'Duelist Ring': { 
-    container: 'bg-gradient-to-br from-blue-600 via-slate-400 to-blue-600 shadow-[0_0_15px_rgba(37,99,235,0.6)] ring-1 ring-blue-300/30', 
-    inner: 'border-2 border-blue-400/20',
-    overlay: <div className="absolute -top-1 -right-1 text-xs drop-shadow-[0_0_3px_rgba(37,99,235,0.8)]">⚔️</div>
+    container: 'bg-gradient-to-br from-blue-600 via-slate-400 to-blue-600 shadow-[0_0_15px_rgba(37,99,235,0.6)]', 
+    inner: 'border-2 border-blue-400/20'
   },
   'Champion Ring': { 
     container: 'bg-gradient-to-br from-red-600 via-gold to-red-600 shadow-[0_0_25px_rgba(220,38,38,0.8)] animate-pulse-bright ring-2 ring-gold/40', 
-    inner: 'border-2 border-red-400/30',
-    overlay: <div className="absolute -top-1 -right-1 text-sm drop-shadow-[0_0_5px_rgba(255,215,0,0.8)]">🏆</div>
+    inner: 'border-2 border-red-400/30'
   },
   'Master Ring': { 
     container: 'bg-gradient-to-br from-purple-600 via-gold to-black shadow-[0_0_35px_rgba(147,51,234,1)] ring-4 ring-gold/50 animate-pulse', 
-    inner: 'border-2 border-purple-400/40',
-    overlay: <div className="absolute -top-2 -right-2 text-lg drop-shadow-[0_0_8px_rgba(255,215,0,1)]">👑</div>
+    inner: 'border-2 border-purple-400/40'
   },
   'Lightning Ring': {
     container: 'bg-gradient-to-tr from-sky-300 via-yellow-200/50 to-sky-300 shadow-[0_0_20px_rgba(186,230,253,1)] ring-2 ring-yellow-400/60',
-    inner: 'border-2 border-sky-100/40',
-    overlay: <div className="absolute -top-1 -right-1 text-sm drop-shadow-[0_0_5px_rgba(253,224,71,0.8)]">⚡</div>
+    inner: 'border-2 border-sky-100/40'
   },
   'Neon Ring': { 
     container: 'bg-white shadow-[0_0_25px_rgba(168,85,247,1)] ring-4 ring-purple-500/40', 
@@ -138,7 +133,7 @@ export const UserAvatar = React.memo(({ user, size = "md" }: UserAvatarProps) =>
       )}
       
       <div className={clsx(
-        "relative w-full h-full rounded-full flex items-center justify-center bg-navy-900 overflow-hidden text-main-text z-10",
+        "relative w-full h-full rounded-full flex items-center justify-center bg-black overflow-hidden text-main-text z-10",
         frameStyle?.inner || "border-2 border-main-text/10"
       )}>
         {isUrl(avatar) ? (
@@ -158,7 +153,6 @@ export const UserAvatar = React.memo(({ user, size = "md" }: UserAvatarProps) =>
           <span className="select-none">{avatar}</span>
         )}
       </div>
-      {frameStyle?.overlay}
     </div>
   );
 });

@@ -338,6 +338,7 @@ const CrewItem = React.memo(({
 }) => {
   const isMember = crew.members?.some((m: any) => m.user_id === userId);
   const isFounder = crew.founder_id === userId;
+  const theme = COLOR_MAP[crew.banner_url || 'bg-blue-500'] || COLOR_MAP['bg-blue-500'];
 
   return (
     <motion.div
@@ -349,42 +350,47 @@ const CrewItem = React.memo(({
         isMember 
           ? cn(
               "bg-opacity-10 shadow-lg",
-              COLOR_MAP[crew.banner_url || 'bg-blue-500']?.bg || 'bg-blue-400/20',
-              COLOR_MAP[crew.banner_url || 'bg-blue-500']?.border || 'border-blue-400/30',
-              COLOR_MAP[crew.banner_url || 'bg-blue-500']?.shadow || 'shadow-blue-400/5'
+              theme.bg,
+              theme.border,
+              theme.shadow
             )
-          : "bg-navy-900/40 border-white/5 hover:bg-navy-800/60 hover:border-white/10"
+          : cn(
+              "bg-navy-900/40 border-white/5 hover:bg-navy-800/60",
+              "hover:" + theme.border
+            )
       )}
     >
       {/* Background Accent */}
       <div className={clsx(
         "absolute -right-4 -top-4 w-24 h-24 blur-3xl opacity-20 transition-opacity group-hover:opacity-40",
-        isMember ? (COLOR_MAP[crew.banner_url || 'bg-blue-500']?.bg?.replace('/20', '') || "bg-blue-400") : "bg-emerald-400"
+        theme.bg?.replace('/20', '') || "bg-blue-400"
       )} />
 
       <div className="flex items-center justify-between gap-4 relative z-10">
         <div className="flex items-center gap-4">
           <div className={clsx(
             "w-14 h-14 rounded-xl flex items-center justify-center text-2xl shadow-inner border transition-transform group-hover:scale-110 overflow-hidden",
-            isMember 
-              ? cn(
-                  COLOR_MAP[crew.banner_url || 'bg-blue-500']?.bg || 'bg-blue-400/20',
-                  COLOR_MAP[crew.banner_url || 'bg-blue-500']?.text || 'text-blue-400',
-                  COLOR_MAP[crew.banner_url || 'bg-blue-500']?.border || 'border-blue-400/30'
-                )
-              : "bg-white/5 text-white/40 border-white/10"
+            cn(
+              theme.bg || 'bg-blue-400/20',
+              theme.text || 'text-blue-400',
+              theme.border || 'border-blue-400/30'
+            )
           )}>
             <span>{crew.badge_url || crew.badge || "🛡️"}</span>
           </div>
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <h4 className="font-bold text-main-text group-hover:text-blue-400 transition-colors">
+              <h4 className={clsx(
+                "font-bold text-main-text transition-colors",
+                "group-hover:" + theme.text
+              )}>
                 {crew.name}
               </h4>
               {crew.tag && (
                 <span className={clsx(
                   "text-[10px] font-black px-1.5 py-0.5 rounded uppercase tracking-tighter",
-                  isMember ? "bg-blue-400/20 text-blue-400" : "bg-white/5 text-muted-text"
+                  theme.bg || "bg-blue-400/20",
+                  theme.text || "text-blue-400"
                 )}>
                   {crew.tag}
                 </span>
@@ -392,7 +398,7 @@ const CrewItem = React.memo(({
             </div>
               <div className="flex items-center gap-3">
               <div className="flex items-center gap-1 text-xs text-muted-text">
-                <Users size={12} className="text-blue-400" />
+                <Users size={12} className={theme.text || "text-blue-400"} />
                 <span>{crew.memberCount || crew.members?.length || 0}</span>
               </div>
               <div className="flex items-center gap-1 text-xs text-muted-text">
@@ -418,7 +424,12 @@ const CrewItem = React.memo(({
           )}
           {isMember ? (
             <div className="flex flex-col items-end gap-1">
-              <span className="text-[10px] font-bold text-blue-400 flex items-center gap-1 bg-blue-400/10 px-3 py-1 rounded-full border border-blue-400/20">
+              <span className={clsx(
+                "text-[10px] font-bold flex items-center gap-1 px-3 py-1 rounded-full border",
+                theme.text,
+                theme.bg,
+                theme.border
+              )}>
                 <Check size={10} />
                 YOUR CREW
               </span>
@@ -427,7 +438,11 @@ const CrewItem = React.memo(({
               )}
             </div>
           ) : (
-            <div className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-muted-text group-hover:bg-blue-400 group-hover:text-navy-950 transition-all">
+            <div className={clsx(
+              "w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-muted-text transition-all",
+              "group-hover:" + theme.bg?.replace('/20', ''),
+              "group-hover:text-navy-950"
+            )}>
               <ArrowUpRight size={16} />
             </div>
           )}
@@ -1103,12 +1118,14 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
 
   const fetchCrewDetails = async (crewId: string | number) => {
     try {
-      const [chatRes, feedRes] = await Promise.all([
+      const [chatRes, feedRes, crewRes] = await Promise.all([
         api.social.getCrewChat(crewId),
-        api.social.getCrewFeed(crewId)
+        api.social.getCrewFeed(crewId),
+        api.social.getMyCrew() // Refresh crew details to keep roster in sync
       ]);
       setCrewChat(chatRes);
       setCrewFeed(feedRes);
+      if (crewRes) setMyCrew(crewRes);
     } catch (err) {
       console.error('Error fetching crew details:', err);
     }
@@ -2919,99 +2936,115 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       )}
 
       {/* User Profile Modal */}
-      {selectedUserProfile && createPortal(
-        <div className="fixed inset-0 z-[110] flex items-center justify-center p-6 bg-main-bg/80 backdrop-blur-sm">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            className="w-full max-w-xs glass rounded-[2.5rem] p-8 border border-white/10 relative overflow-hidden"
-          >
-            {/* Background Glow */}
-            <div className="absolute -top-24 -right-24 w-48 h-48 bg-gold/20 rounded-full blur-3xl" />
-            <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-blue-500/10 rounded-full blur-3xl" />
-
-            <button 
+      <AnimatePresence>
+        {selectedUserProfile && (
+          <div key="user-profile-modal" className="fixed inset-0 z-[150]">
+            <div 
+              className="absolute inset-0 bg-main-bg/90 backdrop-blur-md"
               onClick={() => setSelectedUserProfile(null)}
-              className="absolute top-6 right-6 text-muted-text hover:text-main-text transition-colors"
-            >
-              <X size={20} />
-            </button>
+            />
+            <div className="absolute inset-0 flex items-center justify-center p-6 pointer-events-none">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.9, y: 20 }}
+                className="w-full max-w-xs glass rounded-[2.5rem] p-8 border border-white/10 relative overflow-hidden pointer-events-auto shadow-2xl"
+              >
+                {/* Background Glow */}
+                <div className="absolute -top-24 -right-24 w-48 h-48 bg-gold/20 rounded-full blur-3xl opacity-50" />
+                <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-blue-500/20 rounded-full blur-3xl opacity-50" />
 
-            <div className="flex flex-col items-center text-center relative z-10">
-              <div className="mb-6">
-                <UserAvatar user={selectedUserProfile} size="xl" />
-              </div>
+                <button 
+                  onClick={() => setSelectedUserProfile(null)}
+                  className="absolute top-6 right-6 text-muted-text hover:text-main-text transition-colors z-50 p-2 rounded-full hover:bg-white/5"
+                >
+                  <X size={20} />
+                </button>
 
-              <h3 className="text-2xl font-display font-bold text-main-text mb-1">
-                {selectedUserProfile.display_name || selectedUserProfile.username}
-              </h3>
-              {selectedUserProfile.display_name && (
-                <p className="text-xs text-muted-text font-mono mb-4">@{selectedUserProfile.username}</p>
-              )}
-              
-              {selectedUserProfile.current_title && (
-                <div className="px-4 py-1 bg-gold/10 border border-gold/20 rounded-full mb-4">
-                  <span className="text-[10px] font-black text-gold uppercase tracking-[0.2em]">
-                    {selectedUserProfile.current_title}
-                  </span>
-                </div>
-              )}
-
-              <div className="flex items-center gap-2 mb-6 bg-orange-500/10 px-4 py-2 rounded-2xl border border-orange-500/20">
-                <Flame className="text-orange-500" size={18} />
-                <span className="text-main-text font-bold">{(selectedUserProfile as any).streak_days || 0} Day Streak</span>
-              </div>
-
-              <div className="w-full space-y-4">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="p-4 bg-white/5 rounded-2xl border border-white/10 flex flex-col items-center">
-                    <p className="text-[8px] font-bold text-muted-text uppercase tracking-widest mb-1">Duel Wins</p>
-                    <div className="flex items-center gap-1.2">
-                      <Trophy className="text-gold" size={14} />
-                      <span className="text-lg font-display font-bold text-main-text">{(selectedUserProfile as any).duel_wins || 0}</span>
-                    </div>
+                <div className="flex flex-col items-center text-center relative z-10">
+                  <div className="mb-6">
+                    <UserAvatar user={selectedUserProfile} size="xl" />
                   </div>
-                  <div className="p-4 bg-white/5 rounded-2xl border border-white/10 flex flex-col items-center">
-                    <p className="text-[8px] font-bold text-muted-text uppercase tracking-widest mb-1">Global Rank</p>
-                    <div className="flex items-center gap-1.2">
-                      <Layout className="text-blue-400" size={14} />
-                      <span className="text-lg font-display font-bold text-main-text">#{(selectedUserProfile as any).rank || '-'}</span>
-                    </div>
-                  </div>
-                </div>
 
-                <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
-                  <p className="text-[10px] font-bold text-muted-text uppercase tracking-widest mb-2">Current Crew</p>
-                  {selectedUserProfile.crew ? (
-                    <div className="flex items-center justify-center gap-2">
-                      <span className="text-lg">{selectedUserProfile.crew.badge_url || '🛡️'}</span>
-                      <span className="font-bold text-main-text">{selectedUserProfile.crew.name}</span>
-                      <span className="text-[10px] font-black px-1.5 py-0.5 bg-blue-500/20 text-blue-400 rounded uppercase">
-                        {selectedUserProfile.crew.tag}
+                  <h3 className="text-2xl font-display font-bold text-main-text mb-1">
+                    {selectedUserProfile.display_name || selectedUserProfile.username}
+                  </h3>
+                  {selectedUserProfile.display_name && (
+                    <p className="text-xs text-muted-text font-mono mb-4">@{selectedUserProfile.username}</p>
+                  )}
+                  
+                  {selectedUserProfile.current_title && (
+                    <div className="px-4 py-1 bg-gold/10 border border-gold/20 rounded-full mb-4">
+                      <span className="text-[10px] font-black text-gold uppercase tracking-[0.2em]">
+                        {selectedUserProfile.current_title}
                       </span>
                     </div>
-                  ) : (
-                    <p className="text-sm text-muted-text italic">No Crew</p>
+                  )}
+
+                  <div className="flex items-center gap-2 mb-6 bg-orange-500/10 px-4 py-2 rounded-2xl border border-orange-500/20">
+                    <Flame className="text-orange-500" size={18} />
+                    <span className="text-main-text font-bold">{(selectedUserProfile as any).streak_days || 0} Day Streak</span>
+                  </div>
+
+                  <div className="w-full space-y-4">
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="p-3 bg-white/5 rounded-2xl border border-white/10 flex flex-col items-center">
+                        <p className="text-[7px] font-bold text-muted-text uppercase tracking-widest mb-1">XP Power</p>
+                        <div className="flex items-center gap-1">
+                          <Zap className="text-purple-400" size={12} />
+                          <span className="text-base font-display font-bold text-main-text">{(selectedUserProfile as any).xp?.toLocaleString() || 0}</span>
+                        </div>
+                      </div>
+                      <div className="p-3 bg-white/5 rounded-2xl border border-white/10 flex flex-col items-center">
+                        <p className="text-[7px] font-bold text-muted-text uppercase tracking-widest mb-1">Duel Wins</p>
+                        <div className="flex items-center gap-1">
+                          <Trophy className="text-gold" size={12} />
+                          <span className="text-base font-display font-bold text-main-text">{(selectedUserProfile as any).duel_wins || 0}</span>
+                        </div>
+                      </div>
+                      <div className="p-3 bg-white/5 rounded-2xl border border-white/10 flex flex-col items-center">
+                        <p className="text-[7px] font-bold text-muted-text uppercase tracking-widest mb-1">Rank</p>
+                        <div className="flex items-center gap-1">
+                          <Layout className="text-blue-400" size={12} />
+                          <span className="text-base font-display font-bold text-main-text">#{(selectedUserProfile as any).rank || '-'}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
+                      <p className="text-[10px] font-bold text-muted-text uppercase tracking-widest mb-2">Current Crew</p>
+                      {selectedUserProfile.crew ? (
+                        <div className="flex items-center justify-center gap-2">
+                          <span className="text-lg">{selectedUserProfile.crew.badge_url || '🛡️'}</span>
+                          <span className="font-bold text-main-text">{selectedUserProfile.crew.name}</span>
+                          <span className="text-[10px] font-black px-1.5 py-0.5 bg-blue-500/20 text-blue-400 rounded uppercase">
+                            {selectedUserProfile.crew.tag}
+                          </span>
+                        </div>
+                      ) : (
+                        <p className="text-sm text-muted-text italic">No Crew</p>
+                      )}
+                    </div>
+                  </div>
+
+                  {!friends.some(f => f.id === selectedUserProfile.id) && (
+                    <button
+                      onClick={() => {
+                        sendFriendRequest(String(selectedUserProfile.id));
+                        setSelectedUserProfile(null);
+                      }}
+                      className="w-full mt-8 py-4 bg-gold text-navy-900 rounded-2xl font-bold hover:opacity-90 transition-all flex items-center justify-center gap-2"
+                    >
+                      <UserPlus size={18} />
+                      Add Friend
+                    </button>
                   )}
                 </div>
-              </div>
-
-              <button
-                onClick={() => {
-                  sendFriendRequest(String(selectedUserProfile.id));
-                  setSelectedUserProfile(null);
-                }}
-                className="w-full mt-8 py-4 bg-gold text-navy-900 rounded-2xl font-bold hover:opacity-90 transition-all flex items-center justify-center gap-2"
-              >
-                <UserPlus size={18} />
-                Add Friend
-              </button>
+              </motion.div>
             </div>
-          </motion.div>
-        </div>,
-        document.body
-      )}
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* Invite Modal */}
       {showInviteModal && createPortal(
@@ -3578,11 +3611,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                       <div className="flex items-center gap-5">
                         <div className="relative">
                           <UserAvatar user={user} size="md" />
-                          {user.crew && (
-                            <div className="absolute -bottom-1 -right-1 bg-blue-500 rounded-full p-1 border-2 border-navy-900" title={user.crew.name}>
-                              <span className="text-[10px] leading-none">{user.crew.badge_url || '🛡️'}</span>
-                            </div>
-                          )}
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 mb-0.5">
@@ -4056,18 +4084,18 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               initial={{ opacity: 0, scale: 0.9, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="w-full max-w-xl glass rounded-[2.5rem] overflow-hidden border-2 border-blue-400/30 shadow-2xl shadow-blue-400/20"
+              className="w-full max-w-xl glass rounded-[2.5rem] overflow-hidden border-2 border-blue-400/30 shadow-2xl shadow-blue-400/20 max-h-[90vh] flex flex-col"
             >
-              <div className="relative h-40 bg-gradient-to-br from-blue-600/40 to-navy-900/40 flex items-center justify-center border-b border-white/10">
+              <div className="relative h-32 bg-gradient-to-br from-blue-600/40 to-navy-900/40 flex items-center justify-center border-b border-white/10 shrink-0">
                 <button 
                   onClick={() => setShowCrewDetailModal(false)}
-                  className="absolute top-4 right-4 p-2 rounded-2xl bg-navy-950/50 text-main-text hover:bg-navy-950 transition-all border border-white/10 shadow-lg"
+                  className="absolute top-4 right-4 p-2 rounded-2xl bg-navy-950/50 text-main-text hover:bg-navy-950 transition-all border border-white/10 shadow-lg z-20"
                 >
                   <X size={20} />
                 </button>
-                <div className="flex flex-col items-center gap-3">
+                <div className="flex flex-col items-center gap-2">
                   <div className={cn(
-                    "w-20 h-20 rounded-[1.5rem] flex items-center justify-center text-3xl font-bold shadow-2xl border-2 transform -rotate-2 overflow-hidden",
+                    "w-16 h-16 rounded-[1.25rem] flex items-center justify-center text-3xl font-bold shadow-2xl border-2 transform -rotate-2 overflow-hidden",
                     COLOR_MAP[selectedCrew.banner_url || 'bg-blue-500']?.bg || 'bg-blue-400',
                     COLOR_MAP[selectedCrew.banner_url || 'bg-blue-500']?.text || 'text-navy-900',
                     COLOR_MAP[selectedCrew.banner_url || 'bg-blue-500']?.border || 'border-white/20',
@@ -4087,9 +4115,9 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                     ) : (selectedCrew.tag || selectedCrew.name.slice(0, 2).toUpperCase())}
                   </div>
                   <div className="text-center">
-                    <h3 className="text-2xl font-display font-bold text-main-text tracking-tight">{selectedCrew.name}</h3>
+                    <h3 className="text-xl font-display font-bold text-main-text tracking-tight">{selectedCrew.name}</h3>
                     <span className={cn(
-                      "px-3 py-0.5 rounded-lg text-xs font-mono font-bold border",
+                      "px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold border",
                       COLOR_MAP[selectedCrew.banner_url || 'bg-blue-500']?.bg || 'bg-blue-400/20',
                       COLOR_MAP[selectedCrew.banner_url || 'bg-blue-500']?.text || 'text-blue-400',
                       COLOR_MAP[selectedCrew.banner_url || 'bg-blue-500']?.border || 'border-blue-400/30'
@@ -4098,64 +4126,64 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                 </div>
               </div>
 
-              <div className="p-8 space-y-8">
+              <div className="p-6 space-y-6 overflow-y-auto custom-scrollbar">
                 <div className="text-center max-w-sm mx-auto">
-                  <h4 className="text-[10px] font-bold text-muted-text uppercase tracking-[0.3em] mb-2 opacity-50">Crew Motto</h4>
-                  <p className="text-lg text-main-text italic leading-relaxed">"{selectedCrew.motto || 'No motto set.'}"</p>
+                  <h4 className="text-[10px] font-bold text-muted-text uppercase tracking-[0.3em] mb-1 opacity-50">Crew Motto</h4>
+                  <p className="text-base text-main-text italic leading-relaxed">"{selectedCrew.motto || 'No motto set.'}"</p>
                 </div>
 
-                <div className="grid grid-cols-3 gap-4">
-                  <div className="p-5 rounded-[1.5rem] bg-white/5 border border-white/10 text-center shadow-inner group hover:bg-white/10 transition-all">
-                    <div className="w-8 h-8 bg-blue-400/10 rounded-lg flex items-center justify-center text-blue-400 mx-auto mb-2">
-                      <Users size={16} />
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="p-4 rounded-[1.25rem] bg-white/5 border border-white/10 text-center shadow-inner group hover:bg-white/10 transition-all">
+                    <div className="w-7 h-7 bg-blue-400/10 rounded-lg flex items-center justify-center text-blue-400 mx-auto mb-1.5">
+                      <Users size={14} />
                     </div>
-                    <span className="block text-[10px] font-bold text-muted-text uppercase tracking-[0.2em] mb-1 opacity-50">Members</span>
-                    <span className="text-2xl font-display font-bold text-main-text block">{selectedCrew.members?.length || 0}</span>
+                    <span className="block text-[9px] font-bold text-muted-text uppercase tracking-[0.2em] mb-0.5 opacity-50">Members</span>
+                    <span className="text-xl font-display font-bold text-main-text block">{selectedCrew.members?.length || 0}</span>
                   </div>
-                  <div className="p-5 rounded-[1.5rem] bg-white/5 border border-white/10 text-center shadow-inner group hover:bg-white/10 transition-all">
-                    <div className="w-8 h-8 bg-amber-400/10 rounded-lg flex items-center justify-center text-amber-400 mx-auto mb-2">
-                      <Trophy size={16} />
+                  <div className="p-4 rounded-[1.25rem] bg-white/5 border border-white/10 text-center shadow-inner group hover:bg-white/10 transition-all">
+                    <div className="w-7 h-7 bg-amber-400/10 rounded-lg flex items-center justify-center text-amber-400 mx-auto mb-1.5">
+                      <Trophy size={14} />
                     </div>
-                    <span className="block text-[10px] font-bold text-muted-text uppercase tracking-[0.2em] mb-1 opacity-50">Total XP</span>
-                    <span className="text-2xl font-display font-bold text-blue-400 block">{selectedCrew.xp?.toLocaleString() || 0}</span>
+                    <span className="block text-[9px] font-bold text-muted-text uppercase tracking-[0.2em] mb-0.5 opacity-50">Total XP</span>
+                    <span className="text-xl font-display font-bold text-blue-400 block">{selectedCrew.xp?.toLocaleString() || 0}</span>
                   </div>
-                  <div className="p-5 rounded-[1.5rem] bg-white/5 border border-white/10 text-center shadow-inner group hover:bg-white/10 transition-all">
-                    <div className="w-8 h-8 bg-emerald-400/10 rounded-lg flex items-center justify-center text-emerald-400 mx-auto mb-2">
-                      <BarChart3 size={16} />
+                  <div className="p-4 rounded-[1.25rem] bg-white/5 border border-white/10 text-center shadow-inner group hover:bg-white/10 transition-all">
+                    <div className="w-7 h-7 bg-emerald-400/10 rounded-lg flex items-center justify-center text-emerald-400 mx-auto mb-1.5">
+                      <BarChart3 size={14} />
                     </div>
-                    <span className="block text-[10px] font-bold text-muted-text uppercase tracking-[0.2em] mb-1 opacity-50">Rank</span>
-                    <span className="text-2xl font-display font-bold text-gold block">#{selectedCrew.rank || '-'}</span>
+                    <span className="block text-[9px] font-bold text-muted-text uppercase tracking-[0.2em] mb-0.5 opacity-50">Rank</span>
+                    <span className="text-xl font-display font-bold text-gold block">#{selectedCrew.rank || '-'}</span>
                   </div>
                 </div>
 
                 {/* Member List */}
-                <div className="bg-navy-900/40 rounded-2xl border border-white/5 p-6">
-                  <div className="flex items-center justify-between mb-4">
-                    <h4 className="text-xs font-bold text-main-text uppercase tracking-widest flex items-center gap-2">
-                      <Shield size={14} className="text-blue-400" />
+                <div className="bg-navy-900/40 rounded-2xl border border-white/5 p-5">
+                  <div className="flex items-center justify-between mb-3">
+                    <h4 className="text-[10px] font-bold text-main-text uppercase tracking-widest flex items-center gap-2">
+                      <Shield size={12} className="text-blue-400" />
                       Crew Roster
                     </h4>
-                    <span className="text-[10px] font-bold text-muted-text">{selectedCrew.members?.length || 0} / 20</span>
+                    <span className="text-[9px] font-bold text-muted-text">{selectedCrew.members?.length || 0} / 20</span>
                   </div>
-                  <div className="space-y-2 max-h-[200px] overflow-y-auto pr-2 custom-scrollbar">
+                  <div className="space-y-1.5 max-h-[160px] overflow-y-auto pr-2 custom-scrollbar">
                     {selectedCrew.members?.map((member: any) => (
-                      <div key={member.user_id} className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 transition-colors">
-                        <div className="flex items-center gap-3">
+                      <div key={member.user_id} className="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 transition-colors">
+                        <div className="flex items-center gap-2.5">
                           <UserAvatar 
                             user={member.user || { id: member.user_id, display_name: 'Unknown Member' }} 
                             size="sm" 
                           />
                           <div>
-                            <div className="text-sm font-bold text-main-text">
+                            <div className="text-xs font-bold text-main-text">
                               {member.user?.display_name || member.user?.username || 'Unknown Member'}
                             </div>
-                            <div className="text-[9px] font-bold text-muted-text uppercase tracking-widest">
+                            <div className="text-[8px] font-bold text-muted-text uppercase tracking-widest">
                               {member.role || 'Member'}
                             </div>
                           </div>
                         </div>
                         {member.user_id === selectedCrew.founder_id && (
-                          <Shield size={12} className="text-amber-400" />
+                          <Shield size={10} className="text-amber-400" />
                         )}
                       </div>
                     ))}
@@ -4163,7 +4191,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                 </div>
 
                 {/* Action Buttons */}
-                <div className="space-y-3">
+                <div className="space-y-3 pt-2">
                   {myCrew && myCrew.id === selectedCrew.id ? (
                     <button 
                       onClick={() => {
@@ -4171,28 +4199,28 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                         setCurrentView('crew_hub');
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
-                      className="w-full py-5 rounded-[1.5rem] bg-emerald-400 text-navy-900 font-bold text-lg hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-3 shadow-xl shadow-emerald-400/20 group"
+                      className="w-full py-4 rounded-2xl bg-emerald-400 text-navy-900 font-bold text-base hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-3 shadow-xl shadow-emerald-400/20 group"
                     >
-                      <Home size={24} className="group-hover:-translate-y-1 transition-transform" />
+                      <Home size={20} className="group-hover:-translate-y-1 transition-transform" />
                       Go to Club Hub
                     </button>
                   ) : !myCrew ? (
                     <button 
                       onClick={() => handleJoinCrew(selectedCrew.id)}
                       disabled={actionLoading[selectedCrew.id]}
-                      className="w-full py-5 rounded-[1.5rem] bg-blue-400 text-navy-900 font-bold text-lg hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-3 disabled:opacity-50 shadow-xl shadow-blue-400/20 group"
+                      className="w-full py-4 rounded-2xl bg-blue-400 text-navy-900 font-bold text-base hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-3 disabled:opacity-50 shadow-xl shadow-blue-400/20 group"
                     >
                       {actionLoading[selectedCrew.id] ? (
-                        <Loader2 className="animate-spin" size={24} />
+                        <Loader2 className="animate-spin" size={20} />
                       ) : (
                         <>
-                          <UserPlus size={24} className="group-hover:rotate-12 transition-transform" />
+                          <UserPlus size={20} className="group-hover:rotate-12 transition-transform" />
                           Join This Crew
                         </>
                       )}
                     </button>
                   ) : (
-                    <p className="text-center text-xs text-muted-text italic">
+                    <p className="text-center text-[10px] text-muted-text italic">
                       You are already a member of <span className="text-blue-400 font-bold">{myCrew.name}</span>.
                     </p>
                   )}

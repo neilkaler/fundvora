@@ -1264,7 +1264,7 @@ export const supabaseService = {
         // Exact match
         const { data: exactRaw } = await supabase
           .from('users')
-          .select('id, username, display_name')
+          .select('id, username, display_name, current_avatar, current_frame, current_title')
           .ilike('username', q)
           .neq('id', currentUser?.id)
           .maybeSingle();
@@ -2155,6 +2155,8 @@ export const supabaseService = {
             if (m.status !== 'accepted') continue;
 
             // Transform the crew data to match the expected format
+            const { data: { user: currentUser } } = await supabase.auth.getUser();
+            
             const transformedCrew = {
               ...m.crews,
               userRole: m.role,
@@ -2163,22 +2165,39 @@ export const supabaseService = {
                 .map((mem: any) => {
                   const memStats = mem.stats;
                   const memUser = mem.user;
+                  const isCurrentUser = currentUser && mem.user_id === currentUser.id;
+                  
+                  const finalUsername = memUser?.username || mem.username || (isCurrentUser ? currentUser.user_metadata?.username : 'user');
+                  const finalDisplayName = memUser?.display_name || memUser?.username || mem.display_name || mem.username || (isCurrentUser ? currentUser.user_metadata?.display_name : 'User');
+                  const finalAvatar = memUser?.current_avatar || (isCurrentUser ? currentUser.user_metadata?.current_avatar : '🦁');
+                  const finalFrame = memUser?.current_frame || (isCurrentUser ? currentUser.user_metadata?.current_frame : 'Bronze Ring');
+                  const finalTitle = memUser?.current_title || (isCurrentUser ? currentUser.user_metadata?.current_title : 'Member');
+                  const finalXp = memStats?.xp || 0;
+
                   return {
                     ...mem,
-                    username: memUser?.username || mem.username || 'user',
-                    display_name: memUser?.display_name || mem.display_name || memUser?.username || mem.username || 'User',
-                    current_avatar: memStats?.current_avatar || '🦁',
-                    current_frame: memStats?.current_frame || 'Bronze Ring',
-                    current_title: memStats?.current_title || 'Member',
-                    xp: memStats?.xp || 0,
+                    username: finalUsername,
+                    display_name: finalDisplayName,
+                    current_avatar: finalAvatar,
+                    current_frame: finalFrame,
+                    current_title: finalTitle,
+                    xp: finalXp,
                     user: memUser ? {
                       ...memUser,
-                      display_name: memUser.display_name || memUser.username || 'User',
-                      current_avatar: memStats?.current_avatar || '🦁',
-                      current_frame: memStats?.current_frame || 'Bronze Ring',
-                      current_title: memStats?.current_title || 'Member',
-                      xp: memStats?.xp || 0
-                    } : null
+                      display_name: finalDisplayName,
+                      current_avatar: finalAvatar,
+                      current_frame: finalFrame,
+                      current_title: finalTitle,
+                      xp: finalXp
+                    } : {
+                      id: mem.user_id,
+                      username: finalUsername,
+                      display_name: finalDisplayName,
+                      current_avatar: finalAvatar,
+                      current_frame: finalFrame,
+                      current_title: finalTitle,
+                      xp: finalXp
+                    }
                   };
                 })
             };

@@ -4165,29 +4165,48 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                     </h4>
                     <span className="text-[9px] font-bold text-muted-text">{selectedCrew.members?.length || 0} / 20</span>
                   </div>
-                  <div className="space-y-1.5 max-h-[160px] overflow-y-auto pr-2 custom-scrollbar">
-                    {selectedCrew.members?.map((member: any) => (
-                      <div key={member.user_id} className="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 transition-colors">
-                        <div className="flex items-center gap-2.5">
-                          <UserAvatar 
-                            user={member.user || { id: member.user_id, display_name: 'Unknown Member' }} 
-                            size="sm" 
-                          />
-                          <div>
-                            <div className="text-xs font-bold text-main-text">
-                              {member.user?.display_name || member.user?.username || 'Unknown Member'}
-                            </div>
-                            <div className="text-[8px] font-bold text-muted-text uppercase tracking-widest">
-                              {member.role || 'Member'}
+                    <div className="space-y-1.5 max-h-[220px] overflow-y-auto pr-2 custom-scrollbar">
+                      {selectedCrew.members?.map((member: any) => (
+                        <div key={member.user_id} className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 transition-all group">
+                          <div className="flex items-center gap-3">
+                            <UserAvatar 
+                              user={member.user || { id: member.user_id, display_name: 'Unknown Member' }} 
+                              size="sm" 
+                            />
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-main-text flex items-center gap-1.5">
+                                <span className="truncate max-w-[120px]">{member.user?.display_name || member.user?.username || 'Unknown Member'}</span>
+                                {member.user_id === selectedCrew.founder_id && (
+                                  <Shield size={10} className="text-amber-400 shrink-0" />
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2 mt-0.5">
+                                <div className="text-[8px] font-bold text-muted-text uppercase tracking-widest bg-white/5 px-1.5 py-0.5 rounded">
+                                  {member.role || 'Member'}
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <div className="flex items-center gap-0.5 text-gold">
+                                    <Trophy size={8} />
+                                    <span className="text-[8px] font-bold">{member.user?.xp || 0}</span>
+                                  </div>
+                                  <div className="flex items-center gap-0.5 text-orange-400">
+                                    <Sparkles size={8} />
+                                    <span className="text-[8px] font-bold">{member.user?.streak_days || 0}d</span>
+                                  </div>
+                                  <div className="flex items-center gap-0.5 text-blue-400">
+                                    <Swords size={8} />
+                                    <span className="text-[8px] font-bold">{member.user?.duel_wins || 0}w</span>
+                                  </div>
+                                </div>
+                              </div>
                             </div>
                           </div>
+                          <div className="flex items-center gap-2">
+                             {/* Additional actions could go here */}
+                          </div>
                         </div>
-                        {member.user_id === selectedCrew.founder_id && (
-                          <Shield size={10} className="text-amber-400" />
-                        )}
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
                 </div>
 
                 {/* Action Buttons */}

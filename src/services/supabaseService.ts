@@ -1810,16 +1810,28 @@ export const supabaseService = {
         if (!rawMembers || rawMembers.length === 0) return [];
 
         const userIds = rawMembers.map(m => m.user_id);
-        const { data: userData, error: userError } = await supabase
-          .from('users')
-          .select('id, username, display_name, current_avatar, current_frame')
-          .in('id', userIds);
         
-        if (userError) handleSupabaseError(userError);
+        // Fetch users and their stats in parallel
+        const [userRes, statsRes] = await Promise.all([
+          supabase
+            .from('users')
+            .select('id, username, display_name, current_avatar, current_frame')
+            .in('id', userIds),
+          supabase
+            .from('user_stats')
+            .select('user_id, xp, streak_days, duel_wins')
+            .in('user_id', userIds)
+        ]);
+        
+        if (userRes.error) handleSupabaseError(userRes.error);
+        if (statsRes.error) handleSupabaseError(statsRes.error);
 
-        const users = userData || [];
+        const users = userRes.data || [];
+        const stats = statsRes.data || [];
+        
         return rawMembers.map(m => {
           const u = users.find(user => user.id === m.user_id);
+          const s = stats.find(stat => stat.user_id === m.user_id);
           return {
             ...m,
             user: u ? {
@@ -1827,7 +1839,10 @@ export const supabaseService = {
               username: u.username,
               display_name: u.display_name,
               current_avatar: u.current_avatar || '🦁',
-              current_frame: u.current_frame || 'Bronze Ring'
+              current_frame: u.current_frame || 'Bronze Ring',
+              xp: s?.xp || 0,
+              streak_days: s?.streak_days || 0,
+              duel_wins: s?.duel_wins || 0
             } : null
           };
         });

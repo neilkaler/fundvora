@@ -328,27 +328,45 @@ async function startServer() {
   const awardXp = async (userId: string, amount: number) => {
     try {
       await withRetry(async () => {
-        const { data: stats } = await supabase
+        const { data: stats, error: fetchError } = await supabase
           .from("user_stats")
           .select("xp_boost_expires_at, xp")
           .eq("user_id", userId)
           .single();
+
+        if (fetchError && fetchError.code !== 'PGRST116') {
+          console.error(`[awardXp] Error fetching stats for ${userId}:`, fetchError.message);
+          throw fetchError;
+        }
 
         let multiplier = 1;
         if (stats?.xp_boost_expires_at && new Date(stats.xp_boost_expires_at) > new Date()) {
           multiplier = 2;
         }
         
-        const newXp = (stats?.xp || 0) + (amount * multiplier);
+        const finalAmount = amount * multiplier;
+        const newXp = (stats?.xp || 0) + finalAmount;
         
         // Use upsert to avoid duplicate key errors
-        await supabase
+        const { error: upsertError } = await supabase
           .from("user_stats")
           .upsert({ 
             user_id: userId, 
             xp: newXp,
             last_login_date: format(new Date(), 'yyyy-MM-dd')
           }, { onConflict: 'user_id' });
+
+        if (upsertError) {
+          console.error(`[awardXp] Error upserting stats for ${userId}:`, upsertError.message);
+          throw upsertError;
+        }
+
+        // REDUNDANCY: Always sync to users table if possible
+        try {
+          await supabase.from("users").update({ xp: newXp }).eq("id", userId);
+        } catch (syncErr) {
+          console.warn(`[awardXp] Redundancy sync failed for ${userId} (ignored):`, syncErr);
+        }
 
         // Check if user is in a crew and award crew XP
         const { data: member } = await supabase
@@ -368,20 +386,20 @@ async function startServer() {
           if (crew) {
             await supabase
               .from("crews")
-              .update({ xp: (crew.xp || 0) + amount })
+              .update({ xp: (crew.xp || 0) + finalAmount })
               .eq("id", member.crew_id);
             
             // Add to crew feed
             await supabase.from("crew_feed").insert({
               crew_id: member.crew_id,
               user_id: userId,
-              action: `earned ${amount} XP`
+              action: `earned ${finalAmount} XP`
             });
           }
         }
       });
-    } catch (err) {
-      console.error("Failed to award XP:", err);
+    } catch (err: any) {
+      console.error("[awardXp] Final failure:", err.message || err);
     }
   };
 
@@ -455,6 +473,11 @@ async function startServer() {
       console.error("Failed to process subscriptions:", err);
     }
   };
+
+  // API routes
+  app.get("/api/health", (req, res) => {
+    res.json({ status: "ok", timestamp: new Date().toISOString() });
+  });
 
   // Auth Routes
   app.get("/api/auth/check-email", checkSupabase, async (req, res) => {
@@ -593,7 +616,7 @@ async function startServer() {
 
     const { data: stats } = await supabase
       .from("user_stats")
-      .select("current_avatar, current_frame, current_title")
+      .select("current_avatar, current_frame, current_title, streak_days, duel_wins, xp")
       .eq("user_id", user.id)
       .single();
 
@@ -606,6 +629,9 @@ async function startServer() {
       current_avatar: stats?.current_avatar || '🦁',
       current_frame: stats?.current_frame || 'Bronze Ring',
       current_title: stats?.current_title || 'Member',
+      streak_days: stats?.streak_days || 0,
+      duel_wins: stats?.duel_wins || 0,
+      xp: stats?.xp || 0,
       user_type: user.user_type
     } });
   });
@@ -622,7 +648,7 @@ async function startServer() {
 
       const { data: stats } = await supabase
         .from("user_stats")
-        .select("current_avatar, current_frame, current_title")
+        .select("current_avatar, current_frame, current_title, streak_days, duel_wins, xp")
         .eq("user_id", user.id)
         .single();
 
@@ -630,7 +656,10 @@ async function startServer() {
         ...user, 
         current_avatar: stats?.current_avatar || '🦁',
         current_frame: stats?.current_frame || 'Bronze Ring',
-        current_title: stats?.current_title || 'Member'
+        current_title: stats?.current_title || 'Member',
+        streak_days: stats?.streak_days || 0,
+        duel_wins: stats?.duel_wins || 0,
+        xp: stats?.xp || 0
       } });
     } catch (err) {
       // Fallback to JWT data if user record fetch fails
@@ -1098,7 +1127,8 @@ async function startServer() {
           current_frame: u.current_frame || 'Bronze Ring',
           current_title: u.current_title || 'Member',
           streak_days: userStats?.streak_days || 0,
-          duel_wins: userStats?.duel_wins || 0
+          duel_wins: userStats?.duel_wins || 0,
+          xp: userStats?.xp || 0
         };
       });
 
@@ -1137,7 +1167,8 @@ async function startServer() {
         current_frame: userStats?.current_frame || 'Bronze Ring',
         current_title: userStats?.current_title || 'Member',
         streak_days: userStats?.streak_days || 0,
-        duel_wins: userStats?.duel_wins || 0
+        duel_wins: userStats?.duel_wins || 0,
+        xp: userStats?.xp || 0
       };
     }).filter(Boolean);
 
@@ -1599,7 +1630,8 @@ async function startServer() {
               current_frame: m.user?.current_frame || 'Bronze Ring',
               current_title: m.user?.current_title || 'Member',
               streak_days: userStats?.streak_days || 0,
-              duel_wins: userStats?.duel_wins || 0
+              duel_wins: userStats?.duel_wins || 0,
+              xp: userStats?.xp || 0
             };
           })
       };
@@ -1737,7 +1769,8 @@ async function startServer() {
           current_frame: m.user?.current_frame || 'Bronze Ring',
           current_title: m.user?.current_title || 'Member',
           streak_days: userStats?.streak_days || 0,
-          duel_wins: userStats?.duel_wins || 0
+          duel_wins: userStats?.duel_wins || 0,
+          xp: userStats?.xp || 0
         };
       });
       res.json(formatted);
@@ -1813,7 +1846,8 @@ async function startServer() {
           current_frame: f.user?.current_frame || 'Bronze Ring',
           current_title: f.user?.current_title || 'Member',
           streak_days: userStats?.streak_days || 0,
-          duel_wins: userStats?.duel_wins || 0
+          duel_wins: userStats?.duel_wins || 0,
+          xp: userStats?.xp || 0
         };
       });
       res.json(formatted);

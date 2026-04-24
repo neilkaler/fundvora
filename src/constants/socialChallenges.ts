@@ -98,7 +98,7 @@ export const SOCIAL_CHALLENGES: SocialChallenge[] = [
     title: "Invest in Yourself",
     description: "Make sure education is at least 5% of your total expenses this week. Books, courses, tools — it counts.",
     winCondition: "education ÷ total expenses ≥ 5%",
-    xpReward: 90,
+    xpReward: 1000,
     category: "EDUCATION"
   },
   {
@@ -146,7 +146,7 @@ export const SOCIAL_CHALLENGES: SocialChallenge[] = [
     title: "Log Streak",
     description: "Log at least one transaction every single day for 7 days. No gaps.",
     winCondition: "7/7 days with at least 1 logged entry",
-    xpReward: 90,
+    xpReward: 1000,
     category: "HABITS & LOGGING"
   },
   {

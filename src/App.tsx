@@ -240,7 +240,11 @@ export default function App() {
     setShowOnboarding(false);
   };
 
-  useAchievements(transactions, goals, userStats, subscriptions, () => fetchData());
+  const handleRefresh = useCallback(() => {
+    fetchData(0, true);
+  }, [fetchData]);
+
+  useAchievements(transactions, goals, userStats, subscriptions, handleRefresh);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -654,14 +658,17 @@ function InitialBalanceModal({
             <div className="space-y-2">
               <label className="text-xs font-bold text-muted-text uppercase tracking-widest ml-1">Current Balance</label>
               <div className="relative group">
-                <span className="absolute left-6 top-1/2 -translate-y-1/2 text-2xl font-display font-bold text-gold group-focus-within:scale-110 transition-transform">{currency}</span>
+                <span className="absolute left-6 top-1/2 -translate-y-1/2 text-2xl font-display font-bold text-gold group-focus-within:scale-110 transition-transform">{currency}&nbsp;</span>
                 <input 
-                  type="number"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  placeholder="0.00"
-                  autoFocus
-                  className="w-full bg-white/5 border-2 border-white/10 rounded-2xl pl-16 pr-6 py-5 text-3xl font-display font-bold text-main-text focus:outline-none focus:border-gold/50 transition-all placeholder:text-white/10"
+                   type="number"
+                   value={amount}
+                   onChange={(e) => setAmount(e.target.value)}
+                   placeholder="0.00"
+                   autoFocus
+                   className={cn(
+                     "w-full bg-white/5 border-2 border-white/10 rounded-2xl pr-6 py-5 text-3xl font-display font-bold text-main-text focus:outline-none focus:border-gold/50 transition-all placeholder:text-white/10",
+                     currency.length > 1 ? "pl-24" : "pl-16"
+                   )}
                 />
               </div>
             </div>
@@ -669,7 +676,7 @@ function InitialBalanceModal({
             <div className="space-y-2">
               <label className="text-xs font-bold text-muted-text uppercase tracking-widest ml-1">Category</label>
               <div className="grid grid-cols-2 gap-3">
-                {['Initial Balance', 'Salary', 'Freelance', 'Savings', 'Gifts'].map(cat => (
+                {['Initial Balance', 'Job', 'Allowance', 'Gift', 'Side Hustle'].map(cat => (
                   <button
                     key={cat}
                     onClick={() => setCategory(cat)}

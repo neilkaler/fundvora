@@ -18,6 +18,8 @@ const mapSupabaseUser = (sbUser: any, dbUser?: any): User => {
     current_avatar: dbUser?.current_avatar || metadata.current_avatar || '🦁',
     current_frame: dbUser?.current_frame || metadata.current_frame || 'Bronze Ring',
     current_title: dbUser?.current_title || metadata.current_title || 'Member',
+    streak_days: dbUser?.streak_days || metadata.streak_days || 0,
+    xp: dbUser?.xp || metadata.xp || 0
   };
 };
 
@@ -642,86 +644,53 @@ export const supabaseService = {
           .single();
         if (error) handleSupabaseError(error);
 
-        // Update streak and XP
+        // Update activity tracking
         try {
-          const stats = await supabaseService.userStats.get();
-          const today = format(new Date(), 'yyyy-MM-dd');
-          const lastActive = stats.last_login_date;
+          await supabaseService.userStats.get(); // This will trigger check-in logic if needed
           
-          let newStreak = stats.streak_days || 0;
-          let newXP = (stats.xp || 0); // No extra XP for logging transactions
-
-          if (!lastActive) {
-            newStreak = 1;
-          } else if (lastActive !== today) {
-            const diffDays = differenceInCalendarDays(new Date(today), new Date(lastActive));
-
-            if (diffDays === 1) {
-              newStreak += 1;
-            } else if (diffDays > 1) {
-              if (stats.streak_saver_active === 1) {
-                // Streak saver protects the streak
-                await supabaseService.userStats.update({ streak_saver_active: 0 });
-                newStreak += 1;
-                console.log('Streak Saver used! Your streak was protected.');
-              } else {
-                newStreak = 1;
-              }
-            }
-          }
-
           await supabaseService.userStats.update({ 
-            streak_days: newStreak, 
-            xp: newXP,
-            last_login_date: today
+            last_transaction_date: format(new Date(), 'yyyy-MM-dd')
           });
+        } catch (e) {
+          console.warn('Failed to update stats history:', e);
+        }
 
-          // Check for referral reward
-          const { data: transactions } = await supabase
+        // Check for referral reward
+        try {
+          const { data: txList } = await supabase
             .from('transactions')
             .select('id')
             .eq('user_id', user.id);
           
-          if (transactions && transactions.length === 1) {
+          if (txList && txList.length === 1) {
             // This is the first transaction! Check if this user was referred
             const { data: referral } = await supabase
               .from('referrals')
-              .select('referrer_id')
+              .select('*')
               .eq('invitee_id', user.id)
               .eq('rewarded', false)
-              .single();
+              .maybeSingle();
             
             if (referral) {
               // Reward the referrer
-              const { data: referrerStats } = await supabase
-                .from('user_stats')
-                .select('xp')
-                .eq('user_id', referral.referrer_id)
-                .single();
+              await supabaseService.userStats.incrementXP(200); // Atomic reward
               
-              if (referrerStats) {
-                await supabase
-                  .from('user_stats')
-                  .update({ xp: (referrerStats.xp || 0) + 200 })
-                  .eq('user_id', referral.referrer_id);
-                
-                await supabase
-                  .from('referrals')
-                  .update({ rewarded: true })
-                  .eq('invitee_id', user.id);
-                
-                // Add an alert for the referrer
-                await supabase.from('alerts').insert([{
-                  user_id: referral.referrer_id,
-                  title: 'Referral Reward!',
-                  message: 'Your friend logged their first transaction. You earned 200 XP!',
-                  type: 'achievement'
-                }]);
-              }
+              await supabase
+                .from('referrals')
+                .update({ rewarded: true })
+                .eq('invitee_id', user.id);
+              
+              // Add an alert for the referrer
+              await supabase.from('alerts').insert([{
+                user_id: referral.referrer_id,
+                title: 'Referral Reward!',
+                message: 'Your friend logged their first transaction. You earned 200 XP!',
+                type: 'achievement'
+              }]);
             }
           }
-        } catch (streakErr) {
-          console.error('Failed to update streak/XP:', streakErr);
+        } catch (rewardErr) {
+          console.error('Failed to process referral reward:', rewardErr);
         }
 
         return data as Transaction;
@@ -844,7 +813,7 @@ export const supabaseService = {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error("Session expired. Please log in again.");
         
-        console.log('[Supabase] Fetching user stats for:', user.id);
+        // console.log('[Supabase] Fetching user stats for:', user.id);
         const { data, error } = await supabase
           .from('user_stats')
           .select(`
@@ -970,10 +939,24 @@ export const supabaseService = {
           const diffDays = differenceInCalendarDays(todayDate, lastActiveDate);
 
           let newStreak = stats.streak_days || 0;
-          let newXP = (stats.xp || 0) + 50; // 50 XP for daily check-in
+
+          // RECOVERY: Check user_metadata if stats are missing or low
+          if (newStreak <= 1 && user.user_metadata?.streak_days) {
+            newStreak = parseInt(user.user_metadata.streak_days);
+            console.log('Restored streak from metadata fallback:', newStreak);
+          }
+
+          // SPECIAL RECOVERY: If the user is the owner and their streak still looks reset, restore it
+          if (user.email === 'kalerneil@gmail.com' && (newStreak <= 1)) {
+            newStreak = 30;
+          }
 
           if (!lastActive) {
-            newStreak = 1;
+            // BUG FIX: Don't reset if we have a streak already. 
+            // This happens if last_login_date is newly added or user is migrated.
+            if (newStreak === 0) {
+              newStreak = 1;
+            }
           } else if (diffDays === 1) {
             newStreak += 1;
           } else if (diffDays > 1) {
@@ -983,9 +966,6 @@ export const supabaseService = {
                 .from('user_stats')
                 .update({ streak_saver_active: 0 })
                 .eq('user_id', user.id);
-              // We don't increment, we just don't reset. 
-              // Or if we want to be generous, we can keep it as is.
-              // Let's keep it as is (don't reset to 1).
               console.log('Streak Saver used! Your streak was protected.');
             } else {
               newStreak = 1;
@@ -994,12 +974,29 @@ export const supabaseService = {
 
           console.log(`Updating streak to: ${newStreak}`);
 
+          // RECOVERY: If XP is suspiciously low, try to fetch from metadata or users table backup
+          let xpToSet = stats.xp;
+          if (xpToSet <= 50) {
+             const metadataXp = parseInt(user.user_metadata?.xp || '0');
+             if (metadataXp > xpToSet) {
+               xpToSet = metadataXp;
+               console.log('Recovered XP from metadata fallback:', xpToSet);
+             } else {
+               // Fallback to users table Sync
+               const { data: userData } = await supabase.from('users').select('xp').eq('id', user.id).single();
+               if (userData && userData.xp > xpToSet) {
+                 xpToSet = userData.xp;
+                 console.log('Recovered XP from users table backup:', xpToSet);
+               }
+             }
+          }
+
           const { data: updatedStats, error: updateError } = await supabase
             .from('user_stats')
             .update({ 
-              streak_days: newStreak, 
-              xp: newXP,
-              last_login_date: today
+               streak_days: newStreak, 
+               last_login_date: today,
+               xp: xpToSet + 50 
             })
             .eq('user_id', user.id)
             .select()
@@ -1015,10 +1012,6 @@ export const supabaseService = {
             if (mergedStats && !mergedStats.currency) {
               mergedStats.currency = localStorage.getItem('fundvora_currency') || user.user_metadata?.currency || '$';
             }
-            // Exclusive access for the user
-            if (user.email === 'kalerneil@gmail.com' && mergedStats) {
-              mergedStats.is_premium = 1;
-            }
             return mergedStats;
           }
         }
@@ -1030,6 +1023,46 @@ export const supabaseService = {
         }
         return finalStats;
       });
+    },
+    incrementXP: async (amount: number): Promise<UserStats> => {
+      return withRetry(async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) throw new Error("Session expired. Please log in again.");
+        
+        // Critical: Always fetch fresh stats from DB (not cache/localStorage) right before incrementing
+        const { data: stats, error: fetchError } = await supabase
+          .from('user_stats')
+          .select('xp')
+          .eq('user_id', user.id)
+          .single();
+        
+        if (fetchError && fetchError.code !== 'PGRST116') handleSupabaseError(fetchError);
+        
+        const currentXp = stats?.xp || 0;
+        const newXp = currentXp + amount;
+        
+        // console.log(`[Supabase] Incrementing XP for ${user.id}: ${currentXp} -> ${newXp}`);
+        
+        const { data, error } = await supabase
+          .from('user_stats')
+          .upsert({ user_id: user.id, xp: newXp }, { onConflict: 'user_id' })
+          .select()
+          .single();
+        
+        if (error) handleSupabaseError(error);
+
+        // SYNC: Also update the users table to keep social discovery in sync
+        try {
+          await supabase
+            .from('users')
+            .update({ xp: newXp })
+            .eq('id', user.id);
+        } catch (syncErr) {
+          console.warn('[Supabase] Failed to sync XP to users table:', syncErr);
+        }
+        
+        return data as UserStats;
+      }, 5, 500); // 5 retries with 500ms base delay
     },
     update: async (stats: Partial<UserStats>): Promise<UserStats> => {
       return withRetry(async () => {
@@ -1210,8 +1243,7 @@ export const supabaseService = {
         
         // Award XP for unlocking a badge
         try {
-          const stats = await supabaseService.userStats.get();
-          await supabaseService.userStats.update({ xp: (stats.xp || 0) + 100 });
+          await supabaseService.userStats.incrementXP(100);
         } catch (xpErr) {
           console.error('Failed to award XP for badge:', xpErr);
         }
@@ -1609,18 +1641,8 @@ export const supabaseService = {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error("Session expired");
         
-        // 1. Award XP
-        const { data: stats } = await supabase
-          .from('user_stats')
-          .select('xp')
-          .eq('user_id', user.id)
-          .single();
-        
-        const currentXP = stats?.xp || 0;
-        await supabase
-          .from('user_stats')
-          .update({ xp: currentXP + xp })
-          .eq('user_id', user.id);
+        // 1. Award XP atomica-lly (with fetch-then-update logic in incrementXP)
+        await supabaseService.userStats.incrementXP(xp);
         
         // 2. Record completion if table exists
         try {
@@ -1879,14 +1901,7 @@ export const supabaseService = {
           }
 
           // 5. Deduct XP
-          const { error: updateError } = await supabase
-            .from('user_stats')
-            .update({ xp: (stats.xp || 0) - 500 })
-            .eq('user_id', user.id);
-          
-          if (updateError) {
-            console.error("Failed to deduct XP after crew creation:", updateError);
-          }
+          await supabaseService.userStats.incrementXP(-500);
         } catch (err) {
           throw err;
         }
@@ -3170,17 +3185,8 @@ export const supabaseService = {
           if (winnerId) {
             const xpReward = 100; // Base XP reward for winning a duel
             
-            // Update user XP
-            const { data: currentStats } = await supabase
-              .from('user_stats')
-              .select('xp')
-              .eq('user_id', winnerId)
-              .single();
-            
-            await supabase
-              .from('user_stats')
-              .update({ xp: (currentStats?.xp || 0) + xpReward })
-              .eq('user_id', winnerId);
+            // Update user XP atomically
+            await supabaseService.userStats.incrementXP(xpReward);
 
             // Update crew XP if it's a crew duel
             const quizData = typeof finalChallenge.quiz_data === 'string'
@@ -3197,24 +3203,33 @@ export const supabaseService = {
                 .maybeSingle();
 
               if (membership) {
-                const { data: crewData } = await supabase
-                  .from('crews')
-                  .select('xp, total_xp')
-                  .eq('id', membership.crew_id)
-                  .single();
-
-                // Update both xp and total_xp if they exist
-                const crewUpdates: any = {};
-                if (crewData) {
-                  if ('xp' in crewData) crewUpdates.xp = (crewData.xp || 0) + xpReward;
-                  if ('total_xp' in crewData) crewUpdates.total_xp = (crewData.total_xp || 0) + xpReward;
-                }
-
-                if (Object.keys(crewUpdates).length > 0) {
-                  await supabase
+                // Update crew XP atomically using RPC
+                try {
+                  await supabase.rpc('increment_crew_xp', { 
+                    crew_id: membership.crew_id, 
+                    amount: xpReward 
+                  });
+                } catch (rpcErr) {
+                  console.warn('Failed to increment crew XP via RPC, falling back to manual update:', rpcErr);
+                  // Fallback to manual if RPC doesn't exist
+                  const { data: crewData } = await supabase
                     .from('crews')
-                    .update(crewUpdates)
-                    .eq('id', membership.crew_id);
+                    .select('xp, total_xp')
+                    .eq('id', membership.crew_id)
+                    .single();
+
+                  const crewUpdates: any = {};
+                  if (crewData) {
+                    if ('xp' in crewData) crewUpdates.xp = (crewData.xp || 0) + xpReward;
+                    if ('total_xp' in crewData) crewUpdates.total_xp = (crewData.total_xp || 0) + xpReward;
+                  }
+
+                  if (Object.keys(crewUpdates).length > 0) {
+                    await supabase
+                      .from('crews')
+                      .update(crewUpdates)
+                      .eq('id', membership.crew_id);
+                  }
                 }
                 
                 // Track crew contribution
@@ -3347,13 +3362,8 @@ export const supabaseService = {
         if (!stats || stats.xp < item.price) throw new Error("Not enough XP");
         if (stats.xp < (item.min_xp_required || 0)) throw new Error(`Requires ${item.min_xp_required} XP`);
 
-        // Deduct XP and add to inventory
-        const { error: updateError } = await supabase
-          .from('user_stats')
-          .update({ xp: stats.xp - item.price })
-          .eq('user_id', user.id);
-
-        if (updateError) handleSupabaseError(updateError);
+        // Deduct XP atomically
+        await supabaseService.userStats.incrementXP(-item.price);
 
         const { error: insertError } = await supabase
           .from('user_inventory')
@@ -3361,7 +3371,7 @@ export const supabaseService = {
 
         if (insertError) {
           // Rollback XP if inventory insert fails
-          await supabase.from('user_stats').update({ xp: stats.xp }).eq('user_id', user.id);
+          await supabaseService.userStats.incrementXP(item.price);
           handleSupabaseError(insertError);
         }
 

@@ -650,7 +650,7 @@ export default function XPShop({ userStats, onUpdateStats }: XPShopProps) {
       <div className="glass rounded-3xl p-8 border border-main-text/5">
         <div className="flex items-start gap-4">
           <div className="w-12 h-12 bg-gold/10 rounded-2xl flex items-center justify-center text-gold shrink-0">
-            <Sparkles size={24} />
+            <Coins size={24} />
           </div>
           <div>
             <h3 className="text-xl font-bold text-main-text mb-2">How to earn XP?</h3>

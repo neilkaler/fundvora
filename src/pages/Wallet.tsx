@@ -530,7 +530,7 @@ export function TransactionModal({ onClose, onSave, editingTransaction, userStat
               <FileText className="absolute left-4 top-4 text-muted-text" size={18} />
               <textarea
                 required={formData.type === 'subscription'}
-                className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all min-h-[100px] text-main-text"
+                className="w-full bg-main-text/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all min-h-[100px] text-main-text resize-none"
                 placeholder={formData.type === 'subscription' ? "e.g. Netflix, Spotify" : "What was this for?"}
                 value={formData.note}
                 onChange={(e) => setFormData({ ...formData, note: e.target.value })}

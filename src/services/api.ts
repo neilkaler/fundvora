@@ -444,10 +444,8 @@ export const api = {
       // Award XP in Supabase
       if (isSupabaseConfigured) {
         try {
-          // Double award attempt (social record + stats update)
+          // Record record + stats update (stats update is handled inside supabaseService.social.claimWeeklyChallengeXP)
           await supabaseService.social.claimWeeklyChallengeXP(challengeId, week, year, xp);
-          const stats = await supabaseService.userStats.get();
-          await supabaseService.userStats.update({ xp: (stats.xp || 0) + xp });
         } catch (xpErr) {
           console.error("Failed to award XP in Supabase:", xpErr);
         }

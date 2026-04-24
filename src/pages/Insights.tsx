@@ -11,7 +11,8 @@ import {
   Crown,
   Lock,
   Loader2,
-  ArrowRight
+  ArrowRight,
+  Clock
 } from 'lucide-react';
 import { 
   PieChart, 
@@ -27,7 +28,7 @@ import {
   CartesianGrid
 } from 'recharts';
 import { Transaction, Goal, UserStats } from '../types';
-import { format, startOfMonth, subMonths } from 'date-fns';
+import { format, startOfMonth, subMonths, differenceInCalendarDays } from 'date-fns';
 import { GoogleGenAI } from "@google/genai";
 import { api } from '../services/api';
 import { formatCurrency } from '../utils/format';
@@ -76,21 +77,36 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
   const activeColor = activeTab === 'spending' ? 'text-gold' : 'text-teal-accent';
   const activeIconColor = activeTab === 'spending' ? '#d4af37' : '#14b8a6';
 
+  const oldestTransaction = transactions.length > 0 
+    ? new Date(Math.min(...transactions.map(t => new Date(t.date).getTime())))
+    : new Date();
+  const monthsOfData = differenceInCalendarDays(new Date(), oldestTransaction) / 30;
+  const hasInsufficientData = monthsOfData < 3;
+
   // Monthly Comparison (Last 6 months + 1 projected)
   const monthlyData = Array.from({ length: 7 }).map((_, i) => {
     const isProjected = i === 6;
-    const monthDate = subMonths(new Date(), 5 - i + 1); // Adjust to include next month
+    const now = new Date();
+    // Offset by 1 for projection to be for NEXT month
+    const monthDate = subMonths(now, isProjected ? -1 : 5 - i); 
     const monthStr = format(monthDate, 'MMM');
     
     if (isProjected) {
-      // Calculate average of last 3 months for projection
-      const last3Months = transactions.filter(t => {
+      if (hasInsufficientData) {
+        return { name: `${monthStr}*`, income: 0, expense: 0, isProjected: true, insufficientData: true };
+      }
+
+      // Calculate average of last 3 months for projection (excluding current month if it's incomplete)
+      const last3CompletedMonths = transactions.filter(t => {
         const d = new Date(t.date);
-        const threeMonthsAgo = subMonths(new Date(), 3);
-        return d >= threeMonthsAgo;
+        const threeMonthsAgo = startOfMonth(subMonths(now, 3));
+        const currentMonthStart = startOfMonth(now);
+        return d >= threeMonthsAgo && d < currentMonthStart;
       });
-      const avgIncome = last3Months.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0) / 3;
-      const avgExpense = last3Months.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0) / 3;
+      
+      const avgIncome = last3CompletedMonths.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0) / 3;
+      const avgExpense = last3CompletedMonths.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0) / 3;
+      
       return { name: `${monthStr}*`, income: Math.round(avgIncome), expense: Math.round(avgExpense), isProjected: true };
     }
 
@@ -436,8 +452,25 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
             <span>Predictive Trends</span>
           </h3>
           <p className="text-xs text-muted-text mb-6">
-            Historical data comparison with a <span className="text-teal-accent font-bold">Projected (*)</span> forecast for next month based on your average behavior.
+            Historical data comparison with a <span className="text-teal-accent font-bold">Projected (*)</span> forecast for next month based on your average behavior. 
+            {hasInsufficientData && <span className="ml-2 text-orange-accent">(Needs at least 3 months of data for accuracy)</span>}
           </p>
+          
+          {hasInsufficientData && (
+            <div className="mb-6 p-4 bg-orange-accent/5 border border-orange-accent/20 rounded-2xl flex items-start gap-3">
+              <div className="w-10 h-10 bg-orange-accent/10 rounded-xl flex items-center justify-center text-orange-accent shrink-0">
+                <Clock size={20} />
+              </div>
+              <div className="flex-1">
+                <p className="text-sm font-bold text-main-text">More Data Needed</p>
+                <p className="text-xs text-muted-text leading-relaxed">
+                  We need at least 3 months of financial history to generate accurate predictive trends and forecasts. 
+                  Keep tracking your transactions to unlock personalized insights!
+                </p>
+              </div>
+            </div>
+          )}
+
           <div className="h-[300px] w-full">
             <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
               <BarChart data={monthlyData}>

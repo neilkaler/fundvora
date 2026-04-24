@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
@@ -579,14 +579,16 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   useEffect(() => {
     if (currentWeeklyChallenge) {
       const [year, week] = getWeekNumber(new Date());
-      const isDone = weeklyChallengeCompletions.some(c => 
+      setIsWeeklyChallengeCompleted(weeklyChallengeCompletions.some(c => 
         c.challenge_id === currentWeeklyChallenge.id && 
         c.week_number === week && 
         c.year === year
-      );
-      setIsWeeklyChallengeCompleted(isDone);
+      ));
     }
   }, [currentWeeklyChallenge, weeklyChallengeCompletions]);
+
+  // Updating the reward in SOCIAL_CHALLENGES if needed, but the user wants 1000 for THIS week.
+  // The most robust way is to edit the constant file.
 
   useEffect(() => {
     if (!activeDraftGame || !activeDraftGame.challengeId) return;
@@ -3576,29 +3578,31 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                       <div className="flex items-center gap-5">
                         <div className="relative">
                           <UserAvatar user={user} size="md" />
-                          <div className="absolute -bottom-1 -right-1 bg-orange-500 rounded-full p-1 border-2 border-navy-900">
-                            <Flame size={10} className="text-white" />
-                          </div>
+                          {user.crew && (
+                            <div className="absolute -bottom-1 -right-1 bg-blue-500 rounded-full p-1 border-2 border-navy-900" title={user.crew.name}>
+                              <span className="text-[10px] leading-none">{user.crew.badge_url || '🛡️'}</span>
+                            </div>
+                          )}
                         </div>
-                        <div>
+                        <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 mb-0.5">
-                            <p className="text-main-text font-bold group-hover:text-gold transition-colors text-lg">
+                            <p className="text-main-text font-bold group-hover:text-gold transition-colors text-lg truncate">
                               {user.display_name || user.username}
                             </p>
                             {user.display_name && (
-                              <span className="text-[10px] text-muted-text font-mono">@{user.username}</span>
+                              <span className="text-[10px] text-muted-text font-mono shrink-0">@{user.username}</span>
                             )}
                           </div>
-                          <div className="flex items-center gap-3">
-                            {user.current_title && (
-                              <span className="text-[10px] text-gold font-black uppercase tracking-[0.2em] bg-gold/10 px-2 py-0.5 rounded">
+                          <div className="flex items-center gap-3 overflow-hidden">
+                            {user.crew ? (
+                              <span className="text-[10px] text-blue-400 font-black uppercase tracking-[0.2em] bg-blue-500/10 px-2 py-0.5 rounded shrink-0">
+                                {user.crew.tag}
+                              </span>
+                            ) : user.current_title && (
+                              <span className="text-[10px] text-gold font-black uppercase tracking-[0.2em] bg-gold/10 px-2 py-0.5 rounded shrink-0">
                                 {user.current_title}
                               </span>
                             )}
-                            <div className="flex items-center gap-1 text-orange-500 font-bold text-xs">
-                              <Flame size={12} />
-                              <span>{user.streak_days || 0}d</span>
-                            </div>
                           </div>
                         </div>
                       </div>
@@ -3786,7 +3790,8 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     </div>
 
     {/* Persistent Social Sidebar */}
-    <div className="lg:w-[400px] w-full space-y-6 shrink-0 lg:sticky lg:top-8">
+    {currentView !== 'crew_hub' && (
+      <div className="lg:w-[400px] w-full space-y-6 shrink-0 lg:sticky lg:top-8">
           {/* Weekly Social Challenge (Always prominent) */}
           {currentWeeklyChallenge && (
             <motion.section 
@@ -4039,6 +4044,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
             </motion.section>
           )}
         </div>
+    )}
       </div>
 
 
@@ -4060,12 +4066,34 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                   <X size={20} />
                 </button>
                 <div className="flex flex-col items-center gap-3">
-                  <div className="w-20 h-20 rounded-[1.5rem] bg-blue-400 text-navy-900 flex items-center justify-center text-3xl font-bold shadow-2xl shadow-blue-400/40 border-2 border-white/20 transform -rotate-2">
-                    {selectedCrew.tag || selectedCrew.name.slice(0, 2).toUpperCase()}
+                  <div className={cn(
+                    "w-20 h-20 rounded-[1.5rem] flex items-center justify-center text-3xl font-bold shadow-2xl border-2 transform -rotate-2 overflow-hidden",
+                    COLOR_MAP[selectedCrew.banner_url || 'bg-blue-500']?.bg || 'bg-blue-400',
+                    COLOR_MAP[selectedCrew.banner_url || 'bg-blue-500']?.text || 'text-navy-900',
+                    COLOR_MAP[selectedCrew.banner_url || 'bg-blue-500']?.border || 'border-white/20',
+                    COLOR_MAP[selectedCrew.banner_url || 'bg-blue-500']?.shadow || 'shadow-blue-400/40'
+                  )}>
+                    {(selectedCrew.badge_url || selectedCrew.badge) ? (
+                      (selectedCrew.badge_url?.startsWith('http') || selectedCrew.badge?.startsWith('http') || selectedCrew.badge_url?.startsWith('/') || selectedCrew.badge?.startsWith('/')) ? (
+                        <img 
+                          src={selectedCrew.badge_url || selectedCrew.badge} 
+                          alt={selectedCrew.name} 
+                          className="w-full h-full object-cover"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <span>{selectedCrew.badge_url || selectedCrew.badge}</span>
+                      )
+                    ) : (selectedCrew.tag || selectedCrew.name.slice(0, 2).toUpperCase())}
                   </div>
                   <div className="text-center">
                     <h3 className="text-2xl font-display font-bold text-main-text tracking-tight">{selectedCrew.name}</h3>
-                    <span className="bg-blue-400/20 text-blue-400 px-3 py-0.5 rounded-lg text-xs font-mono font-bold border border-blue-400/30">[{selectedCrew.tag}]</span>
+                    <span className={cn(
+                      "px-3 py-0.5 rounded-lg text-xs font-mono font-bold border",
+                      COLOR_MAP[selectedCrew.banner_url || 'bg-blue-500']?.bg || 'bg-blue-400/20',
+                      COLOR_MAP[selectedCrew.banner_url || 'bg-blue-500']?.text || 'text-blue-400',
+                      COLOR_MAP[selectedCrew.banner_url || 'bg-blue-500']?.border || 'border-blue-400/30'
+                    )}>[{selectedCrew.tag}]</span>
                   </div>
                 </div>
               </div>

@@ -173,7 +173,7 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
     const stepDays = days / resolution;
     const nowMs = Date.now();
 
-    return Array.from({ length: resolution }).map((_, i) => {
+    const baseData = Array.from({ length: resolution }).map((_, i) => {
       const startTime = nowMs - (days - (i * stepDays)) * 24 * 60 * 60 * 1000;
       const endTime = nowMs - (days - ((i + 1) * stepDays)) * 24 * 60 * 60 * 1000;
       
@@ -195,6 +195,10 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
       
       return { name: label, income, expense };
     });
+
+    return baseData.filter((item, index, self) => 
+      index === 0 || item.name !== self[index - 1].name
+    );
   };
 
   const chartData = getChartData(chartTimeframe);

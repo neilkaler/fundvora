@@ -7,6 +7,7 @@ export interface User {
   current_frame?: string;
   current_title?: string;
   streak_days?: number;
+  xp?: number;
   crew?: { name: string; tag: string; badge_url?: string } | null;
   user_type?: 'regular' | 'crew_user';
   duel_wins?: number;
@@ -82,6 +83,7 @@ export interface UserStats {
   calculators_used_count?: number;
   insights_viewed_count?: number;
   friends_count?: number;
+  last_transaction_date?: string;
   currency?: string;
   created_at?: string;
 }

@@ -1,13 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { 
-  Shield, Users, Trophy, MessageSquare, Settings, 
+import { Shield, Users, Trophy, MessageSquare, Settings, 
   Plus, Search, Send, MoreVertical, LogOut, 
   UserPlus, Crown, Star, Zap, Swords, Target
 } from 'lucide-react';
 import { User, UserStats } from '../../types';
 import UserAvatar from './UserAvatar';
-import { CrewItem } from './CrewItem';
+import { CrewItem, COLOR_MAP } from './CrewItem';
 import { clsx } from 'clsx';
 import { toast } from 'sonner';
 
@@ -154,7 +153,13 @@ export const CrewHubView = React.memo(({
           <div className="lg:col-span-1 space-y-6">
             <div className="p-6 rounded-3xl bg-navy-900/40 border border-white/5 space-y-6">
               <div className="text-center">
-                <div className="w-24 h-24 mx-auto rounded-2xl bg-purple-500/20 flex items-center justify-center text-5xl border border-purple-500/30 mb-4 shadow-lg shadow-purple-500/10 overflow-hidden">
+                <div className={clsx(
+                  "w-24 h-24 mx-auto rounded-2xl flex items-center justify-center text-5xl border mb-4 shadow-lg overflow-hidden",
+                  COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-500/20',
+                  COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.text || 'text-purple-400',
+                  COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.border || 'border-purple-500/30',
+                  COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.shadow || 'shadow-purple-500/10'
+                )}>
                   {(myCrew.badge_url || myCrew.badge) ? (
                     (myCrew.badge_url?.startsWith('http') || myCrew.badge?.startsWith('http') || myCrew.badge_url?.startsWith('/') || myCrew.badge?.startsWith('/')) ? (
                       <img 
@@ -169,7 +174,12 @@ export const CrewHubView = React.memo(({
                   ) : '🛡️'}
                 </div>
                 <h3 className="text-2xl font-display font-bold text-main-text mb-1">{myCrew.name}</h3>
-                <span className="text-xs font-black text-purple-400 bg-purple-400/10 px-3 py-1 rounded-full border border-purple-400/20 uppercase tracking-widest">
+                <span className={clsx(
+                  "text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full border",
+                  COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-400/10',
+                  COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.text || 'text-purple-400',
+                  COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.border || 'border-purple-400/20'
+                )}>
                   {myCrew.tag || 'CREW'}
                 </span>
                 <p className="text-xs text-muted-text mt-4 italic">"{myCrew.motto || 'No motto set'}"</p>

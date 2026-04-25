@@ -3133,12 +3133,9 @@ export const supabaseService = {
             const { data: finisher } = await supabase.from('users').select('username').eq('id', user.id).single();
             // Logic for win/loss message
             let resultMessage = 'See who won!';
-            const opponentScore = finalChallenge.sender_id === user.id ? finalChallenge.receiver_score : finalChallenge.sender_score;
-            if (opponentScore !== null && typeof opponentScore === 'number') {
-              if (score > opponentScore) resultMessage = 'You won!';
-              else if (score < opponentScore) resultMessage = 'They won!';
-              else resultMessage = 'It was a draw!';
-            }
+            if (sScore > rScore) resultMessage = finalChallenge.sender_id === user.id ? 'You won!' : 'They won!';
+            else if (rScore > sScore) resultMessage = finalChallenge.receiver_id === user.id ? 'You won!' : 'They won!';
+            else resultMessage = 'It was a draw!';
 
             // Notify BOTH players
             const playersToNotify = [otherPlayerId, user.id];
@@ -3159,61 +3156,24 @@ export const supabaseService = {
           }
 
           let winnerId: string | number | null = null;
+          let updateDataFinal: any = { 
+            status: 'completed', 
+            completed_at: new Date().toISOString() 
+          };
+
           if (sScore > rScore) {
-            // Winner is sender
             winnerId = finalChallenge.sender_id;
-            let winnerTaunt = finalChallenge.sender_taunt;
-            if (!winnerTaunt) {
-              const { data: winnerStats } = await supabase
-                .from("user_stats")
-                .select("current_taunt")
-                .eq("user_id", finalChallenge.sender_id)
-                .single();
-              winnerTaunt = winnerStats?.current_taunt || null;
-            }
-
-            await supabase
-              .from("challenges")
-              .update({ 
-                status: 'completed', 
-                completed_at: new Date().toISOString(),
-                winner_id: finalChallenge.sender_id,
-                winner_taunt: winnerTaunt
-              })
-              .eq("id", id);
+            updateDataFinal.winner_id = winnerId;
+            updateDataFinal.winner_taunt = finalChallenge.sender_taunt || null;
           } else if (rScore > sScore) {
-            // Winner is receiver
             winnerId = finalChallenge.receiver_id;
-            let winnerTaunt = finalChallenge.receiver_taunt;
-            if (!winnerTaunt) {
-              const { data: winnerStats } = await supabase
-                .from("user_stats")
-                .select("current_taunt")
-                .eq("user_id", finalChallenge.receiver_id)
-                .single();
-              winnerTaunt = winnerStats?.current_taunt || null;
-            }
-
-            await supabase
-              .from("challenges")
-              .update({ 
-                status: 'completed', 
-                completed_at: new Date().toISOString(),
-                winner_id: finalChallenge.receiver_id,
-                winner_taunt: winnerTaunt
-              })
-              .eq("id", id);
+            updateDataFinal.winner_id = winnerId;
+            updateDataFinal.winner_taunt = finalChallenge.receiver_taunt || null;
           } else {
-            // Draw
-            await supabase
-              .from("challenges")
-              .update({ 
-                status: 'completed', 
-                completed_at: new Date().toISOString(),
-                winner_id: null
-              })
-              .eq("id", id);
+            updateDataFinal.winner_id = null;
           }
+
+          await supabase.from("challenges").update(updateDataFinal).eq("id", id);
 
           // Update XP for winner and crew if applicable
           if (winnerId) {

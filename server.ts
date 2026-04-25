@@ -2209,6 +2209,15 @@ async function startServer() {
             duel_initiations: (stats.duel_initiations || 0) + 1
           })
           .eq("user_id", req.user.id);
+
+        // Send notification to receiver
+        await supabase.from('notifications').insert({
+          user_id: receiver_id,
+          type: 'challenge_received',
+          title: 'New Duel Challenge!',
+          content: `${req.user.username || 'A Friend'} challenged you to a ${type.replace('_', ' ')}!`,
+          data: { challenge_id: data.id, type }
+        });
         
         return data;
       });
@@ -2308,6 +2317,16 @@ async function startServer() {
             
             await supabase.rpc('update_duel_stats', { user_id_param: updatedChallenge.sender_id, win: true });
             await supabase.rpc('update_duel_stats', { user_id_param: updatedChallenge.receiver_id, win: false });
+
+            // Send notification to loser about the loss and taunt
+            const { data: winner } = await supabase.from('users').select('username').eq('id', updatedChallenge.sender_id).single();
+            await supabase.from('notifications').insert({
+              user_id: updatedChallenge.receiver_id,
+              type: 'duel_result',
+              title: 'Duel Lost!',
+              content: `${winner?.username || 'Opponent'} won the duel! ${winnerTaunt ? `Taunt: "${winnerTaunt}"` : ''}`,
+              data: { challenge_id: id, winner_id: updatedChallenge.sender_id }
+            });
           });
         } else if (rScore > sScore) {
           await awardXp(updatedChallenge.receiver_id, 100);
@@ -2336,6 +2355,16 @@ async function startServer() {
             
             await supabase.rpc('update_duel_stats', { user_id_param: updatedChallenge.receiver_id, win: true });
             await supabase.rpc('update_duel_stats', { user_id_param: updatedChallenge.sender_id, win: false });
+
+            // Send notification to loser about the loss and taunt
+            const { data: winner } = await supabase.from('users').select('username').eq('id', updatedChallenge.receiver_id).single();
+            await supabase.from('notifications').insert({
+              user_id: updatedChallenge.sender_id,
+              type: 'duel_result',
+              title: 'Duel Lost!',
+              content: `${winner?.username || 'Opponent'} won the duel! ${winnerTaunt ? `Taunt: "${winnerTaunt}"` : ''}`,
+              data: { challenge_id: id, winner_id: updatedChallenge.receiver_id }
+            });
           });
         } else {
           await awardXp(updatedChallenge.sender_id, 50);
@@ -2388,6 +2417,19 @@ async function startServer() {
           if (insertError) throw insertError;
           return newStats;
         } else {
+          // One-time reset for specific user if requested
+          if (stats.streak_days >= 30 && req.user.email?.toLowerCase() === 'kalerneil@gmail.com') {
+            const todayStr = format(new Date(), 'yyyy-MM-dd');
+            await supabase.from("user_stats").update({ 
+               streak_days: 1, 
+               last_login_date: todayStr,
+               streak_saver_active: 0 // Clear saver just in case it's interfering
+            }).eq("user_id", req.user.id);
+            stats.streak_days = 1;
+            stats.last_login_date = todayStr;
+            console.log(`[STREAK RESET] Target reset for ${req.user.email} applied.`);
+          }
+
           const lastLogin = stats.last_login_date;
           if (lastLogin !== today) {
             // Use parseISO for robust date parsing

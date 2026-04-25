@@ -628,10 +628,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
           
           setActiveDraftGame((prev: any) => {
             if (!prev) return null;
-            // Prevent state revert if we just updated locally
-            if (freshData.lastUpdate && prev.lastUpdate && freshData.lastUpdate < prev.lastUpdate) {
-              return prev;
-            }
+            // Removed strict lastUpdate check as it caused turn-sync issues for some users
             return {
               ...prev,
               ...freshData,
@@ -680,7 +677,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
           if (!isSender && !isReceiver) return;
 
           // Update local status with a re-fetch to get joined user data
-          if (eventType === 'UPDATE' || eventType === 'INSERT') {
+          if (eventType === 'INSERT' || eventType === 'UPDATE') {
             // Re-fetching is essential to get joined 'sender' and 'receiver' metadata
             // which is lost if we just use the raw record from the real-time payload.
             fetchCoreSocialData(true);
@@ -689,21 +686,21 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
             if (
               eventType === 'UPDATE' && 
               isSender && 
-              challenge.status === 'active' && 
-              oldRecord.status === 'pending' &&
-              challenge.type === 'budget_draft' &&
+              newRecord.status === 'active' && 
+              oldRecord?.status === 'pending' &&
+              newRecord.type === 'budget_draft' &&
               !activeDraftGame
             ) {
-              startDuel(String(challenge.id), challenge);
+              startDuel(String(newRecord.id), newRecord);
             }
             
             // If it was completed, refresh all data to see results
-            if (eventType === 'UPDATE' && challenge.status === 'completed') {
+            if (eventType === 'UPDATE' && newRecord.status === 'completed' && oldRecord?.status !== 'completed') {
                fetchSocialData();
                onRefresh();
             }
           } else if (eventType === 'DELETE') {
-            setChallenges((prev: any) => prev.filter((c: any) => String(c.id) === String(challenge.id)));
+            setChallenges((prev: any) => prev.filter((c: any) => String(c.id) !== String(challenge.id)));
           }
         }
       )
@@ -923,6 +920,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [challengeSelector, setChallengeSelector] = useState<{
     friendId: string;
     friendName: string;
+    selectedPreTaunt?: string;
   } | null>(null);
 
   const [tauntSelector, setTauntSelector] = useState<{
@@ -1321,7 +1319,18 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     }
   };
 
-  const createChallenge = async (friendId: string, type: Challenge['type'] = 'quiz') => {
+  const PRE_DUEL_TAUNTS = [
+    "Prepare to lose! 😈",
+    "I'm the king of Fundvora! 👑",
+    "Your budget is about to explode... 💥",
+    "Nice savings, would be a shame if... 💸",
+    "Is that your best shot? 🥱",
+    "You're in my world now. 🌍",
+    "Don't cry when I win. 😭",
+    "Calculated victory coming up. 🧮"
+  ];
+
+  const createChallenge = async (friendId: string, type: Challenge['type'] = 'quiz', preTaunt?: string) => {
     // Check daily duel limit
     const today = new Date().toISOString().split('T')[0];
     const isPremium = userStats?.is_premium === 1;
@@ -1376,6 +1385,8 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         }));
 
         quizData = {
+          senderId: user.id,
+          receiverId: friendId,
           incomeA,
           incomeB,
           expenses,
@@ -1395,7 +1406,10 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       await api.challenges.create({
         receiver_id: friendId,
         type,
-        quiz_data: quizData,
+        quiz_data: {
+          ...quizData,
+          sender_pre_taunt: preTaunt || "I'm ready! ⚡️"
+        },
         sender_score: senderScore
       });
       
@@ -1484,6 +1498,13 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     const myId = String(user.id);
     
     if (activeDraftGame.status === 'revealing' || activeDraftGame.status === 'finished') return;
+    
+    // Safety check: is it my turn?
+    const currentTurnId = String(activeDraftGame.turn || (isSender ? user.id : activeDraftGame.challenge.receiver_id));
+    if (currentTurnId !== String(user.id)) {
+      toast.error("Waiting for opponent...");
+      return;
+    }
 
     // Validate turn
     if (String(activeDraftGame.turn) !== myId && action.type !== 'call') {
@@ -1505,7 +1526,10 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       if (isSender) nextState.selectionsA.push(expense.id);
       else nextState.selectionsB.push(expense.id);
       
-      nextState.turn = isSender ? String(activeDraftGame.challenge.receiver_id) : String(activeDraftGame.challenge.sender_id);
+      const sId = String(activeDraftGame.challenge.sender_id);
+      const rId = String(activeDraftGame.challenge.receiver_id);
+      nextState.turn = isSender ? rId : sId;
+      nextState.lastUpdate = Date.now();
       nextState.turnCount += 1;
     } else if (action.type === 'steal') {
       if ((isSender && nextState.stolenA) || (!isSender && nextState.stolenB)) {
@@ -2468,9 +2492,29 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               </button>
             </div>
 
+            <div className="mb-6">
+              <p className="text-[10px] font-bold text-muted-text uppercase tracking-widest mb-3">Pick a Pre-Duel Taunt</p>
+              <div className="flex flex-wrap gap-2">
+                {PRE_DUEL_TAUNTS.map(taunt => (
+                  <button
+                    key={taunt}
+                    onClick={() => setChallengeSelector(prev => ({ ...prev, selectedPreTaunt: taunt }))}
+                    className={cn(
+                      "px-3 py-1.5 rounded-full text-[10px] font-bold transition-all border",
+                      challengeSelector.selectedPreTaunt === taunt
+                        ? "bg-gold border-gold text-navy-900"
+                        : "bg-white/5 border-white/10 text-muted-text hover:border-white/20"
+                    )}
+                  >
+                    {taunt}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <button
-                onClick={() => createChallenge(challengeSelector.friendId, 'quiz')}
+                onClick={() => createChallenge(challengeSelector.friendId, 'quiz', challengeSelector.selectedPreTaunt)}
                 className="p-6 rounded-2xl bg-main-text/5 border border-main-text/10 hover:border-gold/50 transition-all text-left group"
               >
                 <Brain className="text-gold mb-4" size={32} />
@@ -2479,7 +2523,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               </button>
 
               <button
-                onClick={() => createChallenge(challengeSelector.friendId, 'budget_draft')}
+                onClick={() => createChallenge(challengeSelector.friendId, 'budget_draft', challengeSelector.selectedPreTaunt)}
                 className="p-6 rounded-2xl bg-main-text/5 border border-main-text/10 hover:border-gold/50 transition-all text-left group"
               >
                 <TrendingUp className="text-emerald-400 mb-4" size={32} />
@@ -2506,7 +2550,17 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                 <h3 className="text-3xl font-display font-bold text-main-text pb-1">Expense Claim Duel</h3>
                 <div className="flex items-center gap-3">
                   <span className="px-3 py-1 bg-gold/10 text-gold text-[10px] font-bold uppercase rounded-full">Phase: {activeDraftGame.status}</span>
-                  <p className="text-muted-text text-sm">Drafting items for your monthly budget</p>
+                  <div className="group relative">
+                    <p className="text-muted-text text-sm cursor-help hover:text-gold transition-colors underline decoration-dotted">How to win? ℹ️</p>
+                    <div className="absolute top-8 left-0 w-64 p-4 bg-navy-900 border border-white/10 rounded-2xl shadow-2xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all z-50 text-[10px] space-y-2 leading-relaxed">
+                      <p className="font-bold text-gold uppercase tracking-widest">Goal:</p>
+                      <p>Claim expenses to build a high-value budget while staying UNDER your hidden monthly income.</p>
+                      <p className="font-bold text-gold uppercase tracking-widest">Turn based:</p>
+                      <p>You and your opponent take turns claiming items from the shared pool.</p>
+                      <p className="font-bold text-gold uppercase tracking-widest">Strategy:</p>
+                      <p>Items have "true costs" (revealed at the end). At Turn 6, use CALL to guess if your opponent is over-budget for bonus points!</p>
+                    </div>
+                  </div>
                 </div>
               </div>
               
@@ -2648,23 +2702,36 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                     </div>
 
                     <div className="space-y-4">
-                      <h4 className="text-xs font-bold text-muted-text uppercase tracking-wider">Strategy Tools</h4>
-                      <div className="grid grid-cols-2 gap-3">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-xs font-bold text-muted-text uppercase tracking-wider">Strategy Tools</h4>
+                        <button 
+                          onClick={() => fetchCoreSocialData(true)}
+                          className="flex items-center gap-1 text-[8px] font-bold text-gold hover:text-white transition-colors"
+                        >
+                          <RefreshCw size={10} /> REFRESH SYNC
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 relative">
+                        {activeDraftGame.turnCount < 6 && (
+                          <div className="absolute inset-0 z-10 bg-main-bg/80 backdrop-blur-[1px] flex items-center justify-center rounded-2xl">
+                             <p className="text-[9px] font-bold text-gold uppercase tracking-[0.2em] animate-pulse">Unlocks Turn 6</p>
+                          </div>
+                        )}
                         <button
-                          disabled={activeDraftGame.isSender ? activeDraftGame.callA : activeDraftGame.callB}
+                          disabled={activeDraftGame.turnCount < 6 || (activeDraftGame.isSender ? activeDraftGame.callA : activeDraftGame.callB)}
                           onClick={() => handleDraftAction({ type: 'call', guess: 'over' })}
                           className="flex flex-col items-center justify-center gap-2 p-4 rounded-2xl bg-red-500/10 border border-red-500/20 hover:bg-red-500/20 transition-all group disabled:opacity-30"
                         >
                           <TrendingUp size={20} className="text-red-400 group-hover:scale-110 transition-transform" />
-                          <span className="text-[10px] font-bold text-red-200">CALL OVER</span>
+                          <span className="text-[10px] font-bold text-red-200 uppercase tracking-widest leading-none">THEY'RE OVER</span>
                         </button>
                         <button
-                          disabled={activeDraftGame.isSender ? activeDraftGame.callA : activeDraftGame.callB}
+                          disabled={activeDraftGame.turnCount < 6 || (activeDraftGame.isSender ? activeDraftGame.callA : activeDraftGame.callB)}
                           onClick={() => handleDraftAction({ type: 'call', guess: 'under' })}
                           className="flex flex-col items-center justify-center gap-2 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500/20 transition-all group disabled:opacity-30"
                         >
                           <TrendingDown size={20} className="text-emerald-400 group-hover:scale-110 transition-transform" />
-                          <span className="text-[10px] font-bold text-emerald-200">CALL UNDER</span>
+                          <span className="text-[10px] font-bold text-emerald-200 uppercase tracking-widest leading-none">THEY'RE UNDER</span>
                         </button>
                       </div>
                       <p className="text-[10px] text-muted-text text-center italic">Bet on whether your opponent is currently over their budget!</p>
@@ -3882,9 +3949,17 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                   const myScore = isSender ? challenge.sender_score : challenge.receiver_score;
                   const hasFinishedPart = myScore !== null && myScore !== undefined;
 
+                  let preTaunt = '';
+                  try {
+                    const qData = typeof challenge.quiz_data === 'string' 
+                      ? JSON.parse(challenge.quiz_data || '{}') 
+                      : (challenge.quiz_data || {});
+                    preTaunt = qData.sender_pre_taunt || '';
+                  } catch (e) {}
+
                   return (
                     <div key={challenge.id} className="p-4 bg-white/5 rounded-2xl border border-white/10 group hover:border-gold/30 transition-all">
-                      <div className="flex items-center gap-3 mb-4">
+                      <div className="flex items-center gap-3 mb-3">
                         <UserAvatar user={opponent} size="sm" />
                         <div className="min-w-0">
                           <p className="text-main-text font-bold truncate">
@@ -3895,6 +3970,14 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                           </p>
                         </div>
                       </div>
+                      
+                      {preTaunt && !hasFinishedPart && (
+                        <div className="mb-4 p-2 bg-gold/10 border border-gold/20 rounded-xl relative">
+                          <div className="absolute -top-1.5 -left-1 text-[8px] bg-gold text-navy-900 px-1 rounded font-black italic">TAUNT</div>
+                          <p className="text-[10px] font-medium text-gold italic leading-tight">"{preTaunt}"</p>
+                        </div>
+                      )}
+
                       <div className="flex items-center gap-2">
                         {challenge.status === 'active' || (challenge.status === 'pending' && !isIncoming) ? (
                           <div className="flex-1 space-y-2">

@@ -208,10 +208,13 @@ export default function App() {
 
   useEffect(() => {
     // Check if we should show onboarding
-    if (!loading && !fetchError && user && transactions.length === 0 && hasAttemptedFetch) {
-      const skipped = localStorage.getItem('fundvora_onboarding_skipped') === 'true';
-      const completed = localStorage.getItem('fundvora_onboarding_completed') === 'true';
-      if (!skipped && !completed) {
+    if (!loading && !fetchError && user && hasAttemptedFetch) {
+      const storageKey = `fundvora_onboarding_new_${user.id}`;
+      const skipped = localStorage.getItem(storageKey) === 'true';
+      const completedLocalStorage = localStorage.getItem('fundvora_onboarding_completed') === 'true';
+      const hasTransactions = (transactions.length > 0) || (userStats?.transactions_logged > 0);
+      
+      if (!skipped && !completedLocalStorage && !hasTransactions) {
         setShowOnboarding(true);
       }
     }
@@ -236,7 +239,10 @@ export default function App() {
   };
 
   const handleOnboardingSkip = () => {
-    localStorage.setItem('fundvora_onboarding_skipped', 'true');
+    if (user) {
+      const storageKey = `fundvora_onboarding_new_${user.id}`;
+      localStorage.setItem(storageKey, 'true');
+    }
     setShowOnboarding(false);
   };
 
@@ -702,14 +708,14 @@ function InitialBalanceModal({
             Get Started
             <ArrowUpRight size={24} />
           </button>
-        </div>
 
-        <button 
-          onClick={onSkip}
-          className="absolute bottom-6 right-8 text-[10px] font-bold text-muted-text uppercase tracking-widest hover:text-white transition-colors p-2"
-        >
-          I'll do this later
-        </button>
+          <button 
+            onClick={onSkip}
+            className="w-full py-3 text-[10px] font-bold text-muted-text uppercase tracking-widest hover:text-white transition-colors"
+          >
+            I'll do this later
+          </button>
+        </div>
       </motion.div>
     </div>
   );

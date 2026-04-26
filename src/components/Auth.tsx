@@ -196,6 +196,9 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
         return;
       }
 
+      if (formData.currency) {
+        localStorage.setItem('fundvora_currency', formData.currency);
+      }
       onAuthSuccess(res.user, res.token);
     } catch (err: any) {
       let msg = err.message || 'Authentication failed';

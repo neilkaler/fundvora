@@ -306,19 +306,21 @@ export const api = {
       });
       return handleResponse(res);
     },
-    trackTool: async (): Promise<void> => {
-      if (isSupabaseConfigured) return supabaseService.userStats.trackTool();
+    trackTool: async (toolName?: string): Promise<void> => {
+      if (isSupabaseConfigured) return (supabaseService.userStats as any).trackTool(toolName);
       const res = await safeFetch(`${API_BASE}/user-stats/track-tool`, {
         method: "POST",
         headers: getHeaders(true),
+        body: toolName ? JSON.stringify({ tool_name: toolName }) : undefined
       });
       return handleResponse(res);
     },
-    trackCalculator: async (): Promise<void> => {
-      if (isSupabaseConfigured) return supabaseService.userStats.trackCalculator();
+    trackCalculator: async (calculatorName?: string): Promise<void> => {
+      if (isSupabaseConfigured) return (supabaseService.userStats as any).trackCalculator(calculatorName);
       const res = await safeFetch(`${API_BASE}/user-stats/track-calculator`, {
         method: "POST",
         headers: getHeaders(true),
+        body: calculatorName ? JSON.stringify({ calculator_name: calculatorName }) : undefined
       });
       return handleResponse(res);
     },

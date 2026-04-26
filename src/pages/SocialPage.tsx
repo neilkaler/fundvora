@@ -920,7 +920,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [challengeSelector, setChallengeSelector] = useState<{
     friendId: string;
     friendName: string;
-    selectedPreTaunt?: string;
   } | null>(null);
 
   const [tauntSelector, setTauntSelector] = useState<{
@@ -1319,18 +1318,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     }
   };
 
-  const PRE_DUEL_TAUNTS = [
-    "Prepare to lose! 😈",
-    "I'm the king of Fundvora! 👑",
-    "Your budget is about to explode... 💥",
-    "Nice savings, would be a shame if... 💸",
-    "Is that your best shot? 🥱",
-    "You're in my world now. 🌍",
-    "Don't cry when I win. 😭",
-    "Calculated victory coming up. 🧮"
-  ];
-
-  const createChallenge = async (friendId: string, type: Challenge['type'] = 'quiz', preTaunt?: string) => {
+  const createChallenge = async (friendId: string, type: Challenge['type'] = 'quiz') => {
     // Check daily duel limit
     const today = new Date().toISOString().split('T')[0];
     const isPremium = userStats?.is_premium === 1;
@@ -1406,10 +1394,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       await api.challenges.create({
         receiver_id: friendId,
         type,
-        quiz_data: {
-          ...quizData,
-          sender_pre_taunt: preTaunt || "I'm ready! ⚡️"
-        },
+        quiz_data: quizData,
         sender_score: senderScore
       });
       
@@ -1570,6 +1555,12 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
 
       if (isSender) nextState.callA = { guess: action.guess, result };
       else nextState.callB = { guess: action.guess, result };
+
+      // FORCE END if both have called
+      if (nextState.callA && nextState.callB) {
+        nextState.status = 'finished';
+      }
+
       toast.success(`You called it! ${result === 'right' ? 'Spot on!' : 'Ouch, wrong guess.'}`);
     }
 
@@ -2492,29 +2483,9 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               </button>
             </div>
 
-            <div className="mb-6">
-              <p className="text-[10px] font-bold text-muted-text uppercase tracking-widest mb-3">Pick a Pre-Duel Taunt</p>
-              <div className="flex flex-wrap gap-2">
-                {PRE_DUEL_TAUNTS.map(taunt => (
-                  <button
-                    key={taunt}
-                    onClick={() => setChallengeSelector(prev => ({ ...prev, selectedPreTaunt: taunt }))}
-                    className={cn(
-                      "px-3 py-1.5 rounded-full text-[10px] font-bold transition-all border",
-                      challengeSelector.selectedPreTaunt === taunt
-                        ? "bg-gold border-gold text-navy-900"
-                        : "bg-white/5 border-white/10 text-muted-text hover:border-white/20"
-                    )}
-                  >
-                    {taunt}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <button
-                onClick={() => createChallenge(challengeSelector.friendId, 'quiz', challengeSelector.selectedPreTaunt)}
+                onClick={() => createChallenge(challengeSelector.friendId, 'quiz')}
                 className="p-6 rounded-2xl bg-main-text/5 border border-main-text/10 hover:border-gold/50 transition-all text-left group"
               >
                 <Brain className="text-gold mb-4" size={32} />
@@ -2523,7 +2494,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               </button>
 
               <button
-                onClick={() => createChallenge(challengeSelector.friendId, 'budget_draft', challengeSelector.selectedPreTaunt)}
+                onClick={() => createChallenge(challengeSelector.friendId, 'budget_draft')}
                 className="p-6 rounded-2xl bg-main-text/5 border border-main-text/10 hover:border-gold/50 transition-all text-left group"
               >
                 <TrendingUp className="text-emerald-400 mb-4" size={32} />
@@ -3056,9 +3027,9 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                   <div className="w-full space-y-4">
                     <div className="grid grid-cols-3 gap-2">
                       <div className="p-3 bg-white/5 rounded-2xl border border-white/10 flex flex-col items-center">
-                        <p className="text-[7px] font-bold text-muted-text uppercase tracking-widest mb-1">XP Power</p>
+                        <p className="text-[7px] font-bold text-muted-text uppercase tracking-widest mb-1">XP</p>
                         <div className="flex items-center gap-1">
-                          <Zap className="text-purple-400" size={12} />
+                          <Zap className="text-gold" size={12} />
                           <span className="text-base font-display font-bold text-main-text">{(selectedUserProfile as any).xp?.toLocaleString() || 0}</span>
                         </div>
                       </div>
@@ -3498,8 +3469,8 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
 
                       <div className="flex items-center gap-10">
                         <div className="hidden sm:block text-right">
-                          <span className="block text-[10px] font-bold text-muted-text uppercase tracking-widest mb-1">XP Power</span>
-                          <span className="text-lg font-display font-bold text-purple-400">{player.xp?.toLocaleString()} XP</span>
+                          <span className="block text-[10px] font-bold text-muted-text uppercase tracking-widest mb-1">XP</span>
+                          <span className="text-lg font-display font-bold text-gold">{player.xp?.toLocaleString()} XP</span>
                         </div>
                         <div className="p-4 px-8 rounded-3xl bg-blue-400/10 border border-blue-400/20 flex flex-col items-center min-w-[120px]">
                           <div className="flex items-center gap-3">
@@ -3947,7 +3918,14 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                   const isIncoming = !isSender && challenge.status === 'pending';
                   const opponent = isSender ? challenge.receiver : challenge.sender;
                   const myScore = isSender ? challenge.sender_score : challenge.receiver_score;
+                  const opponentScore = isSender ? challenge.receiver_score : challenge.sender_score;
                   const hasFinishedPart = myScore !== null && myScore !== undefined;
+                  const isOpponentFinished = opponentScore !== null && opponentScore !== undefined;
+                  
+                  // If both finished, it shouldn't be in "Active/Pending" anymore
+                  if (hasFinishedPart && isOpponentFinished) {
+                    return null; 
+                  }
 
                   let preTaunt = '';
                   try {

@@ -231,8 +231,7 @@ export const supabaseService = {
             id: authData.user.id,
             username: data.username,
             display_name: data.display_name || data.username,
-            email: data.email,
-            user_type: 'regular'
+            email: data.email
           });
 
         if (insertError && !insertError.message.includes('already exists')) {
@@ -644,6 +643,13 @@ export const supabaseService = {
           .single();
         if (error) handleSupabaseError(error);
 
+        // Award XP for logging a transaction
+        try {
+          await supabaseService.userStats.incrementXP(10);
+        } catch (xpErr) {
+          console.warn('Failed to award XP for transaction:', xpErr);
+        }
+
         // Update activity tracking
         try {
           await supabaseService.userStats.get(); // This will trigger check-in logic if needed
@@ -813,17 +819,10 @@ export const supabaseService = {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error("Session expired. Please log in again.");
         
-        // console.log('[Supabase] Fetching user stats for:', user.id);
+        // Fetch stats without the problematic join
         const { data, error } = await supabase
           .from('user_stats')
-          .select(`
-            *,
-            user:users!user_id (
-              current_avatar,
-              current_frame,
-              current_title
-            )
-          `)
+          .select('*')
           .eq('user_id', user.id)
           .single();
         
@@ -946,9 +945,10 @@ export const supabaseService = {
             console.log('Restored streak from metadata fallback:', newStreak);
           }
 
-          // SPECIAL RECOVERY: If the user is the owner and their streak still looks reset, restore it
-          if (user.email === 'kalerneil@gmail.com' && (newStreak <= 1)) {
-            newStreak = 30;
+          // SPECIAL RECOVERY: Resetting streak to 1 if it was stuck at 30
+          if (user.email === 'kalerneil@gmail.com' && (newStreak === 30)) {
+             newStreak = 1;
+             console.log('[STREAK RESET] Manually resetting streak from 30 to 1 for owner.');
           }
 
           if (!lastActive) {
@@ -1029,40 +1029,43 @@ export const supabaseService = {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error("Session expired. Please log in again.");
         
-        // Critical: Always fetch fresh stats from DB (not cache/localStorage) right before incrementing
+        // Fetch current stats with retry logic
         const { data: stats, error: fetchError } = await supabase
           .from('user_stats')
-          .select('xp')
+          .select('xp, xp_boost_expires_at')
           .eq('user_id', user.id)
           .single();
         
         if (fetchError && fetchError.code !== 'PGRST116') handleSupabaseError(fetchError);
         
+        let multiplier = 1;
+        if (stats?.xp_boost_expires_at && new Date(stats.xp_boost_expires_at) > new Date()) {
+          multiplier = 2;
+        }
+
+        const finalAmount = amount * multiplier;
         const currentXp = stats?.xp || 0;
-        const newXp = currentXp + amount;
+        const newXp = currentXp + finalAmount;
         
-        // console.log(`[Supabase] Incrementing XP for ${user.id}: ${currentXp} -> ${newXp}`);
-        
+        console.log(`[Supabase] Awarding ${finalAmount} XP to ${user.id}. Total: ${newXp}`);
+
         const { data, error } = await supabase
           .from('user_stats')
-          .upsert({ user_id: user.id, xp: newXp }, { onConflict: 'user_id' })
+          .upsert({ user_id: user.id, xp: newXp, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
           .select()
           .single();
         
         if (error) handleSupabaseError(error);
 
-        // SYNC: Also update the users table to keep social discovery in sync
+        // SYNC: Also update the users table 
         try {
-          await supabase
-            .from('users')
-            .update({ xp: newXp })
-            .eq('id', user.id);
+          await supabase.from('users').update({ xp: newXp }).eq('id', user.id);
         } catch (syncErr) {
           console.warn('[Supabase] Failed to sync XP to users table:', syncErr);
         }
         
         return data as UserStats;
-      }, 5, 500); // 5 retries with 500ms base delay
+      }, 5, 500);
     },
     update: async (stats: Partial<UserStats>): Promise<UserStats> => {
       return withRetry(async () => {
@@ -1148,6 +1151,7 @@ export const supabaseService = {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return;
         const stats = await supabaseService.userStats.get();
+        await supabaseService.userStats.incrementXP(5);
         await supabaseService.userStats.update({ tools_used_count: (stats.tools_used_count || 0) + 1 });
       });
     },
@@ -1156,6 +1160,7 @@ export const supabaseService = {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return;
         const stats = await supabaseService.userStats.get();
+        await supabaseService.userStats.incrementXP(5);
         await supabaseService.userStats.update({ calculators_used_count: (stats.calculators_used_count || 0) + 1 });
       });
     },
@@ -1164,6 +1169,7 @@ export const supabaseService = {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return;
         const stats = await supabaseService.userStats.get();
+        await supabaseService.userStats.incrementXP(5);
         await supabaseService.userStats.update({ insights_viewed_count: (stats.insights_viewed_count || 0) + 1 });
       });
     },
@@ -1605,35 +1611,41 @@ export const supabaseService = {
     },
     getGlobalLeaderboard: async (): Promise<any[]> => {
       return withRetry(async () => {
-        const { data, error } = await supabase
+        // Fetch stats first
+        const { data: statsData, error: statsError } = await supabase
           .from('user_stats')
-          .select(`
-            user_id,
-            duel_wins,
-            xp,
-            user:users!user_id(
-              username,
-              display_name,
-              current_title,
-              current_avatar,
-              current_frame
-            )
-          `)
+          .select('user_id, duel_wins, xp')
           .order('duel_wins', { ascending: false })
           .limit(100);
         
-        if (error) handleSupabaseError(error);
+        if (statsError) handleSupabaseError(statsError);
+        if (!statsData || statsData.length === 0) return [];
+
+        // Fetch user profiles separately to avoid relation errors
+        const userIds = statsData.map(s => s.user_id);
+        const { data: usersData } = await supabase
+          .from('users')
+          .select('id, username, display_name, current_title, current_avatar, current_frame')
+          .in('id', userIds);
         
-        return (data || []).map((item: any) => ({
-          id: item.user_id,
-          username: item.user?.username || 'user',
-          display_name: item.user?.display_name,
-          current_avatar: item.user?.current_avatar || '🦁',
-          current_frame: item.user?.current_frame || 'Bronze Ring',
-          current_title: item.user?.current_title || 'Newcomer',
-          duel_wins: item.duel_wins || 0,
-          xp: item.xp || 0
-        }));
+        const usersMap = (usersData || []).reduce((acc: any, user: any) => {
+          acc[user.id] = user;
+          return acc;
+        }, {});
+
+        return statsData.map((item: any) => {
+          const user = usersMap[item.user_id];
+          return {
+            id: item.user_id,
+            username: user?.username || 'user',
+            display_name: user?.display_name,
+            current_avatar: user?.current_avatar || '🦁',
+            current_frame: user?.current_frame || 'Bronze Ring',
+            current_title: user?.current_title || 'Newcomer',
+            xp: item.xp || 0,
+            duel_wins: item.duel_wins || 0
+          };
+        });
       });
     },
     claimWeeklyChallengeXP: async (challengeId: number, week: number, year: number, xp: number): Promise<void> => {
@@ -2021,9 +2033,6 @@ export const supabaseService = {
           .eq('id', crew_id);
         
         if (error) handleSupabaseError(error);
-
-        // 7. Reset user type
-        await supabase.from('users').update({ user_type: 'regular' }).eq('id', user.id);
       });
     },
     getMyCrew: async (): Promise<any> => {
@@ -2552,9 +2561,6 @@ export const supabaseService = {
           .eq('user_id', userId);
         
         if (error) handleSupabaseError(error);
-        
-        // Update user type
-        await supabase.from('users').update({ user_type: 'crew_user' }).eq('id', userId);
       });
     },
     declineJoinRequest: async (crewId: string, userId: string): Promise<void> => {
@@ -2587,8 +2593,7 @@ export const supabaseService = {
         }
 
         if (status === 'accepted') {
-          // Update user type
-          await supabase.from('users').update({ user_type: 'crew_user' }).eq('id', user.id);
+          // Joined successfully
         }
       });
     },
@@ -2656,7 +2661,7 @@ export const supabaseService = {
         // 7. Reset user type
         const { data: { user } } = await supabase.auth.getUser();
         if (user) {
-          await supabase.from('users').update({ user_type: 'regular' }).eq('id', user.id);
+          // Crew deleted
         }
       });
     },

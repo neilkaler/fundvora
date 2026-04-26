@@ -72,7 +72,7 @@ const ShopItemComponent = React.memo(({
       requirementText = 'Response < 1s';
     }
   } else {
-    meetsRequirement = (userStats?.xp || 0) >= (item.min_xp_required || 0);
+    meetsRequirement = item.type === 'taunt' || (userStats?.xp || 0) >= (item.min_xp_required || 0);
     requirementText = item.min_xp_required && item.min_xp_required > 0 
       ? `Requires ${item.min_xp_required} XP`
       : '';
@@ -123,7 +123,7 @@ const ShopItemComponent = React.memo(({
             {itemIcon}
           </div>
         )}
-        {!meetsRequirement && !isOwned && item.type !== 'frame' && (
+        {!meetsRequirement && !isOwned && item.type !== 'frame' && item.type !== 'taunt' && (
           <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4 text-center">
             <div className="bg-black/60 px-3 py-1.5 rounded-full border border-white/10 flex items-center gap-2">
               <Lock size={14} className="text-white/60" />
@@ -591,7 +591,7 @@ export default function XPShop({ userStats, onUpdateStats }: XPShopProps) {
           </>
         ) : activeTab === 'taunts' ? (
           <>
-            {['Post Win Taunt', 'Pre Duel Trash Talk', 'Streak Flex Taunt', 'Funny / Ironic Taunt'].map(category => (
+            {['Post Win Taunt', 'Funny / Ironic Taunt'].map(category => (
               <section key={category} className="space-y-6">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-main-text/10 flex items-center justify-center text-main-text border border-white/10">

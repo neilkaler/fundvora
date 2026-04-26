@@ -627,7 +627,7 @@ function InitialBalanceModal({
 }) {
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState('Initial Balance');
-  const currency = userStats?.currency || '$';
+  const currency = userStats?.currency || localStorage.getItem('fundvora_currency') || '$';
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">

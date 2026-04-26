@@ -9,7 +9,6 @@ export interface User {
   streak_days?: number;
   xp?: number;
   crew?: { name: string; tag: string; badge_url?: string } | null;
-  user_type?: 'regular' | 'crew_user';
   duel_wins?: number;
   rank?: number;
 }

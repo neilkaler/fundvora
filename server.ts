@@ -59,13 +59,13 @@ const SHOP_ITEMS = [
   { name: '2x XP Boost (24h)', price: 300, image_url: '⚡', type: 'consumable', min_xp_required: 0, description: 'Earn double XP for all activities for 24 hours.' },
 
   // Taunts
-  { name: 'Better Luck', price: 50, image_url: 'Better luck next time! 💸', type: 'taunt', min_xp_required: 0, description: 'A polite way to rub it in.' },
-  { name: 'Is That All', price: 100, image_url: 'Is that all you\'ve got? 📉', type: 'taunt', min_xp_required: 50, description: 'Question their financial prowess.' },
-  { name: 'Dominance', price: 200, image_url: 'Financial dominance! 🦁', type: 'taunt', min_xp_required: 150, description: 'Let them know who the king is.' },
-  { name: 'Checkmate', price: 350, image_url: 'Checkmate, saver! ♟️', type: 'taunt', min_xp_required: 300, description: 'For the strategic winners.' },
-  { name: 'Moonbound', price: 500, image_url: 'To the moon! 🚀', type: 'taunt', min_xp_required: 500, description: 'Celebrate your astronomical gains.' },
-  { name: 'In The Red', price: 750, image_url: 'You\'re in the red! 🔴', type: 'taunt', min_xp_required: 750, description: 'Point out their losses.' },
-  { name: 'Green Candles', price: 1000, image_url: 'Green candles only! 🕯️', type: 'taunt', min_xp_required: 1000, description: 'The ultimate bullish taunt.' },
+  { name: 'Better Luck', price: 50, image_url: 'Better luck next time! 💸', type: 'taunt', min_xp_required: 0, description: 'Post Win Taunt' },
+  { name: 'Dominance', price: 200, image_url: 'Financial dominance! 🦁', type: 'taunt', min_xp_required: 0, description: 'Post Win Taunt' },
+  { name: 'Checkmate', price: 350, image_url: 'Checkmate, saver! ♟️', type: 'taunt', min_xp_required: 0, description: 'Post Win Taunt' },
+  { name: 'Moonbound', price: 500, image_url: 'To the moon! 🚀', type: 'taunt', min_xp_required: 0, description: 'Post Win Taunt' },
+  { name: 'Funny Money', price: 150, image_url: 'Is it even real? 🤡', type: 'taunt', min_xp_required: 0, description: 'Funny / Ironic Taunt' },
+  { name: 'Salty Saver', price: 250, image_url: 'Stay salty! 🧂', type: 'taunt', min_xp_required: 0, description: 'Funny / Ironic Taunt' },
+  { name: 'Green Candles', price: 1000, image_url: 'Green candles only! 🕯️', type: 'taunt', min_xp_required: 0, description: 'Post Win Taunt' },
 
   // Frames - Achievement Based
   { name: 'Duelist Ring', price: 0, image_url: 'Duelist Ring', type: 'frame', min_xp_required: 0, description: 'Earned for completing 10 duel wins' },
@@ -232,7 +232,7 @@ async function startServer() {
       // Verify user still exists in DB
       const { data: user, error } = await supabase
         .from("users")
-        .select("id, email, username, display_name, user_type")
+        .select("id, email, username, display_name")
         .eq("id", decoded.id)
         .single();
 
@@ -265,13 +265,50 @@ async function startServer() {
         // Map Supabase user to our local user record
         const { data: user, error } = await supabase
           .from("users")
-          .select("id, email, username, display_name, user_type")
-          .eq("email", sbUser.email)
+          .select("id, email, username, display_name")
+          .eq("id", sbUser.id)
           .single();
 
         if (error || !user) {
-          // If user exists in Supabase but not in our 'users' table, they might need to be synced
-          // For now, just return unauthorized
+          // If user exists in Supabase but not in our 'users' table, try to auto-sync
+          try {
+            console.log(`Auth: Auto-syncing missing user record for ${sbUser.email}`);
+            const username = sbUser.user_metadata?.username || sbUser.email?.split('@')[0] || `user_${sbUser.id.substring(0, 8)}`;
+            const display_name = sbUser.user_metadata?.display_name || username;
+            
+            const { data: newUser, error: syncError } = await supabase
+              .from("users")
+              .insert({
+                id: sbUser.id,
+                email: sbUser.email,
+                username: username,
+                display_name: display_name
+              })
+              .select("id, email, username, display_name")
+              .single();
+
+            if (!syncError && newUser) {
+              req.user = { ...newUser };
+              return next();
+            }
+            
+            console.error("Auth: Failed to auto-sync user:", syncError?.message);
+          } catch (syncCatch) {
+            console.error("Auth: Exception during user sync:", syncCatch);
+          }
+
+          // If we're trying to delete the account, allow it through even if the user record is missing
+          // so the user can finish the combined deletion process (cleaning up any orphaned auth record)
+          if (req.path === '/api/user/delete-account' || req.path === '/api/auth/logout') {
+            req.user = { 
+              id: sbUser.id, 
+              email: sbUser.email || (sbUser as any).email,
+              username: (sbUser as any).user_metadata?.username || 'deleted_user'
+            };
+            return next();
+          }
+          
+          // If still missing and not a delete request, return the sync error
           return res.status(401).json({ error: "User account not synced. Please log in again." });
         }
 
@@ -325,7 +362,7 @@ async function startServer() {
   };
 
   // Helper to award XP with boost check
-  const awardXp = async (userId: string, amount: number) => {
+  const awardXp = async (userId: string, amount: number, reason: string = 'activity') => {
     try {
       await withRetry(async () => {
         const { data: stats, error: fetchError } = await supabase
@@ -347,13 +384,14 @@ async function startServer() {
         const finalAmount = amount * multiplier;
         const newXp = (stats?.xp || 0) + finalAmount;
         
+        console.log(`[awardXp] Awarding ${finalAmount} XP to ${userId} (Reason: ${reason}). Total: ${newXp}`);
+
         // Use upsert to avoid duplicate key errors
         const { error: upsertError } = await supabase
           .from("user_stats")
           .upsert({ 
             user_id: userId, 
-            xp: newXp,
-            last_login_date: format(new Date(), 'yyyy-MM-dd')
+            xp: newXp
           }, { onConflict: 'user_id' });
 
         if (upsertError) {
@@ -523,7 +561,7 @@ async function startServer() {
   });
 
   app.post("/api/auth/signup", checkSupabase, async (req, res) => {
-    const { email, username, password, display_name, referral_code } = req.body;
+    const { email, username, password, display_name, currency, referral_code } = req.body;
     try {
       const hashedPassword = await bcrypt.hash(password, 10);
       
@@ -551,6 +589,7 @@ async function startServer() {
           last_login_date: new Date().toISOString().split('T')[0],
           streak_days: 1,
           xp: 100,
+          currency: currency || '$',
           duel_wins: 0,
           spending_freeze_completed: 0,
           transactions_logged: 0,
@@ -606,7 +645,7 @@ async function startServer() {
     const { email, password } = req.body;
     const { data: user, error } = await supabase
       .from("users")
-      .select("id, email, username, display_name, password, user_type")
+      .select("id, email, username, display_name, password")
       .eq("email", email)
       .single();
 
@@ -631,8 +670,7 @@ async function startServer() {
       current_title: stats?.current_title || 'Member',
       streak_days: stats?.streak_days || 0,
       duel_wins: stats?.duel_wins || 0,
-      xp: stats?.xp || 0,
-      user_type: user.user_type
+      xp: stats?.xp || 0
     } });
   });
 
@@ -640,7 +678,7 @@ async function startServer() {
     try {
       const { data: user, error } = await supabase
         .from("users")
-        .select("id, email, username, display_name, user_type")
+        .select("id, email, username, display_name")
         .eq("id", req.user.id)
         .single();
       
@@ -701,14 +739,16 @@ async function startServer() {
     const userId = req.user.id;
 
     try {
-      // 1. Verify password
+      // 1. Verify password if record exists
       const { data: userRecord } = await supabase
         .from("users")
         .select("password")
         .eq("id", userId)
-        .single();
+        .maybeSingle();
 
-      if (!userRecord || !(await bcrypt.compare(password, userRecord.password))) {
+      // Only check password if the user has one stored in our DB
+      // (Social login users might not have one, and orphaned auth accounts might have missing users records)
+      if (userRecord?.password && !(await bcrypt.compare(password, userRecord.password))) {
         return res.status(401).json({ error: "Invalid password." });
       }
 
@@ -804,6 +844,10 @@ async function startServer() {
           .single();
 
         if (error) throw error;
+
+        // Award XP for logging a transaction
+        await awardXp(req.user.id, 10, 'logged transaction');
+
         return data;
       });
 
@@ -1491,12 +1535,6 @@ async function startServer() {
 
         if (memberError) throw memberError;
 
-        // Update user type to crew_user
-        await supabase
-          .from("users")
-          .update({ user_type: 'crew_user' })
-          .eq("id", req.user.id);
-
         return newCrew;
       });
 
@@ -1517,12 +1555,6 @@ async function startServer() {
           .eq("user_id", req.user.id);
         
         if (error) throw error;
-
-        // Reset user type to regular
-        await supabase
-          .from("users")
-          .update({ user_type: 'regular' })
-          .eq("id", req.user.id);
       });
       res.json({ success: true });
     } catch (err: any) {
@@ -1697,12 +1729,6 @@ async function startServer() {
           .eq("id", req.params.id)
           .eq("user_id", req.user.id);
         if (error) throw error;
-
-        // Update user type to crew_user
-        await supabase
-          .from("users")
-          .update({ user_type: 'crew_user' })
-          .eq("id", req.user.id);
       } else {
         await supabase
           .from("crew_members")
@@ -1878,7 +1904,7 @@ async function startServer() {
         if (error) throw error;
 
         // Update user type
-        await supabase.from("users").update({ user_type: 'crew_user' }).eq("id", req.user.id);
+        await supabase.from("users").update({ display_name: req.user.display_name }).eq("id", req.user.id);
       });
 
       res.json({ success: true });
@@ -2417,20 +2443,14 @@ async function startServer() {
           if (insertError) throw insertError;
           return newStats;
         } else {
-          // One-time reset for specific user if requested
-          if (stats.streak_days >= 30 && req.user.email?.toLowerCase() === 'kalerneil@gmail.com') {
-            const todayStr = format(new Date(), 'yyyy-MM-dd');
-            await supabase.from("user_stats").update({ 
-               streak_days: 1, 
-               last_login_date: todayStr,
-               streak_saver_active: 0 // Clear saver just in case it's interfering
-            }).eq("user_id", req.user.id);
-            stats.streak_days = 1;
-            stats.last_login_date = todayStr;
-            console.log(`[STREAK RESET] Target reset for ${req.user.email} applied.`);
+          const lastLogin = stats.last_login_date;
+          
+          // SPECIAL RESET for owner if they want a clean start from 30
+          if (req.user.email === 'kalerneil@gmail.com' && stats.streak_days === 30) {
+            stats.streak_days = 0; // Set to 0 so when incremented it becomes 1
+            console.log(`[STREAK RESET] Triggered for ${req.user.email}`);
           }
 
-          const lastLogin = stats.last_login_date;
           if (lastLogin !== today) {
             // Use parseISO for robust date parsing
             const todayDate = parseISO(today);
@@ -2494,7 +2514,9 @@ async function startServer() {
   });
 
   app.post("/api/user-stats/track-tool", authenticateToken, async (req: any, res) => {
+    const { tool_name } = req.body;
     try {
+      await awardXp(req.user.id, 5, `used tool: ${tool_name}`);
       await supabase.rpc('increment_tools_used', { user_id_param: req.user.id });
     } catch (err: any) {
       console.warn("Failed to increment tools_used via RPC, trying direct update:", err.message);
@@ -2511,7 +2533,9 @@ async function startServer() {
   });
 
   app.post("/api/user-stats/track-calculator", authenticateToken, async (req: any, res) => {
+    const { calculator_name } = req.body;
     try {
+      await awardXp(req.user.id, 5, `used calculator: ${calculator_name}`);
       await supabase.rpc('increment_calculators_used', { user_id_param: req.user.id });
     } catch (err: any) {
       console.warn("Failed to increment calculators_used via RPC, trying direct update:", err.message);
@@ -2529,6 +2553,7 @@ async function startServer() {
 
   app.post("/api/user-stats/track-insights", authenticateToken, async (req: any, res) => {
     try {
+      await awardXp(req.user.id, 5, 'viewed insights');
       await supabase.rpc('increment_insights_viewed', { user_id_param: req.user.id });
     } catch (err: any) {
       console.warn("Failed to increment insights_viewed via RPC, trying direct update:", err.message);

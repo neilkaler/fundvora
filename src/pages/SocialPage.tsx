@@ -3940,16 +3940,16 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
             className="glass rounded-[2rem] p-6 border-2 border-gold/30 relative overflow-hidden"
           >
             <div className="absolute top-0 right-0 w-32 h-32 bg-gold/5 blur-3xl -mr-16 -mt-16" />
-            <h2 className="text-xl font-bold text-main-text mb-4 flex items-center gap-2 relative z-10">
-              <Swords size={20} className="text-gold" />
-              Active duels
-              <span className="ml-auto bg-gold text-navy-900 text-[10px] px-2 py-0.5 rounded-full font-black">
-                {challenges.filter(c => (c.status === 'pending' || c.status === 'active') && !(c.sender_score !== null && c.receiver_score !== null)).length}
-              </span>
-            </h2>
-            <div className="space-y-4 relative z-10">
-              {challenges.filter(c => (c.status === 'pending' || c.status === 'active') && !(c.sender_score !== null && c.receiver_score !== null)).length > 0 ? (
-                challenges.filter(c => (c.status === 'pending' || c.status === 'active') && !(c.sender_score !== null && c.receiver_score !== null)).map(challenge => {
+              <h2 className="text-xl font-bold text-main-text mb-4 flex items-center gap-2 relative z-10">
+                <Swords size={20} className="text-gold" />
+                Active duels
+                <span className="ml-auto bg-gold text-navy-900 text-[10px] px-2 py-0.5 rounded-full font-black">
+                  {challenges.filter(c => c.status === 'pending' || c.status === 'active').length}
+                </span>
+              </h2>
+              <div className="space-y-4 relative z-10">
+                {challenges.filter(c => c.status === 'pending' || c.status === 'active').length > 0 ? (
+                  challenges.filter(c => c.status === 'pending' || c.status === 'active').map(challenge => {
                   const isSender = String(challenge.sender_id) === String(user?.id);
                   const isIncoming = !isSender && challenge.status === 'pending';
                   const opponent = isSender ? challenge.receiver : challenge.sender;
@@ -4091,10 +4091,10 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
             >
               <h2 className="text-sm font-bold text-muted-text mb-4 uppercase tracking-[0.2em] flex items-center gap-2">
                 <Trophy size={14} className="text-gold" />
-                Battle History
+                Duel History
               </h2>
               <div className="space-y-4">
-                {challenges.filter(c => c.status === 'completed').slice(0, 10).map(challenge => {
+                {challenges.filter(c => c.status === 'completed').sort((a, b) => new Date(b.completed_at || 0).getTime() - new Date(a.completed_at || 0).getTime()).slice(0, 10).map(challenge => {
                   const sScore = challenge.sender_score || 0;
                   const rScore = challenge.receiver_score || 0;
                   const isSender = String(challenge.sender_id) === String(user?.id);
@@ -4103,6 +4103,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                   
                   const opponent = isSender ? challenge.receiver : challenge.sender;
                   const winStatus = myScore > oppScore ? 'won' : myScore < oppScore ? 'lost' : 'draw';
+                  const winnerName = sScore > rScore ? (challenge.sender?.username || 'Sender') : rScore > sScore ? (challenge.receiver?.username || 'Receiver') : 'Draw';
                   
                   return (
                     <div key={challenge.id} className="p-4 bg-white/5 rounded-2xl border border-white/5 hover:border-white/20 transition-all group overflow-hidden relative">
@@ -4140,6 +4141,12 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                             </p>
                             <p className="text-2xl font-display font-black text-muted-text leading-none">{oppScore}</p>
                           </div>
+                        </div>
+
+                        <div className="mt-3 flex items-center justify-between">
+                          <p className="text-[10px] font-bold text-muted-text uppercase tracking-wider">
+                            Winner: <span className="text-gold">{winnerName}</span>
+                          </p>
                         </div>
                         
                         {challenge.completed_at && (

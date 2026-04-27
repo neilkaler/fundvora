@@ -389,7 +389,7 @@ async function startServer() {
         }
 
         let multiplier = 1;
-        if (stats?.xp_boost_expires_at && new Date(stats.xp_boost_expires_at) > new Date()) {
+        if (stats && (stats as any).xp_boost_expires_at && new Date((stats as any).xp_boost_expires_at) > new Date()) {
           multiplier = 2;
         }
         
@@ -404,7 +404,8 @@ async function startServer() {
           .upsert({ 
             user_id: userId, 
             xp: newXp
-          }, { onConflict: 'user_id' });
+          }, { onConflict: 'user_id' })
+          .select("user_id, xp");
 
         if (upsertError) {
           console.error(`[awardXp] Error upserting stats for ${userId}:`, upsertError.message);
@@ -424,7 +425,7 @@ async function startServer() {
           .select("crew_id")
           .eq("user_id", userId)
           .eq("status", "accepted")
-          .single();
+          .maybeSingle();
         
         if (member) {
           const { data: crew } = await supabase
@@ -2069,14 +2070,23 @@ async function startServer() {
           .single();
         if (itemError) throw itemError;
 
-        const { data: statsData, error: statsError } = await supabase
+        let statsRes = await supabase
           .from("user_stats")
-          .select("*")
+          .select("user_id, xp, streak_saver_count, xp_boost_expires_at")
           .eq("user_id", req.user.id)
           .single();
-        if (statsError) throw statsError;
+        
+        if (statsRes.error && statsRes.error.code === '42703') {
+           statsRes = await supabase
+            .from("user_stats")
+            .select("user_id, xp, streak_saver_count")
+            .eq("user_id", req.user.id)
+            .single();
+        }
+        
+        if (statsRes.error) throw statsRes.error;
 
-        return { item: itemData, stats: statsData };
+        return { item: itemData, stats: statsRes.data };
       });
 
       if (item.name === 'Lion') return res.status(400).json({ error: "This item is already owned" });
@@ -2302,16 +2312,20 @@ async function startServer() {
     try {
       const id = req.params.id;
       const { score, taunt } = req.body;
+      const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, sender_taunt, receiver_taunt, winner_id, winner_taunt, created_at, updated_at, completed_at, bet_amount';
       
       const updatedChallenge = await withRetry(async () => {
         const { data: challenge, error: fetchError } = await supabase
           .from("challenges")
-          .select("*")
+          .select(challengeCols)
           .eq("id", id)
-          .single();
+          .maybeSingle();
         
         if (fetchError) throw fetchError;
-        if (!challenge) throw new Error("Challenge not found");
+        if (!challenge) {
+          console.warn(`[API] Challenge ${id} not found during complete`);
+          return null;
+        }
 
         const updateData: any = {};
         const userIdStr = String(req.user.id);
@@ -2330,14 +2344,14 @@ async function startServer() {
           .from("challenges")
           .update(updateData)
           .eq("id", id)
-          .select()
-          .single();
+          .select(challengeCols)
+          .maybeSingle();
 
         if (updateError) throw updateError;
         return data;
       });
       
-      if (!updatedChallenge) throw new Error("Failed to update challenge");
+      if (!updatedChallenge) return res.status(404).json({ error: "Challenge not found or already completed" });
 
       // Check if both have finished
       if (updatedChallenge.sender_score !== null && updatedChallenge.receiver_score !== null) {
@@ -2355,7 +2369,7 @@ async function startServer() {
               .from("user_stats")
               .select("current_taunt")
               .eq("user_id", updatedChallenge.sender_id)
-              .single();
+              .maybeSingle();
             winnerTaunt = winnerStats?.current_taunt || null;
           }
 
@@ -2374,7 +2388,7 @@ async function startServer() {
             await supabase.rpc('update_duel_stats', { user_id_param: updatedChallenge.receiver_id, win: false });
 
             // Send notification to loser about the loss and taunt
-            const { data: winner } = await supabase.from('users').select('username').eq('id', updatedChallenge.sender_id).single();
+            const { data: winner } = await supabase.from('users').select('username').eq('id', updatedChallenge.sender_id).maybeSingle();
             await supabase.from('notifications').insert({
               user_id: updatedChallenge.receiver_id,
               type: 'duel_result',
@@ -2393,7 +2407,7 @@ async function startServer() {
               .from("user_stats")
               .select("current_taunt")
               .eq("user_id", updatedChallenge.receiver_id)
-              .single();
+              .maybeSingle();
             winnerTaunt = winnerStats?.current_taunt || null;
           }
 
@@ -2412,7 +2426,7 @@ async function startServer() {
             await supabase.rpc('update_duel_stats', { user_id_param: updatedChallenge.sender_id, win: false });
 
             // Send notification to loser about the loss and taunt
-            const { data: winner } = await supabase.from('users').select('username').eq('id', updatedChallenge.receiver_id).single();
+            const { data: winner } = await supabase.from('users').select('username').eq('id', updatedChallenge.receiver_id).maybeSingle();
             await supabase.from('notifications').insert({
               user_id: updatedChallenge.sender_id,
               type: 'duel_result',
@@ -2550,7 +2564,7 @@ async function startServer() {
     } catch (err: any) {
       console.warn("Failed to increment tools_used via RPC, trying direct update:", err.message);
       try {
-        const { data: stats } = await supabase.from("user_stats").select("tools_used_count").eq("user_id", req.user.id).single();
+        const { data: stats } = await supabase.from("user_stats").select("tools_used_count").eq("user_id", req.user.id).maybeSingle();
         if (stats && 'tools_used_count' in stats) {
           await supabase.from("user_stats").update({ tools_used_count: (stats.tools_used_count || 0) + 1 }).eq("user_id", req.user.id);
         }
@@ -2569,7 +2583,7 @@ async function startServer() {
     } catch (err: any) {
       console.warn("Failed to increment calculators_used via RPC, trying direct update:", err.message);
       try {
-        const { data: stats } = await supabase.from("user_stats").select("calculators_used_count").eq("user_id", req.user.id).single();
+        const { data: stats } = await supabase.from("user_stats").select("calculators_used_count").eq("user_id", req.user.id).maybeSingle();
         if (stats && 'calculators_used_count' in stats) {
           await supabase.from("user_stats").update({ calculators_used_count: (stats.calculators_used_count || 0) + 1 }).eq("user_id", req.user.id);
         }
@@ -2587,7 +2601,7 @@ async function startServer() {
     } catch (err: any) {
       console.warn("Failed to increment insights_viewed via RPC, trying direct update:", err.message);
       try {
-        const { data: stats } = await supabase.from("user_stats").select("insights_viewed_count").eq("user_id", req.user.id).single();
+        const { data: stats } = await supabase.from("user_stats").select("insights_viewed_count").eq("user_id", req.user.id).maybeSingle();
         if (stats && 'insights_viewed_count' in stats) {
           await supabase.from("user_stats").update({ insights_viewed_count: (stats.insights_viewed_count || 0) + 1 }).eq("user_id", req.user.id);
         }

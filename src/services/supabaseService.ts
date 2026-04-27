@@ -820,11 +820,23 @@ export const supabaseService = {
         if (!user) throw new Error("Session expired. Please log in again.");
         
         // Fetch stats without the problematic join
-        const { data, error } = await supabase
+        let statsRes = await supabase
           .from('user_stats')
           .select('*')
           .eq('user_id', user.id)
           .single();
+        
+        if (statsRes.error && (statsRes.error.message?.includes('xp_boost_expires_at') || statsRes.error.code === '42703')) {
+          // Retry without the boost column
+          statsRes = await supabase
+            .from('user_stats')
+            .select('user_id, streak_days, xp, current_avatar, current_frame, current_title, last_login_date, is_premium, streak_saver_count, streak_saver_active, daily_duels_count, last_duel_date, duel_wins, duel_losses, spending_freeze_completed, transactions_logged, fastest_duel_response, biggest_savings_jump, duel_streak, duel_initiations, tools_used_count, calculators_used_count, insights_viewed_count, friends_count, last_transaction_date, currency, created_at')
+            .eq('user_id', user.id)
+            .single();
+        }
+
+        const data = statsRes.data;
+        const error = statsRes.error;
         
         if (error && error.code === 'PGRST116') {
           console.log('[Supabase] User stats not found, creating default for:', user.id);
@@ -847,7 +859,7 @@ export const supabaseService = {
           const { data: newStats, error: insertError } = await supabase
             .from('user_stats')
             .upsert(payload, { onConflict: 'user_id' })
-            .select()
+            .select('user_id, xp, last_login_date, streak_days')
             .single();
           
           if (insertError) {
@@ -857,7 +869,7 @@ export const supabaseService = {
               const { data: retryStats, error: retryError } = await supabase
                 .from('user_stats')
                 .upsert(payload, { onConflict: 'user_id' })
-                .select()
+                .select('user_id, xp, last_login_date, streak_days')
                 .single();
               if (retryError) handleSupabaseError(retryError);
               console.log('[Supabase] Created user stats (retry):', retryStats);
@@ -999,7 +1011,7 @@ export const supabaseService = {
                xp: xpToSet + 50 
             })
             .eq('user_id', user.id)
-            .select()
+            .select('user_id, streak_days, last_login_date, xp')
             .single();
             
           if (updateError) {
@@ -1064,7 +1076,7 @@ export const supabaseService = {
         const { data, error } = await supabase
           .from('user_stats')
           .upsert({ user_id: user.id, xp: newXp, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
-          .select()
+          .select('user_id, xp, updated_at')
           .single();
         
         if (error) handleSupabaseError(error);
@@ -3089,14 +3101,18 @@ export const supabaseService = {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error("Not authenticated");
 
+        const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, sender_taunt, receiver_taunt, winner_id, winner_taunt, created_at, updated_at, completed_at, bet_amount';
         const { data: challenge, error: fetchError } = await supabase
           .from('challenges')
-          .select('*')
+          .select(challengeCols)
           .eq('id', id)
-          .single();
+          .maybeSingle();
         
         if (fetchError) handleSupabaseError(fetchError);
-        if (!challenge) throw new Error("Challenge not found");
+        if (!challenge) {
+          console.warn(`[Supabase] Challenge ${id} not found in complete() - it might have been concurrently processed.`);
+          return null;
+        }
 
         const updateData: any = {};
         const userIdStr = String(user.id);
@@ -3116,24 +3132,26 @@ export const supabaseService = {
 
         if (!myRole) {
           console.error("User ID check failed:", { userIdStr, senderIdStr, receiverIdStr });
-          throw new Error("You are not a participant in this challenge");
+          return null; // Return null instead of throwing to avoid crashing auto-finalize
         }
 
         // Send Taunt Notification immediately if provided
         if (taunt) {
           try {
             const otherPlayerId = senderIdStr === userIdStr ? challenge.receiver_id : challenge.sender_id;
-            const { data: senderUser } = await supabase.from('users').select('username').eq('id', user.id).single();
-            await supabase.from('notifications').insert([{
-              user_id: otherPlayerId,
-              type: 'update',
-              category: 'duels',
-              title: 'Duel Taunt!',
-              message: `${senderUser?.username || 'Your opponent'} says: "${taunt}"`,
-              data: { challenge_id: id },
-              is_read: false,
-              created_at: new Date().toISOString()
-            }]);
+            const { data: senderUser } = await supabase.from('users').select('username').eq('id', user.id).maybeSingle();
+            if (senderUser) {
+              await supabase.from('notifications').insert([{
+                user_id: otherPlayerId,
+                type: 'update',
+                category: 'duels',
+                title: 'Duel Taunt!',
+                message: `${senderUser.username || 'Your opponent'} says: "${taunt}"`,
+                data: { challenge_id: id },
+                is_read: false,
+                created_at: new Date().toISOString()
+              }]);
+            }
           } catch (nErr) {
             console.warn('Failed to send taunt notification:', nErr);
           }
@@ -3143,7 +3161,7 @@ export const supabaseService = {
           .from('challenges')
           .update(updateData)
           .eq('id', id)
-          .select()
+          .select(challengeCols)
           .maybeSingle();
 
         if (updateError) handleSupabaseError(updateError);
@@ -3151,11 +3169,11 @@ export const supabaseService = {
         // If SELECT failed to return a row after update (often due to RLS timing), re-fetch it
         let finalChallenge = updatedChallenge;
         if (!finalChallenge) {
-          const { data: refetched } = await supabase.from('challenges').select('*').eq('id', id).single();
+          const { data: refetched } = await supabase.from('challenges').select(challengeCols).eq('id', id).maybeSingle();
           finalChallenge = refetched;
         }
 
-        if (!finalChallenge) throw new Error("Failed to retrieve updated challenge after score submission");
+        if (!finalChallenge) return null;
 
         // Check if both have finished
         if (finalChallenge.sender_score !== null && finalChallenge.receiver_score !== null) {
@@ -3165,7 +3183,7 @@ export const supabaseService = {
           // Notify the other player that the duel is finished
           const otherPlayerId = challenge.sender_id === user.id ? challenge.receiver_id : challenge.sender_id;
           try {
-            const { data: senderUser } = await supabase.from('users').select('username').eq('id', user.id).single();
+            const { data: senderUserInfo } = await supabase.from('users').select('username').eq('id', user.id).maybeSingle();
             // Logic for win/loss message
             let resultMessage = 'See who won!';
             if (sScore > rScore) resultMessage = finalChallenge.sender_id === user.id ? 'You won!' : 'They won!';
@@ -3208,11 +3226,14 @@ export const supabaseService = {
             updateDataFinal.winner_id = null;
           }
 
-          await supabase.from("challenges").update(updateDataFinal).eq("id", id);
-          
-          // Re-fetch to get the final status correctly
-          const { data: finalFetch } = await supabase.from('challenges').select('*').eq('id', id).single();
-          if (finalFetch) finalChallenge = finalFetch;
+          // ONLY update if it's not already completed to avoid race conditions
+          if (finalChallenge.status !== 'completed') {
+            await supabase.from("challenges").update(updateDataFinal).eq("id", id);
+            
+            // Re-fetch to get the final status correctly
+            const { data: finalFetch } = await supabase.from('challenges').select(challengeCols).eq('id', id).maybeSingle();
+            if (finalFetch) finalChallenge = finalFetch;
+          }
 
           // Update XP for winner and crew if applicable
           if (winnerId) {

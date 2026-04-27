@@ -3101,7 +3101,7 @@ export const supabaseService = {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error("Not authenticated");
 
-        const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, sender_taunt, receiver_taunt, winner_id, winner_taunt, created_at, updated_at, completed_at, bet_amount';
+        const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, winner_id, created_at, updated_at, completed_at, bet_amount';
         const { data: challenge, error: fetchError } = await supabase
           .from('challenges')
           .select(challengeCols)
@@ -3122,11 +3122,9 @@ export const supabaseService = {
         let myRole: 'sender' | 'receiver' | null = null;
         if (senderIdStr === userIdStr) {
           updateData.sender_score = score;
-          if (taunt) updateData.sender_taunt = taunt;
           myRole = 'sender';
         } else if (receiverIdStr === userIdStr) {
           updateData.receiver_score = score;
-          if (taunt) updateData.receiver_taunt = taunt;
           myRole = 'receiver';
         }
 
@@ -3217,11 +3215,9 @@ export const supabaseService = {
           if (sScore > rScore) {
             winnerId = finalChallenge.sender_id;
             updateDataFinal.winner_id = winnerId;
-            updateDataFinal.winner_taunt = finalChallenge.sender_taunt || null;
           } else if (rScore > sScore) {
             winnerId = finalChallenge.receiver_id;
             updateDataFinal.winner_id = winnerId;
-            updateDataFinal.winner_taunt = finalChallenge.receiver_taunt || null;
           } else {
             updateDataFinal.winner_id = null;
           }

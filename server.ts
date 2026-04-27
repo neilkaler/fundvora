@@ -2113,25 +2113,23 @@ async function startServer() {
               xp: stats.xp - item.price 
             };
             
-            // Only add boost if we think the column exists
-            try {
-               await supabase
+            // Try to update with boost, fallback if column missing
+            const { error: boostUpdateError } = await supabase
+              .from("user_stats")
+              .update({ 
+                xp_boost_expires_at: expiresAt.toISOString(),
+                xp: stats.xp - item.price 
+              })
+              .eq("user_id", req.user.id);
+
+            if (boostUpdateError && (boostUpdateError.message?.includes('xp_boost_expires_at') || boostUpdateError.code === '42703')) {
+                // Fallback to update without boost
+                await supabase
                 .from("user_stats")
-                .update({ 
-                  xp_boost_expires_at: expiresAt.toISOString(),
-                  xp: stats.xp - item.price 
-                })
+                .update(updatePayload)
                 .eq("user_id", req.user.id);
-            } catch (err: any) {
-               if (err.message?.includes('column') || err.code === '42703') {
-                 // Fallback to update without boost
-                 await supabase
-                  .from("user_stats")
-                  .update(updatePayload)
-                  .eq("user_id", req.user.id);
-               } else {
-                 throw err;
-               }
+            } else if (boostUpdateError) {
+              throw boostUpdateError;
             }
           }
         } else {
@@ -2312,7 +2310,7 @@ async function startServer() {
     try {
       const id = req.params.id;
       const { score, taunt } = req.body;
-      const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, sender_taunt, receiver_taunt, winner_id, winner_taunt, created_at, updated_at, completed_at, bet_amount';
+      const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, winner_id, created_at, updated_at, completed_at, bet_amount';
       
       const updatedChallenge = await withRetry(async () => {
         const { data: challenge, error: fetchError } = await supabase
@@ -2334,10 +2332,8 @@ async function startServer() {
 
         if (senderIdStr === userIdStr) {
           updateData.sender_score = score;
-          if (taunt) updateData.sender_taunt = taunt;
         } else if (receiverIdStr === userIdStr) {
           updateData.receiver_score = score;
-          if (taunt) updateData.receiver_taunt = taunt;
         }
 
         const { data, error: updateError } = await supabase
@@ -2363,37 +2359,26 @@ async function startServer() {
           await awardXp(updatedChallenge.sender_id, 100);
           await awardXp(updatedChallenge.receiver_id, 25);
           
-          let winnerTaunt = updatedChallenge.sender_taunt;
-          if (!winnerTaunt) {
-            const { data: winnerStats } = await supabase
-              .from("user_stats")
-              .select("current_taunt")
-              .eq("user_id", updatedChallenge.sender_id)
-              .maybeSingle();
-            winnerTaunt = winnerStats?.current_taunt || null;
-          }
-
           await withRetry(async () => {
             await supabase
               .from("challenges")
               .update({ 
                 status: 'completed', 
                 completed_at: new Date().toISOString(),
-                winner_id: updatedChallenge.sender_id,
-                winner_taunt: winnerTaunt
+                winner_id: updatedChallenge.sender_id
               })
               .eq("id", id);
             
             await supabase.rpc('update_duel_stats', { user_id_param: updatedChallenge.sender_id, win: true });
             await supabase.rpc('update_duel_stats', { user_id_param: updatedChallenge.receiver_id, win: false });
 
-            // Send notification to loser about the loss and taunt
+            // Send notification to loser about the loss
             const { data: winner } = await supabase.from('users').select('username').eq('id', updatedChallenge.sender_id).maybeSingle();
             await supabase.from('notifications').insert({
               user_id: updatedChallenge.receiver_id,
               type: 'duel_result',
               title: 'Duel Lost!',
-              content: `${winner?.username || 'Opponent'} won the duel! ${winnerTaunt ? `Taunt: "${winnerTaunt}"` : ''}`,
+              content: `${winner?.username || 'Opponent'} won the duel!`,
               data: { challenge_id: id, winner_id: updatedChallenge.sender_id }
             });
           });
@@ -2401,37 +2386,26 @@ async function startServer() {
           await awardXp(updatedChallenge.receiver_id, 100);
           await awardXp(updatedChallenge.sender_id, 25);
           
-          let winnerTaunt = updatedChallenge.receiver_taunt;
-          if (!winnerTaunt) {
-            const { data: winnerStats } = await supabase
-              .from("user_stats")
-              .select("current_taunt")
-              .eq("user_id", updatedChallenge.receiver_id)
-              .maybeSingle();
-            winnerTaunt = winnerStats?.current_taunt || null;
-          }
-
           await withRetry(async () => {
             await supabase
               .from("challenges")
               .update({ 
                 status: 'completed', 
                 completed_at: new Date().toISOString(),
-                winner_id: updatedChallenge.receiver_id,
-                winner_taunt: winnerTaunt
+                winner_id: updatedChallenge.receiver_id
               })
               .eq("id", id);
             
             await supabase.rpc('update_duel_stats', { user_id_param: updatedChallenge.receiver_id, win: true });
             await supabase.rpc('update_duel_stats', { user_id_param: updatedChallenge.sender_id, win: false });
 
-            // Send notification to loser about the loss and taunt
+            // Send notification to loser about the loss
             const { data: winner } = await supabase.from('users').select('username').eq('id', updatedChallenge.receiver_id).maybeSingle();
             await supabase.from('notifications').insert({
               user_id: updatedChallenge.sender_id,
               type: 'duel_result',
               title: 'Duel Lost!',
-              content: `${winner?.username || 'Opponent'} won the duel! ${winnerTaunt ? `Taunt: "${winnerTaunt}"` : ''}`,
+              content: `${winner?.username || 'Opponent'} won the duel!`,
               data: { challenge_id: id, winner_id: updatedChallenge.receiver_id }
             });
           });

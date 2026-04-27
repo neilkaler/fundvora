@@ -527,6 +527,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     isSender: boolean;
   } | null>(null);
   const [selectedUserProfile, setSelectedUserProfile] = useState<User | null>(null);
+  const [duelResult, setDuelResult] = useState<any>(null);
   const [editCrewMotto, setEditCrewMotto] = useState('');
   const [editCrewIcon, setEditCrewIcon] = useState('🛡️');
   const [editCrewColor, setEditCrewColor] = useState('bg-blue-500');
@@ -571,6 +572,29 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       fetchCrewFeatures();
     }
   }, [myCrew?.id]);
+
+  useEffect(() => {
+    if (challenges.length > 0) {
+      const ghostDuels = challenges.filter(c => 
+        c.status !== 'completed' && 
+        c.sender_score !== null && 
+        c.receiver_score !== null
+      );
+      
+      if (ghostDuels.length > 0) {
+        console.log(`Found ${ghostDuels.length} ghost duels to finalize.`);
+        ghostDuels.forEach(async (duel) => {
+          try {
+            // Re-trigger completion logic through the API
+            await api.challenges.complete(duel.id as any, (String(duel.sender_id) === String(user.id) ? duel.sender_score : duel.receiver_score) || 0);
+            fetchCoreSocialData(true);
+          } catch (e) {
+            console.error('Failed to auto-finalize duel:', duel.id, e);
+          }
+        });
+      }
+    }
+  }, [challenges, user?.id]);
 
   const [weeklyChallengeCompletions, setWeeklyChallengeCompletions] = useState<any[]>([]);
   const [currentWeeklyChallenge, setCurrentWeeklyChallenge] = useState<SocialChallenge | null>(null);
@@ -1628,6 +1652,18 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       toast.success('Duel complete!', {
         description: taunt ? `Taunt sent: "${taunt}"` : 'Score submitted successfully'
       });
+      
+      // Fetch the challenge after completion to see the final scores
+      try {
+        const challenges = await api.challenges.list();
+        const finishedChallenge = challenges.find(c => c.id === tauntSelector.challengeId);
+        if (finishedChallenge && finishedChallenge.sender_score !== null && finishedChallenge.receiver_score !== null) {
+          setDuelResult(finishedChallenge);
+        }
+      } catch (err) {
+        console.warn('Failed to fetch duel result summary:', err);
+      }
+      
       fetchSocialData();
       onRefresh();
     } catch (err: any) {
@@ -2179,7 +2215,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                                 id: member.user_id,
                                 username: member.user?.username || member.username,
                                 display_name: member.user?.display_name || member.display_name,
-                                current_avatar: member.stats?.current_avatar || member.user?.current_avatar || member.current_avatar,
+                                current_avatar: member.user?.current_avatar || member.stats?.current_avatar || member.current_avatar,
                                 current_frame: member.stats?.current_frame || member.user?.current_frame || member.current_frame,
                                 xp: member.stats?.xp || member.user?.xp || member.xp_contributed
                               });
@@ -2191,7 +2227,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                                     ...member.user,
                                     id: member.user_id,
                                     username: member.user?.username || member.username || 'user',
-                                    current_avatar: member.stats?.current_avatar || member.user?.current_avatar || member.current_avatar || '🦁',
+                                    current_avatar: member.user?.current_avatar || member.stats?.current_avatar || member.current_avatar || '🦁',
                                     current_frame: member.stats?.current_frame || member.user?.current_frame || member.current_frame || 'Bronze Ring'
                                   }} 
                                   size="md" 
@@ -3908,12 +3944,12 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               <Swords size={20} className="text-gold" />
               Active duels
               <span className="ml-auto bg-gold text-navy-900 text-[10px] px-2 py-0.5 rounded-full font-black">
-                {challenges.filter(c => c.status === 'pending' || c.status === 'active').length}
+                {challenges.filter(c => (c.status === 'pending' || c.status === 'active') && !(c.sender_score !== null && c.receiver_score !== null)).length}
               </span>
             </h2>
             <div className="space-y-4 relative z-10">
-              {challenges.filter(c => c.status === 'pending' || c.status === 'active').length > 0 ? (
-                challenges.filter(c => c.status === 'pending' || c.status === 'active').map(challenge => {
+              {challenges.filter(c => (c.status === 'pending' || c.status === 'active') && !(c.sender_score !== null && c.receiver_score !== null)).length > 0 ? (
+                challenges.filter(c => (c.status === 'pending' || c.status === 'active') && !(c.sender_score !== null && c.receiver_score !== null)).map(challenge => {
                   const isSender = String(challenge.sender_id) === String(user?.id);
                   const isIncoming = !isSender && challenge.status === 'pending';
                   const opponent = isSender ? challenge.receiver : challenge.sender;
@@ -3921,11 +3957,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                   const opponentScore = isSender ? challenge.receiver_score : challenge.sender_score;
                   const hasFinishedPart = myScore !== null && myScore !== undefined;
                   const isOpponentFinished = opponentScore !== null && opponentScore !== undefined;
-                  
-                  // If both finished, it shouldn't be in "Active/Pending" anymore
-                  if (hasFinishedPart && isOpponentFinished) {
-                    return null; 
-                  }
 
                   let preTaunt = '';
                   try {
@@ -4137,6 +4168,104 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       </div>
 
 
+      {/* Duel Result Modal */}
+      <AnimatePresence>
+        {duelResult && (
+          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-navy-950/90 backdrop-blur-md">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 30 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 30 }}
+              className="w-full max-w-md glass rounded-[2.5rem] border border-blue-400/30 overflow-hidden shadow-[0_0_50px_rgba(37,99,235,0.3)]"
+            >
+              <div className="p-8 text-center space-y-6">
+                <div className="relative inline-block">
+                  <div className="w-24 h-24 rounded-full bg-gradient-to-tr from-blue-600 to-purple-600 flex items-center justify-center text-white mx-auto animate-pulse shadow-[0_0_50px_rgba(37,99,235,0.4)]">
+                    <Trophy size={48} />
+                  </div>
+                </div>
+
+                <div>
+                  <h2 className="text-3xl font-display font-bold text-main-text tracking-tight italic">DUEL HISTORY</h2>
+                  <p className="text-muted-text text-[10px] uppercase font-bold tracking-[0.3em] mt-2 opacity-60">Result Transcript</p>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 py-8 px-4 bg-white/5 rounded-3xl border border-white/10 relative overflow-hidden">
+                  <div className="absolute inset-0 bg-blue-400/5 rotate-12 -translate-y-1/2 translate-x-1/2 rounded-full blur-3xl pointer-events-none" />
+                  
+                  <div className="flex-1 space-y-4">
+                    <div className="relative inline-block">
+                      <div className="w-16 h-16 rounded-[1.2rem] bg-white/5 mx-auto flex items-center justify-center overflow-hidden border-2 border-blue-400/30">
+                        <UserAvatar user={user} size="lg" />
+                      </div>
+                      <div className="absolute -bottom-2 -right-2 w-6 h-6 bg-blue-400 rounded-full border-4 border-navy-900 flex items-center justify-center">
+                        <Check size={12} className="text-navy-900" />
+                      </div>
+                    </div>
+                    <div>
+                      <p className="text-sm font-black text-main-text truncate">YOU</p>
+                      <div className="text-3xl font-display font-bold text-blue-400 mt-1">
+                        {duelResult.sender_id === user.id ? duelResult.sender_score : duelResult.receiver_score}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col items-center gap-2">
+                    <div className="w-10 h-10 rounded-xl bg-navy-950 border border-white/10 flex items-center justify-center">
+                      <span className="text-[10px] font-black text-muted-text">VS</span>
+                    </div>
+                    <div className="h-12 w-px bg-gradient-to-b from-white/20 via-white/5 to-transparent" />
+                  </div>
+
+                  <div className="flex-1 space-y-4">
+                    <div className="relative inline-block">
+                      <div className="w-16 h-16 rounded-[1.2rem] bg-white/5 mx-auto flex items-center justify-center overflow-hidden border-2 border-red-400/30">
+                        <UserAvatar 
+                          user={duelResult.sender_id === user.id ? duelResult.receiver : duelResult.sender} 
+                          size="lg" 
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <p className="text-sm font-black text-main-text truncate uppercase">
+                        {(duelResult.sender_id === user.id ? duelResult.receiver?.display_name || duelResult.receiver?.username : duelResult.sender?.display_name || duelResult.sender?.username) || 'Opponent'}
+                      </p>
+                      <div className="text-3xl font-display font-bold text-red-400 mt-1">
+                        {duelResult.sender_id === user.id ? duelResult.receiver_score : duelResult.sender_score}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className={cn(
+                  "p-5 rounded-2xl font-black text-xl tracking-[0.1em] shadow-2xl transition-all hover:scale-105",
+                  ((duelResult.sender_id === user.id && (duelResult.sender_score || 0) > (duelResult.receiver_score || 0)) ||
+                   (duelResult.receiver_id === user.id && (duelResult.receiver_score || 0) > (duelResult.sender_score || 0)))
+                    ? "bg-emerald-400/20 text-emerald-400 border-2 border-emerald-400/30 shadow-emerald-400/20"
+                    : (duelResult.sender_score === duelResult.receiver_score)
+                    ? "bg-gold/20 text-gold border-2 border-gold/30 shadow-gold/20"
+                    : "bg-red-400/20 text-red-400 border-2 border-red-400/30 shadow-red-400/20"
+                )}>
+                  {((duelResult.sender_id === user.id && (duelResult.sender_score || 0) > (duelResult.receiver_score || 0)) ||
+                   (duelResult.receiver_id === user.id && (duelResult.receiver_score || 0) > (duelResult.sender_score || 0)))
+                    ? "VICTORY"
+                    : (duelResult.sender_score === duelResult.receiver_score)
+                    ? "DRAW"
+                    : "DEFEAT"}
+                </div>
+
+                <button
+                  onClick={() => setDuelResult(null)}
+                  className="w-full py-4 bg-blue-400 text-navy-900 font-bold rounded-2xl hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-blue-400/20"
+                >
+                  Return to Social Hub
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
       {/* Crew Detail Modal */}
       <AnimatePresence>
         {showCrewDetailModal && selectedCrew && (
@@ -4199,7 +4328,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                       <Users size={14} />
                     </div>
                     <span className="block text-[9px] font-bold text-muted-text uppercase tracking-[0.2em] mb-0.5 opacity-50">Members</span>
-                    <span className="text-xl font-display font-bold text-main-text block">{selectedCrew.members?.length || 0}</span>
+                    <span className="text-xl font-display font-bold text-main-text block">{selectedCrew.memberCount !== undefined ? selectedCrew.memberCount : (selectedCrew.members?.length || 0)}</span>
                   </div>
                   <div className="p-4 rounded-[1.25rem] bg-white/5 border border-white/10 text-center shadow-inner group hover:bg-white/10 transition-all">
                     <div className="w-7 h-7 bg-amber-400/10 rounded-lg flex items-center justify-center text-amber-400 mx-auto mb-1.5">
@@ -4224,7 +4353,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                       <Shield size={12} className="text-blue-400" />
                       Crew Roster
                     </h4>
-                    <span className="text-[9px] font-bold text-muted-text">{selectedCrew.members?.length || 0} / 20</span>
+                    <span className="text-[9px] font-bold text-muted-text">{(selectedCrew.memberCount !== undefined ? selectedCrew.memberCount : (selectedCrew.members?.length || 0))} / 20</span>
                   </div>
                     <div className="space-y-1.5 max-h-[220px] overflow-y-auto pr-2 custom-scrollbar">
                       {selectedCrew.members?.map((member: any) => (

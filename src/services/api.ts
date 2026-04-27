@@ -607,7 +607,7 @@ export const api = {
       });
       return handleResponse(res);
     },
-    complete: async (id: string | number, score: number, taunt?: string): Promise<void> => {
+    complete: async (id: string | number, score: number, taunt?: string): Promise<any> => {
       if (isSupabaseConfigured) return supabaseService.challenges.complete(id, score, taunt);
       const res = await safeFetch(`${API_BASE}/challenges/${id}/complete`, {
         method: "PATCH",

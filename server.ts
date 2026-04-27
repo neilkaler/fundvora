@@ -365,11 +365,23 @@ async function startServer() {
   const awardXp = async (userId: string, amount: number, reason: string = 'activity') => {
     try {
       await withRetry(async () => {
-        const { data: stats, error: fetchError } = await supabase
+        let statsRes = await supabase
           .from("user_stats")
           .select("xp_boost_expires_at, xp")
           .eq("user_id", userId)
           .single();
+
+        if (statsRes.error && (statsRes.error.message?.includes("xp_boost_expires_at") || statsRes.error.code === "42703")) {
+          // Retry without the boost column if it doesn't exist yet
+          statsRes = await supabase
+            .from("user_stats")
+            .select("xp")
+            .eq("user_id", userId)
+            .single();
+        }
+
+        const stats = statsRes.data;
+        const fetchError = statsRes.error;
 
         if (fetchError && fetchError.code !== 'PGRST116') {
           console.error(`[awardXp] Error fetching stats for ${userId}:`, fetchError.message);
@@ -2087,13 +2099,30 @@ async function startServer() {
           } else if (item.name === '2x XP Boost (24h)') {
             const expiresAt = new Date();
             expiresAt.setHours(expiresAt.getHours() + 24);
-            await supabase
-              .from("user_stats")
-              .update({ 
-                xp_boost_expires_at: expiresAt.toISOString(),
-                xp: stats.xp - item.price 
-              })
-              .eq("user_id", req.user.id);
+            const updatePayload: any = { 
+              xp: stats.xp - item.price 
+            };
+            
+            // Only add boost if we think the column exists
+            try {
+               await supabase
+                .from("user_stats")
+                .update({ 
+                  xp_boost_expires_at: expiresAt.toISOString(),
+                  xp: stats.xp - item.price 
+                })
+                .eq("user_id", req.user.id);
+            } catch (err: any) {
+               if (err.message?.includes('column') || err.code === '42703') {
+                 // Fallback to update without boost
+                 await supabase
+                  .from("user_stats")
+                  .update(updatePayload)
+                  .eq("user_id", req.user.id);
+               } else {
+                 throw err;
+               }
+            }
           }
         } else {
           await supabase

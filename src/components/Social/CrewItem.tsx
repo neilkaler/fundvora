@@ -98,7 +98,7 @@ export const CrewItem = React.memo(({ crew, userId, onSelect }: CrewItemProps) =
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-1 text-xs text-muted-text">
                 <Users size={12} className={theme.text || "text-blue-400"} />
-                <span>{crew.members?.length || 0}</span>
+                <span>{(crew.memberCount !== undefined ? crew.memberCount : (crew.members?.length || 0))}</span>
               </div>
               <div className="flex items-center gap-1 text-xs text-muted-text">
                 <Trophy size={12} className="text-amber-400" />

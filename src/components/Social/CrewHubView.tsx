@@ -198,7 +198,7 @@ export const CrewHubView = React.memo(({
                     <Users size={14} className="text-blue-400" />
                     Members
                   </div>
-                  <span className="text-sm font-bold text-main-text">{myCrew.members?.length || 0}/20</span>
+                  <span className="text-sm font-bold text-main-text">{(myCrew.memberCount !== undefined ? myCrew.memberCount : (myCrew.members?.length || 0))}/20</span>
                 </div>
               </div>
 

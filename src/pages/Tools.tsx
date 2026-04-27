@@ -597,7 +597,7 @@ function RiskMeter({ balance, expenses, monthlySavings, isPremium, onGoPremium }
   return (
     <div className="relative">
       {!isPremium && (
-        <div className="absolute inset-0 z-10 glass-premium rounded-3xl flex flex-col items-center justify-center text-center p-6">
+        <div className="absolute inset-0 z-10 glass-premium rounded-3xl flex flex-col items-center justify-center text-center p-6 bg-navy-950/40 backdrop-blur-md">
           <div className="w-12 h-12 bg-premium-purple/20 rounded-full flex items-center justify-center text-premium-purple mb-3">
             <Lock size={24} />
           </div>
@@ -613,9 +613,9 @@ function RiskMeter({ balance, expenses, monthlySavings, isPremium, onGoPremium }
       )}
       
       <div className={`glass rounded-3xl p-8 ${!isPremium ? 'blur-sm pointer-events-none' : ''}`}>
-        <div className="flex justify-between items-start mb-8">
+        <div className="flex justify-between items-start mb-4">
           <h4 className="text-lg font-display font-bold flex items-center space-x-2">
-            <Gauge size={20} className="text-orange-accent" />
+            <Gauge size={20} className="text-blue-400" />
             <span>Financial Risk Meter</span>
           </h4>
           <div className={`px-4 py-1.5 rounded-full font-bold uppercase tracking-widest text-[10px] ${bg} ${color}`}>
@@ -623,61 +623,105 @@ function RiskMeter({ balance, expenses, monthlySavings, isPremium, onGoPremium }
           </div>
         </div>
 
-        <div className="flex flex-col items-center text-center space-y-8">
-          {/* Stability Score Circle */}
-          <div className="relative w-40 h-40 flex items-center justify-center">
-            <svg className="w-full h-full -rotate-90">
-              <circle
-                cx="80"
-                cy="80"
-                r="70"
-                className="stroke-main-text/5 fill-none"
+        <div className="flex flex-col items-center text-center">
+          {/* Gauge Visualization */}
+          <div className="relative w-full max-w-[320px] aspect-[2/1.2] flex flex-col items-center justify-center overflow-hidden">
+            <svg viewBox="0 0 200 120" className="w-full overflow-visible">
+              {/* Background Path (Gray) */}
+              <path
+                d="M 20,100 A 80,80 0 0,1 180,100"
+                fill="none"
+                className="stroke-white/5"
                 strokeWidth="12"
-              />
-              <motion.circle
-                cx="80"
-                cy="80"
-                r="70"
-                className={`fill-none ${color.replace('text-', 'stroke-')}`}
-                strokeWidth="12"
-                strokeDasharray={2 * Math.PI * 70}
-                initial={{ strokeDashoffset: 2 * Math.PI * 70 }}
-                animate={{ strokeDashoffset: (2 * Math.PI * 70) * (1 - stabilityScore / 100) }}
                 strokeLinecap="round"
               />
+              {/* Gradient Path */}
+              <defs>
+                <linearGradient id="gaugeGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#ef4444" />
+                  <stop offset="50%" stopColor="#eab308" />
+                  <stop offset="100%" stopColor="#10b981" />
+                </linearGradient>
+                <filter id="needleGlow" x="-50%" y="-50%" width="200%" height="200%">
+                  <feGaussianBlur stdDeviation="2" result="blur" />
+                  <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                </filter>
+              </defs>
+              {/* Stability Fill */}
+              <motion.path
+                d="M 20,100 A 80,80 0 0,1 180,100"
+                fill="none"
+                stroke="url(#gaugeGradient)"
+                strokeWidth="12"
+                strokeLinecap="round"
+                initial={{ pathLength: 0 }}
+                animate={{ pathLength: stabilityScore / 100 }}
+                transition={{ duration: 1.5, ease: "easeOut" }}
+              />
+
+              {/* Ticks */}
+              {[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((tick) => {
+                const isMain = tick % 25 === 0;
+                const angle = 180 + (tick / 100) * 180;
+                const rad = (angle * Math.PI) / 180;
+                const innerRad = isMain ? 86 : 89;
+                const x1 = 100 + Math.cos(rad) * innerRad;
+                const y1 = 100 + Math.sin(rad) * innerRad;
+                const x2 = 100 + Math.cos(rad) * 94;
+                const y2 = 100 + Math.sin(rad) * 94;
+                return (
+                  <line
+                    key={tick}
+                    x1={x1}
+                    y1={y1}
+                    x2={x2}
+                    y2={y2}
+                    stroke="currentColor"
+                    className={isMain ? "text-white/30" : "text-white/10"}
+                    strokeWidth={isMain ? "1.5" : "1"}
+                  />
+                );
+              })}
+
             </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-4xl font-display font-bold text-main-text">{stabilityScore}</span>
-              <span className="text-[10px] text-muted-text uppercase font-bold">Stability Index</span>
+
+            {/* Score Label */}
+            <div className="absolute bottom-8 flex flex-col items-center">
+              <span className="text-4xl lg:text-5xl font-display font-bold text-main-text drop-shadow-[0_0_10px_rgba(255,255,255,0.2)]">
+                {stabilityScore}
+              </span>
+              <span className="text-[10px] font-bold text-muted-text uppercase tracking-[0.2em] mt-1">Stability Index</span>
             </div>
           </div>
           
-          <div className="grid grid-cols-2 gap-4 w-full">
-            <div className="bg-main-text/5 p-4 rounded-2xl space-y-1">
-              <p className="text-2xl font-display font-bold text-main-text">{survivalMonths >= 24 ? '24+' : survivalMonths.toFixed(1)}</p>
-              <p className="text-muted-text text-[8px] lg:text-[10px] uppercase font-bold">Survival Months</p>
-            </div>
-            <div className={`bg-main-text/5 p-4 rounded-2xl space-y-1`}>
-              <p className={`text-2xl font-display font-bold ${monthlySavings >= 0 ? 'text-teal-accent' : 'text-red-400'}`}>
-                {monthlySavings >= 0 ? 'Positive' : 'Negative'}
+          <div className="grid grid-cols-2 gap-3 w-full mt-4">
+            <div className="bg-white/5 p-4 rounded-2xl border border-white/5 group hover:border-white/10 transition-all">
+              <p className="text-2xl font-display font-bold text-main-text transition-all group-hover:scale-110 origin-left">
+                {survivalMonths >= 24 ? '24+' : survivalMonths.toFixed(1)}
               </p>
-              <p className="text-muted-text text-[8px] lg:text-[10px] uppercase font-bold">Cash Flow</p>
+              <p className="text-muted-text text-[8px] uppercase font-bold tracking-widest mt-1">Survival Buffer</p>
             </div>
-            <div className="bg-main-text/5 p-4 rounded-2xl space-y-1">
-              <p className={`text-2xl font-display font-bold ${savingsRate > 20 ? 'text-teal-accent' : (savingsRate > 0 ? 'text-gold' : 'text-red-400')}`}>
+            <div className="bg-white/5 p-4 rounded-2xl border border-white/5 group hover:border-white/10 transition-all">
+              <p className={`text-2xl font-display font-bold transition-all group-hover:scale-110 origin-left ${monthlySavings >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                {monthlySavings >= 0 ? 'Surplus' : 'Deficit'}
+              </p>
+              <p className="text-muted-text text-[8px] uppercase font-bold tracking-widest mt-1">Cash Flow Status</p>
+            </div>
+            <div className="bg-white/5 p-4 rounded-2xl border border-white/5 group hover:border-white/10 transition-all">
+              <p className={`text-2xl font-display font-bold transition-all group-hover:scale-110 origin-left ${savingsRate > 20 ? 'text-emerald-400' : (savingsRate > 0 ? 'text-gold' : 'text-red-400')}`}>
                 {savingsRate.toFixed(0)}%
               </p>
-              <p className="text-muted-text text-[8px] lg:text-[10px] uppercase font-bold">Savings Rate</p>
+              <p className="text-muted-text text-[8px] uppercase font-bold tracking-widest mt-1">Savings Velocity</p>
             </div>
-            <div className="bg-main-text/5 p-4 rounded-2xl space-y-1">
-              <p className={`text-2xl font-display font-bold ${burnRate < 70 ? 'text-teal-accent' : (burnRate < 90 ? 'text-gold' : 'text-red-400')}`}>
+            <div className="bg-white/5 p-4 rounded-2xl border border-white/5 group hover:border-white/10 transition-all">
+              <p className={`text-2xl font-display font-bold transition-all group-hover:scale-110 origin-left ${burnRate < 70 ? 'text-emerald-400' : (burnRate < 90 ? 'text-gold' : 'text-red-400')}`}>
                 {burnRate.toFixed(0)}%
               </p>
-              <p className="text-muted-text text-[8px] lg:text-[10px] uppercase font-bold">Burn Rate</p>
+              <p className="text-muted-text text-[8px] uppercase font-bold tracking-widest mt-1">Expense Burn</p>
             </div>
           </div>
 
-          <div className="space-y-4 w-full">
+          <div className="mt-8 space-y-4 w-full">
             <div className="flex justify-between text-[10px] uppercase font-bold tracking-wider">
               <span className="text-muted-text">Risk Exposure</span>
               <span className={color}>{riskScore}%</span>
@@ -692,7 +736,6 @@ function RiskMeter({ balance, expenses, monthlySavings, isPremium, onGoPremium }
           </div>
 
           <p className="text-xs text-muted-text/80 leading-relaxed max-w-[280px]">
-            <Sparkles size={12} className="inline mr-1 text-gold" />
             "{advice}"
           </p>
         </div>

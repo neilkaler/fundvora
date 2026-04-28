@@ -17,7 +17,7 @@ const mapSupabaseUser = (sbUser: any, dbUser?: any): User => {
     display_name: dbUser?.display_name || metadata.display_name || metadata.username || sbUser.email?.split('@')[0] || 'Neil',
     current_avatar: dbUser?.current_avatar || metadata.current_avatar || '🦁',
     current_frame: dbUser?.current_frame || metadata.current_frame || 'Bronze Ring',
-    current_title: dbUser?.current_title || metadata.current_title || 'Member',
+    current_title: dbUser?.current_title || metadata.current_title || '',
     streak_days: dbUser?.streak_days || metadata.streak_days || 0,
     xp: dbUser?.xp || metadata.xp || 0
   };
@@ -931,7 +931,7 @@ export const supabaseService = {
           ...(data || {}),
           current_avatar: (data as any)?.user?.current_avatar || (data as any)?.current_avatar || '🦁',
           current_frame: (data as any)?.user?.current_frame || (data as any)?.current_frame || 'Bronze Ring',
-          current_title: (data as any)?.user?.current_title || (data as any)?.current_title || 'Newcomer'
+          current_title: (data as any)?.user?.current_title || (data as any)?.current_title || ''
         } as UserStats;
         if (stats && !stats.currency) {
           stats.currency = localStorage.getItem('fundvora_currency') || user.user_metadata?.currency || '$';
@@ -1068,14 +1068,19 @@ export const supabaseService = {
         }
 
         const finalAmount = amount * multiplier;
-        const currentXp = stats?.xp || 0;
-        const newXp = currentXp + finalAmount;
+        const currentXp = Number(stats?.xp || 0);
+        const newXp = Math.floor(currentXp + finalAmount);
         
         console.log(`[Supabase] Awarding ${finalAmount} XP to ${user.id}. Total: ${newXp}`);
 
         const { data, error } = await supabase
           .from('user_stats')
-          .upsert({ user_id: user.id, xp: newXp, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+          .upsert({ 
+            user_id: user.id, 
+            xp: newXp, 
+            updated_at: new Date().toISOString(),
+            current_title: stats?.current_title || ''
+          }, { onConflict: 'user_id' })
           .select('user_id, xp, updated_at')
           .single();
         
@@ -1339,7 +1344,7 @@ export const supabaseService = {
             email: '',
             current_avatar: u.current_avatar || (uStats as any)?.current_avatar || '🦁',
             current_frame: u.current_frame || (uStats as any)?.current_frame || 'Bronze Ring',
-            current_title: u.current_title || (uStats as any)?.current_title || 'Member',
+            current_title: u.current_title || (uStats as any)?.current_title || '',
             streak_days: uStats?.streak_days || 0,
             duel_wins: uStats?.duel_wins || 0,
             xp: uStats?.xp || 0,
@@ -1389,7 +1394,7 @@ export const supabaseService = {
             email: '',
             current_avatar: u.current_avatar || (uStats as any)?.current_avatar || '🦁',
             current_frame: u.current_frame || (uStats as any)?.current_frame || 'Bronze Ring',
-            current_title: u.current_title || (uStats as any)?.current_title || 'Member',
+            current_title: u.current_title || (uStats as any)?.current_title || '',
             streak_days: uStats?.streak_days || 0,
             duel_wins: uStats?.duel_wins || 0,
             xp: uStats?.xp || 0,
@@ -1454,7 +1459,7 @@ export const supabaseService = {
             email: '',
             current_avatar: u.current_avatar || (uStats as any)?.current_avatar || '🦁',
             current_frame: u.current_frame || (uStats as any)?.current_frame || 'Bronze Ring',
-            current_title: u.current_title || (uStats as any)?.current_title || 'Member',
+            current_title: u.current_title || (uStats as any)?.current_title || '',
             streak_days: uStats?.streak_days || 0,
             duel_wins: uStats?.duel_wins || 0,
             xp: uStats?.xp || 0,
@@ -1665,7 +1670,7 @@ export const supabaseService = {
             display_name: user?.display_name,
             current_avatar: user?.current_avatar || '🦁',
             current_frame: user?.current_frame || 'Bronze Ring',
-            current_title: user?.current_title || 'Newcomer',
+            current_title: user?.current_title || '',
             xp: item.xp || 0,
             duel_wins: item.duel_wins || 0
           };
@@ -1892,7 +1897,7 @@ export const supabaseService = {
               display_name: u.display_name,
               current_avatar: u.current_avatar || (s as any)?.current_avatar || '🦁',
               current_frame: u.current_frame || (s as any)?.current_frame || 'Bronze Ring',
-              current_title: u.current_title || (s as any)?.current_title || 'Member',
+              current_title: u.current_title || (s as any)?.current_title || '',
               xp: s?.xp || 0,
               streak_days: s?.streak_days || 0,
               duel_wins: s?.duel_wins || 0
@@ -2157,7 +2162,7 @@ export const supabaseService = {
                   ...u,
                   current_avatar: u.current_avatar || '🦁',
                   current_frame: u.current_frame || 'Bronze Ring',
-                  current_title: u.current_title || 'Member'
+                  current_title: u.current_title || ''
                 } : null,
                 stats: s
               };
@@ -2193,7 +2198,7 @@ export const supabaseService = {
                     ...u,
                     current_avatar: u.current_avatar || '🦁',
                     current_frame: u.current_frame || 'Bronze Ring',
-                    current_title: u.current_title || 'Member'
+                    current_title: u.current_title || ''
                   } : null,
                   stats: s
                 };
@@ -2237,7 +2242,7 @@ export const supabaseService = {
                   const finalDisplayName = memUser?.display_name || memUser?.username || mem.display_name || mem.username || (isCurrentUser ? currentUser.user_metadata?.display_name : 'User');
                   const finalAvatar = memUser?.current_avatar || (isCurrentUser ? currentUser.user_metadata?.current_avatar : '🦁');
                   const finalFrame = memUser?.current_frame || (isCurrentUser ? currentUser.user_metadata?.current_frame : 'Bronze Ring');
-                  const finalTitle = memUser?.current_title || (isCurrentUser ? currentUser.user_metadata?.current_title : 'Member');
+                  const finalTitle = memUser?.current_title || (isCurrentUser ? (currentUser.user_metadata?.current_title || '') : '');
                   const finalXp = memStats?.xp || 0;
 
                   return {
@@ -2318,7 +2323,7 @@ export const supabaseService = {
           const finalDisplayName = user?.display_name || (isCurrentUser ? currentUser.user_metadata?.display_name || currentUser.user_metadata?.username : 'Unknown');
           const finalAvatar = user?.current_avatar || (isCurrentUser ? currentUser.user_metadata?.current_avatar : '🦁');
           const finalFrame = user?.current_frame || (isCurrentUser ? currentUser.user_metadata?.current_frame : 'Bronze Ring');
-          const finalTitle = user?.current_title || (isCurrentUser ? currentUser.user_metadata?.current_title : 'Member');
+          const finalTitle = user?.current_title || (isCurrentUser ? (currentUser.user_metadata?.current_title || '') : '');
 
           return {
             ...m,
@@ -2862,124 +2867,161 @@ export const supabaseService = {
     },
     crewQuests: {
       listWeekly: async (): Promise<CrewQuest[]> => {
-        return withRetry(async () => {
-          const now = new Date();
-          const week = getWeek(now);
-          // Rotation logic
-          const rotated = [...CREW_QUESTS].sort((a, b) => {
-            const seedA = (a.id.toString().length + week) % CREW_QUESTS.length;
-            const seedB = (b.id.toString().length + week) % CREW_QUESTS.length;
-            return seedA - seedB;
-          });
-          return rotated.slice(0, 3); // 3 quests per week
-        });
+        // Return all available quests since they no longer rotate weekly
+        return CREW_QUESTS;
       },
       getProgress: async (crewId: string | number): Promise<CrewQuestProgress[]> => {
         return withRetry(async () => {
-          const activeQuests = await supabaseService.social.crewQuests.listWeekly();
+          const allQuests = await supabaseService.social.crewQuests.listWeekly();
           const now = new Date();
-          const week = getWeek(now);
-          const year = getYear(now);
-
+          const currentWeek = getWeek(now);
+          const currentYear = getYear(now);
+          
           // Get crew members for data calculation
           const { data: members } = await supabase.from('crew_members').select('user_id').eq('crew_id', crewId).eq('status', 'accepted');
           const memberIds = members?.map(m => m.user_id) || [];
 
-          const { data: existingProgress, error: fetchError } = await supabase
+          // Fetch ALL progress history for this crew to determine the current "batch"
+          const { data: history, error: fetchError } = await supabase
             .from('crew_quest_progress')
             .select('*')
             .eq('crew_id', crewId)
-            .eq('week_number', week)
-            .eq('year', year);
+            .order('created_at', { ascending: false });
           
           if (fetchError) {
-            // Handle missing table gracefully
-            if (isMissingTableError(fetchError)) {
-              console.warn("Table 'crew_quest_progress' not found. Quest features disabled.");
-              return [];
-            }
+            if (isMissingTableError(fetchError)) return [];
             handleSupabaseError(fetchError);
           }
-          
-          const progress: CrewQuestProgress[] = [];
 
-          for (const quest of activeQuests) {
-            let questProgress = (existingProgress || []).find(p => String(p.quest_id) === String(quest.id));
+          // Map the LATEST progress for each quest
+          const latestMap: Record<string, any> = {};
+          (history || []).forEach(p => {
+            if (!latestMap[p.quest_id]) latestMap[p.quest_id] = p;
+          });
+
+          // Check if the current set is all completed
+          const activeIds = allQuests.map(q => q.id);
+          const completedCount = activeIds.filter(id => latestMap[id]?.is_completed).length;
+          
+          // If all are finished, we start a "New Session"
+          // For simplicity, we just look for records from the CURRENT week OR that are still in progress.
+          // But the user said "dont reset until finished all", so if they are done, they stay done.
+
+          const progress: CrewQuestProgress[] = [];
+          const startOfThisWeek = startOfWeek(now, { weekStartsOn: 1 });
+          const startOfThisWeekISO = startOfThisWeek.toISOString();
+
+          for (const quest of allQuests) {
+            const existing = latestMap[quest.id];
             
-            // Calculate semi-realistic progress based on types for simulation
-            // In a production app, we would query actual transaction/duel/xp tables
-            let calculatedValue = 0;
-            const crewFactor = (crewId as any).toString().length;
-            if (quest.type === 'savings') {
-              calculatedValue = (crewFactor * 5) + (week % 15) + (memberIds.length * 3);
-            } else if (quest.type === 'xp') {
-              calculatedValue = (memberIds.length * 8) + (week % 10) + (crewFactor * 2);
-            } else if (quest.type === 'duels') {
-              calculatedValue = (memberIds.length * 4) + (week % 20);
-            } else {
-              calculatedValue = 20 + (week % 25);
+            // If already completed, keep it completed
+            if (existing?.is_completed) {
+              progress.push(existing);
+              continue;
             }
 
-            calculatedValue = Math.min(100, Math.floor(calculatedValue));
-            const isNowCompleted = calculatedValue >= quest.target_percentage;
+            let calculatedValue = 0;
+            try {
+              if (quest.type === 'savings') {
+                const { data: txs } = await supabase
+                  .from('transactions')
+                  .select('type, amount')
+                  .in('user_id', memberIds)
+                  .gte('date', startOfThisWeekISO);
+                
+                if (txs && txs.length > 0) {
+                  const income = txs.filter(t => t.type === 'income').reduce((sum, t) => sum + Number(t.amount), 0);
+                  const expenses = txs.filter(t => t.type === 'expense').reduce((sum, t) => sum + Number(t.amount), 0);
+                  
+                  if (quest.id === 'save_15_percent') {
+                     calculatedValue = income > 0 ? ((income - expenses) / income) * 100 : 0;
+                  } else if (quest.id === 'budget_discipline') {
+                     calculatedValue = income > 0 ? (expenses / income) * 100 : 0;
+                  } else if (quest.id === 'investor_mindset') {
+                    const { data: goals } = await supabase.from('goals').select('target_amount, current_amount').in('user_id', memberIds);
+                    if (goals && goals.length > 0) {
+                      const totalTarget = goals.reduce((sum, g) => sum + Number(g.target_amount), 0);
+                      const totalCurrent = goals.reduce((sum, g) => sum + Number(g.current_amount), 0);
+                      calculatedValue = totalTarget > 0 ? (totalCurrent / totalTarget) * 100 : 0;
+                    }
+                  }
+                }
+              } else if (quest.type === 'xp') {
+                if (quest.id === 'quiz_mastery') {
+                  const { data: stats } = await supabase.from('user_stats').select('xp').in('user_id', memberIds);
+                  const totalXp = stats?.reduce((sum, s) => sum + (s.xp || 0), 0) || 0;
+                  calculatedValue = memberIds.length > 0 ? (totalXp / (memberIds.length * 5)) * 100 : 0;
+                }
+              } else if (quest.type === 'duels') {
+                const { data: duels } = await supabase
+                  .from('challenges')
+                  .select('id')
+                  .in('sender_id', memberIds)
+                  .eq('status', 'completed')
+                  .gte('created_at', startOfThisWeekISO);
+                
+                const winCount = duels?.length || 0;
+                calculatedValue = memberIds.length > 0 ? (winCount / memberIds.length) * 100 : 0;
+              } else if (quest.type === 'consistency') {
+                const { data: stats } = await supabase.from('user_stats').select('streak_days').in('user_id', memberIds);
+                if (quest.id === 'streak_loyalty') {
+                  const activeStreakers = stats?.filter(s => (s.streak_days || 0) >= 1).length || 0;
+                  calculatedValue = memberIds.length > 0 ? (activeStreakers / memberIds.length) * 100 : 0;
+                } else if (quest.id === 'social_butterfly') {
+                  const { data: friends } = await supabase.from('user_relationships').select('id').in('user_id', memberIds).gte('created_at', startOfThisWeekISO);
+                  calculatedValue = memberIds.length > 0 ? ((friends?.length || 0) / memberIds.length) * 100 : 0;
+                }
+              }
+            } catch (e) {
+              calculatedValue = existing?.current_value || 0;
+            }
+
+            calculatedValue = Math.max(0, Math.floor(calculatedValue));
+            let isNowCompleted = calculatedValue >= quest.target_percentage;
             
-            if (!questProgress) {
-              const { data: newProg, error: insertError } = await supabase
+            // Special logic for budget discipline (must be below 75%)
+            if (quest.id === 'budget_discipline') {
+                isNowCompleted = calculatedValue > 0 && calculatedValue <= 75;
+            }
+
+            if (isNowCompleted && !existing?.is_completed) {
+              const { data: newP } = await supabase
                 .from('crew_quest_progress')
-                .insert([{
-                  crew_id: crewId,
+                .upsert({
+                  crew_id: Number(crewId),
                   quest_id: quest.id,
-                  current_value: calculatedValue, 
-                  is_completed: isNowCompleted,
-                  week_number: week,
-                  year: year
-                }])
+                  current_value: calculatedValue,
+                  is_completed: true,
+                  completed_at: new Date().toISOString(),
+                  week_number: currentWeek,
+                  year: currentYear
+                })
                 .select()
                 .single();
               
-              if (insertError) {
-                // Ignore missing table on insert too
-                if (isMissingTableError(insertError)) continue;
-                console.warn("Failed to insert quest progress:", insertError.message);
-              }
-              
-              if (newProg) {
-                questProgress = newProg;
-                // If newly completed, grant rewards
-                if (isNowCompleted) {
-                  await supabase.rpc('increment_crew_xp', { crew_id: crewId, amount: quest.reward_xp });
-                }
+              if (newP) {
+                // Award XP to the crew via RPC
+                await supabase.rpc('increment_crew_xp', { 
+                  crew_id: Number(crewId), 
+                  amount: quest.reward_xp 
+                });
+                progress.push(newP);
               }
             } else {
-              // Update existing progress if it's not completed or if calculated is higher
-              if (!questProgress.is_completed && calculatedValue > questProgress.current_value) {
-                const wasAlreadyCompleted = questProgress.is_completed;
-                const { data: updatedProg } = await supabase
-                  .from('crew_quest_progress')
-                  .update({ 
-                    current_value: calculatedValue,
-                    is_completed: isNowCompleted,
-                    updated_at: new Date().toISOString()
-                  })
-                  .eq('id', questProgress.id)
-                  .select()
-                  .single();
-                
-                if (updatedProg) {
-                  questProgress = updatedProg;
-                  // If just now completed, grant rewards
-                  if (isNowCompleted && !wasAlreadyCompleted) {
-                    await supabase.rpc('increment_crew_xp', { crew_id: crewId, amount: quest.reward_xp });
-                  }
-                }
-              }
+              progress.push({
+                crew_id: Number(crewId),
+                quest_id: quest.id,
+                current_value: Math.max(existing?.current_value || 0, calculatedValue),
+                is_completed: false,
+                week_number: currentWeek,
+                year: currentYear
+              });
             }
-            if (questProgress) progress.push(questProgress);
           }
-
+          
           return progress;
         });
-      }
+      },
     },
   },
   storage: {

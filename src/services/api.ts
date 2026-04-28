@@ -287,7 +287,7 @@ export const api = {
     },
     updateTheme: async (theme: string | null): Promise<void> => {
       if (isSupabaseConfigured) {
-        await supabaseService.userStats.update({ current_theme: theme || undefined });
+        await supabaseService.userStats.update({ current_theme: theme });
         return;
       }
       const res = await safeFetch(`${API_BASE}/user-stats/theme`, {

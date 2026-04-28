@@ -680,7 +680,7 @@ async function startServer() {
       display_name: user.display_name,
       current_avatar: stats?.current_avatar || '🦁',
       current_frame: stats?.current_frame || 'Bronze Ring',
-      current_title: stats?.current_title || 'Member',
+      current_title: stats?.current_title || '',
       streak_days: stats?.streak_days || 0,
       duel_wins: stats?.duel_wins || 0,
       xp: stats?.xp || 0
@@ -707,7 +707,7 @@ async function startServer() {
         ...user, 
         current_avatar: stats?.current_avatar || '🦁',
         current_frame: stats?.current_frame || 'Bronze Ring',
-        current_title: stats?.current_title || 'Member',
+        current_title: stats?.current_title || '',
         streak_days: stats?.streak_days || 0,
         duel_wins: stats?.duel_wins || 0,
         xp: stats?.xp || 0
@@ -1182,7 +1182,7 @@ async function startServer() {
           display_name: u.display_name || u.username,
           current_avatar: u.current_avatar || '🦁',
           current_frame: u.current_frame || 'Bronze Ring',
-          current_title: u.current_title || 'Member',
+          current_title: u.current_title || '',
           streak_days: userStats?.streak_days || 0,
           duel_wins: userStats?.duel_wins || 0,
           xp: userStats?.xp || 0
@@ -1222,7 +1222,7 @@ async function startServer() {
         display_name: friend.display_name || friend.username,
         current_avatar: userStats?.current_avatar || '🦁',
         current_frame: userStats?.current_frame || 'Bronze Ring',
-        current_title: userStats?.current_title || 'Member',
+        current_title: userStats?.current_title || '',
         streak_days: userStats?.streak_days || 0,
         duel_wins: userStats?.duel_wins || 0,
         xp: userStats?.xp || 0
@@ -1305,9 +1305,10 @@ async function startServer() {
       const startDateStr = format(startOfCurrentWeek, 'yyyy-MM-dd');
       const endDateStr = format(endOfCurrentWeek, 'yyyy-MM-dd');
 
+      const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, winner_id, created_at, updated_at, completed_at, bet_amount';
       const [transactions, duels, friendsResult] = await Promise.all([
         supabase.from('transactions').select('type, amount, date').eq('user_id', req.user.id).gte('date', startDateStr).lte('date', endDateStr),
-        supabase.from('challenges').select('*').or(`sender_id.eq.${req.user.id},receiver_id.eq.${req.user.id}`).eq('status', 'completed').gte('updated_at', startIso).lte('updated_at', endIso),
+        supabase.from('challenges').select(challengeCols).or(`sender_id.eq.${req.user.id},receiver_id.eq.${req.user.id}`).eq('status', 'completed').gte('updated_at', startIso).lte('updated_at', endIso),
         supabase.from("friend_requests").select("sender_id, receiver_id").eq("status", "accepted").or(`sender_id.eq.${req.user.id},receiver_id.eq.${req.user.id}`)
       ]);
 
@@ -1443,7 +1444,7 @@ async function startServer() {
                    display_name: user?.display_name || user?.username || 'Unknown',
                    current_avatar: userStats?.current_avatar || '🦁',
                    current_frame: userStats?.current_frame || 'Bronze Ring',
-                   current_title: userStats?.current_title || 'Member',
+                   current_title: userStats?.current_title || '',
                    streak_days: userStats?.streak_days || 0,
                    duel_wins: userStats?.duel_wins || 0,
                    xp: userStats?.xp || 0
@@ -1466,7 +1467,7 @@ async function startServer() {
                   display_name: m.users?.display_name || m.users?.username || 'Unknown',
                   current_avatar: userStats?.current_avatar || '🦁',
                   current_frame: userStats?.current_frame || 'Bronze Ring',
-                  current_title: userStats?.current_title || 'Member',
+                  current_title: userStats?.current_title || '',
                   streak_days: userStats?.streak_days || 0,
                   duel_wins: userStats?.duel_wins || 0,
                   xp: userStats?.xp || 0
@@ -1673,7 +1674,7 @@ async function startServer() {
               display_name: m.user?.display_name || m.user?.username || 'Unknown',
               current_avatar: m.user?.current_avatar || '🦁',
               current_frame: m.user?.current_frame || 'Bronze Ring',
-              current_title: m.user?.current_title || 'Member',
+              current_title: m.user?.current_title || '',
               streak_days: userStats?.streak_days || 0,
               duel_wins: userStats?.duel_wins || 0,
               xp: userStats?.xp || 0
@@ -1806,7 +1807,7 @@ async function startServer() {
           display_name: m.user?.display_name || m.user?.username || 'Unknown',
           current_avatar: m.user?.current_avatar || '🦁',
           current_frame: m.user?.current_frame || 'Bronze Ring',
-          current_title: m.user?.current_title || 'Member',
+          current_title: m.user?.current_title || '',
           streak_days: userStats?.streak_days || 0,
           duel_wins: userStats?.duel_wins || 0,
           xp: userStats?.xp || 0
@@ -1883,7 +1884,7 @@ async function startServer() {
           display_name: f.user?.display_name || f.user?.username || 'Unknown',
           current_avatar: f.user?.current_avatar || '🦁',
           current_frame: f.user?.current_frame || 'Bronze Ring',
-          current_title: f.user?.current_title || 'Member',
+          current_title: f.user?.current_title || '',
           streak_days: userStats?.streak_days || 0,
           duel_wins: userStats?.duel_wins || 0,
           xp: userStats?.xp || 0

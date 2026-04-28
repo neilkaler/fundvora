@@ -381,11 +381,28 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
 
   const handleSetTheme = async (theme: string | null) => {
     if (!userStats?.is_premium && theme !== null) return;
+    
+    // Optimistic update
+    const previousTheme = userStats?.current_theme;
+    if (userStats) {
+      // Create a shallow copy to trigger re-render in children if needed
+      // and update the document body immediately for instant feedback
+      userStats.current_theme = theme;
+      document.body.className = theme || 'default-theme';
+    }
+
     setLoading(true);
     try {
       await api.userStats.updateTheme(theme);
+      // We still refresh in the background to ensure consistency, 
+      // but the UI already looks correct.
       onRefresh();
     } catch (err: any) {
+      // Rollback on error
+      if (userStats) {
+        userStats.current_theme = previousTheme;
+        document.body.className = previousTheme || 'default-theme';
+      }
       setError(err.message);
     } finally {
       setLoading(false);
@@ -937,7 +954,7 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
                   <button
                     key={theme.id || 'default'}
                     onClick={() => {
-                      if (userStats?.is_premium) {
+                      if (theme.id === null || userStats?.is_premium === 1) {
                         handleSetTheme(theme.id);
                       }
                     }}
@@ -946,7 +963,7 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
                       (userStats?.current_theme === theme.id || (!userStats?.current_theme && theme.id === null))
                         ? "bg-main-text/10 border-gold shadow-[0_0_15px_rgba(212,175,55,0.2)]"
                         : "bg-main-text/5 border-main-text/10 hover:bg-main-text/10",
-                      !userStats?.is_premium && theme.id !== null && "opacity-50 cursor-not-allowed"
+                      (userStats?.is_premium !== 1 && theme.id !== null) && "opacity-50 cursor-not-allowed"
                     )}
                   >
                     <div className="flex items-center gap-4">
@@ -955,7 +972,7 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
                     {(userStats?.current_theme === theme.id || (!userStats?.current_theme && theme.id === null)) ? (
                       <Check className="text-gold" size={20} />
                     ) : (
-                      (!userStats?.is_premium && theme.id !== null) ? <Sparkles size={16} className="text-premium-purple" /> : <Palette size={20} className="text-muted-text group-hover:text-main-text" />
+                      (userStats?.is_premium !== 1 && theme.id !== null) ? <Sparkles size={16} className="text-premium-purple" /> : <Palette size={20} className="text-muted-text group-hover:text-main-text" />
                     )}
                   </button>
                 ))}

@@ -907,10 +907,10 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         
         if (nextRole === 'President') {
           // Special case: Promote VP to President
-          // 1. Demote current President to Vice President
-          await api.social.updateMemberRole(myCrew.id, user.id, 'Vice President');
-          // 2. Promote VP to President
+          // 1. Promote member to President first (temporarily two presidents)
           await api.social.updateMemberRole(myCrew.id, selectedMemberForAction.user_id, 'President');
+          // 2. Then demote current President to Vice President
+          await api.social.updateMemberRole(myCrew.id, user.id, 'Vice President');
           toast.success(`${selectedMemberForAction.user?.username} is now the President! You are now Vice President.`);
         } else {
           await api.social.updateMemberRole(myCrew.id, selectedMemberForAction.user_id, nextRole);
@@ -2249,8 +2249,13 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                             </div>
                             <div className="flex items-center gap-4" onClick={e => e.stopPropagation()}>
                               <div className="text-right">
-                                <span className="block text-[8px] font-bold text-muted-text uppercase tracking-widest">Contribution</span>
-                                <span className="text-xs font-bold text-emerald-400">+{member.user?.xp || member.xp_contributed || 0} XP</span>
+                                <span className="block text-[8px] font-bold text-muted-text uppercase tracking-widest">Rank</span>
+                                <span className={clsx(
+                                  "text-xs font-bold",
+                                  member.role === 'President' ? "text-gold" : "text-emerald-400"
+                                )}>
+                                  {member.role}
+                                </span>
                               </div>
                               {!isMe && (
                                 <div className="flex items-center gap-2">

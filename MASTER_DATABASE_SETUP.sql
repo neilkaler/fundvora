@@ -26,8 +26,8 @@ CREATE TABLE IF NOT EXISTS public.user_stats (
   streak_days INTEGER DEFAULT 0,
   xp INTEGER DEFAULT 0,
   current_avatar TEXT DEFAULT '🦁',
-  current_frame TEXT,
-  current_title TEXT,
+  current_frame TEXT DEFAULT 'Bronze Ring',
+  current_title TEXT DEFAULT '',
   current_taunt TEXT,
   last_login_date DATE DEFAULT CURRENT_DATE,
   is_premium INTEGER DEFAULT 0,
@@ -105,6 +105,7 @@ CREATE TABLE IF NOT EXISTS public.crews (
   rank TEXT DEFAULT 'Bronze',
   xp INTEGER DEFAULT 0,
   streak INTEGER DEFAULT 0,
+  is_private BOOLEAN DEFAULT false,
   created_at TIMESTAMPTZ DEFAULT now()
 );
 

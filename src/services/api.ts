@@ -621,18 +621,6 @@ export const api = {
         return handleResponse(res);
       }
     },
-    crewQuests: {
-      listWeekly: async (): Promise<any[]> => {
-        if (isSupabaseConfigured) return supabaseService.social.crewQuests.listWeekly();
-        const res = await safeFetch(`${API_BASE}/social/crews/quests/weekly`, { headers: getHeaders() });
-        return handleResponse(res);
-      },
-      getProgress: async (crewId: string | number): Promise<any[]> => {
-        if (isSupabaseConfigured) return supabaseService.social.crewQuests.getProgress(crewId);
-        const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/quests/progress`, { headers: getHeaders() });
-        return handleResponse(res);
-      }
-    },
     getCrewChat: async (crewId: string | number): Promise<any[]> => {
       if (isSupabaseConfigured) return supabaseService.social.getCrewChat(crewId);
       const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/chat`, { headers: getHeaders() });

@@ -16,7 +16,7 @@ import {
   Check,
   Ban
 } from 'lucide-react';
-import { CrewDuel, CrewQuest, CrewQuestProgress, Crew } from '../types';
+import { CrewDuel, Crew } from '../types';
 import { clsx } from 'clsx';
 import { formatDistanceToNow } from 'date-fns';
 
@@ -207,128 +207,6 @@ export const CrewDuelsModal: React.FC<CrewDuelsModalProps> = ({
               )}
             </div>
           </section>
-        </div>
-      </motion.div>
-    </div>
-  );
-};
-
-interface CrewQuestsModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  quests: CrewQuest[];
-  progress: CrewQuestProgress[];
-  loading: boolean;
-}
-
-export const CrewQuestsModal: React.FC<CrewQuestsModalProps> = ({ 
-  isOpen, 
-  onClose, 
-  quests, 
-  progress,
-  loading
-}) => {
-  if (!isOpen) return null;
-
-  return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center p-6 bg-navy-950/80 backdrop-blur-sm">
-      <motion.div 
-        initial={{ opacity: 0, scale: 0.95, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="w-full max-w-2xl bg-navy-900 border border-white/10 rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
-      >
-        <div className="p-8 border-b border-white/10 flex items-center justify-between bg-white/5 relative overflow-hidden">
-          {/* Decorative Sparkles */}
-          <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-400/10 rounded-full blur-3xl -mr-16 -mt-16" />
-          
-          <div className="flex items-center gap-4 relative z-10">
-            <div className="p-3 bg-emerald-400/20 rounded-2xl">
-              <Sparkles className="text-emerald-400" size={24} />
-            </div>
-            <div>
-              <h2 className="text-2xl font-display font-bold text-main-text">Weekly Crew Quests</h2>
-              <p className="text-sm text-muted-text">Work together to earn massive XP rewards.</p>
-            </div>
-          </div>
-          <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-xl transition-colors relative z-10">
-            <X size={24} />
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-8 space-y-6 custom-scrollbar">
-          {loading ? (
-            <div className="py-20 text-center">
-              <Loader2 className="animate-spin text-emerald-400 mx-auto mb-4" size={48} />
-              <p className="text-muted-text">Calculating progress...</p>
-            </div>
-          ) : (
-            quests.map(quest => {
-              const questProgress = progress.find(p => String(p.quest_id) === String(quest.id));
-              const currentVal = questProgress?.current_value || 0;
-              const isCompleted = questProgress?.is_completed || currentVal >= quest.target_percentage;
-
-              return (
-                <div key={quest.id} className="p-6 bg-white/5 border border-white/10 rounded-[2rem] space-y-4 hover:border-emerald-400/30 transition-all group">
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-4">
-                      <div className={clsx(
-                        "p-3 rounded-xl",
-                        quest.type === 'savings' ? "bg-orange-400/20 text-orange-400" :
-                        quest.type === 'xp' ? "bg-blue-400/20 text-blue-400" :
-                        quest.type === 'duels' ? "bg-red-400/20 text-red-400" :
-                        "bg-purple-400/20 text-purple-400"
-                      )}>
-                        {quest.type === 'savings' ? <Target size={20} /> :
-                         quest.type === 'xp' ? <Flame size={20} /> :
-                         quest.type === 'duels' ? <Swords size={20} /> :
-                         <Award size={20} />}
-                      </div>
-                      <div>
-                        <h4 className="font-bold text-lg text-main-text flex items-center gap-2">
-                          {quest.name}
-                          {isCompleted && <CheckCircle2 size={16} className="text-emerald-400" />}
-                        </h4>
-                        <p className="text-sm text-muted-text">{quest.description}</p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <span className="block text-[10px] font-bold text-emerald-400 uppercase tracking-widest">Reward</span>
-                      <span className="text-lg font-display font-bold text-main-text">+{quest.reward_xp} XP</span>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-xs font-bold">
-                      <span className="text-muted-text">Progress</span>
-                      <span className="text-main-text">{Math.min(100, Math.floor((currentVal / quest.target_percentage) * 100))}%</span>
-                    </div>
-                    <div className="h-2.5 bg-navy-950 rounded-full overflow-hidden border border-white/5">
-                      <motion.div 
-                        initial={{ width: 0 }}
-                        animate={{ width: `${Math.min(100, (currentVal / quest.target_percentage) * 100)}%` }}
-                        className={clsx(
-                          "h-full rounded-full transition-all",
-                          isCompleted ? "bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.3)]" : "bg-blue-400"
-                        )}
-                      />
-                    </div>
-                    <div className="flex justify-between items-center text-[10px] uppercase font-bold tracking-widest">
-                      <span className="text-muted-text">{currentVal}% achieved</span>
-                      <span className="text-muted-text">Target: {quest.target_percentage}%</span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-        
-        <div className="p-8 border-t border-white/10 bg-white/5 text-center">
-          <p className="text-xs text-muted-text">
-            Quests reset every Monday at 00:00 UTC. 
-            <br />
-            Rewards are automatically distributed to the crew XP pool.
-          </p>
         </div>
       </motion.div>
     </div>

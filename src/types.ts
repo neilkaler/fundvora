@@ -210,27 +210,6 @@ export interface CrewDuel {
   receiver_crew?: Crew;
 }
 
-export interface CrewQuest {
-  id: string | number;
-  name: string;
-  description: string;
-  target_percentage: number;
-  type: 'savings' | 'xp' | 'duels' | 'consistency';
-  reward_xp: number;
-  is_global?: boolean;
-}
-
-export interface CrewQuestProgress {
-  id: string | number;
-  crew_id: string | number;
-  quest_id: string | number;
-  current_value: number; // Current percentage or absolute progress mapped to percentage
-  is_completed: boolean;
-  week_number: number;
-  year: number;
-  updated_at: string;
-}
-
 export interface CrewRivalry {
   id: string | number;
   crew_id_1: string | number;

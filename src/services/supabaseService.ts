@@ -1,7 +1,6 @@
 import { differenceInCalendarDays, format, parseISO, startOfWeek, endOfWeek, getWeek, getYear } from 'date-fns';
 import { supabase } from '../lib/supabase';
-import { Transaction, Goal, User, UserStats, AuthResponse, ShopItem, CrewDuel, CrewQuest, CrewQuestProgress } from '../types';
-import { CREW_QUESTS } from '../constants/crewQuests';
+import { Transaction, Goal, User, UserStats, AuthResponse, ShopItem, CrewDuel } from '../types';
 import { safeFetch } from './fetchUtils';
 
 const mapSupabaseUser = (sbUser: any, dbUser?: any): User => {
@@ -1961,7 +1960,15 @@ export const supabaseService = {
           .select()
           .single();
         
-        if (crewError) handleSupabaseError(crewError);
+        if (crewError) {
+          console.error('[CreateCrew] Crew insert failed:', crewError);
+          handleSupabaseError(crewError);
+        }
+
+        if (!crew) {
+          console.error('[CreateCrew] Crew insert succeeded but no data was returned from the select().single() call.');
+          throw new Error("Unable to verify crew creation. Please check if your database setup is complete or try again.");
+        }
         
         try {
           // 4. Add the founder as President
@@ -1970,6 +1977,8 @@ export const supabaseService = {
             .insert([{ crew_id: crew.id, user_id: user.id, role: 'President', status: 'accepted' }]);
           
           if (memberError) {
+            console.error('[CreateCrew] Member insert failed:', memberError);
+            // Cleanup: remove the crew since we couldn't add the founder
             await supabase.from('crews').delete().eq('id', crew.id);
             handleSupabaseError(memberError);
           }
@@ -2580,6 +2589,7 @@ export const supabaseService = {
           .select()
           .single();
         if (error) handleSupabaseError(error);
+        if (!invite) throw new Error("Failed to create invitation record.");
 
         // Automatically send notification
         try {
@@ -2748,6 +2758,7 @@ export const supabaseService = {
             .single();
           
           if (error) handleSupabaseError(error);
+          if (!challenge) throw new Error("Failed to create crew duel challenge.");
 
           // Notify receiver crew founder/president
           try {
@@ -2865,167 +2876,6 @@ export const supabaseService = {
         });
       }
     },
-    crewQuests: {
-      listWeekly: async (): Promise<CrewQuest[]> => {
-        return CREW_QUESTS;
-      },
-      getProgress: async (crewId: string | number): Promise<CrewQuestProgress[]> => {
-        return withRetry(async () => {
-          const allQuests = await supabaseService.social.crewQuests.listWeekly();
-          const now = new Date();
-          const currentWeek = getWeek(now);
-          const currentYear = getYear(now);
-          
-          const { data: members } = await supabase.from('crew_members').select('user_id').eq('crew_id', crewId).eq('status', 'accepted');
-          const memberIds = members?.map(m => m.user_id) || [];
-
-          const { data: history, error: fetchError } = await supabase
-            .from('crew_quest_progress')
-            .select('*')
-            .eq('crew_id', crewId)
-            .order('created_at', { ascending: false });
-          
-          if (fetchError) {
-            if (isMissingTableError(fetchError)) return [];
-            handleSupabaseError(fetchError);
-          }
-
-          const latestMap: Record<string, any> = {};
-          (history || []).forEach(p => {
-            if (!latestMap[p.quest_id]) latestMap[p.quest_id] = p;
-          });
-
-          // Check if ALL quests in the latest set are completed
-          const activeIds = allQuests.map(q => q.id);
-          const allFinished = activeIds.length > 0 && activeIds.every(id => latestMap[id]?.is_completed);
-          
-          // If all finished, we COULD reset, but the user says "dont reset until... finished all"
-          // We will interpret this as: once all are finished, we can start a new "batch".
-          // If allFinished is true, we ignore old completions for new calculations
-          // effectively starting a new round.
-          
-          const progress: CrewQuestProgress[] = [];
-          const startOfQuestPeriod = allFinished ? new Date().toISOString() : (history?.[0]?.created_at || startOfWeek(now, { weekStartsOn: 1 }).toISOString());
-
-          for (const quest of allQuests) {
-            const existing = latestMap[quest.id];
-            
-            // If completed in this round, keep it
-            if (!allFinished && existing?.is_completed) {
-              progress.push(existing);
-              continue;
-            }
-
-            let calculatedValue = 0;
-            try {
-              if (quest.type === 'savings') {
-                const { data: txs } = await supabase
-                  .from('transactions')
-                  .select('type, amount')
-                  .in('user_id', memberIds)
-                  .gte('created_at', startOfQuestPeriod);
-                
-                if (txs && txs.length > 0) {
-                  const income = txs.filter(t => t.type === 'income').reduce((sum, t) => sum + Number(t.amount), 0);
-                  const expenses = txs.filter(t => t.type === 'expense').reduce((sum, t) => sum + Number(t.amount), 0);
-                  
-                  if (quest.id === 'save_15_percent') {
-                     calculatedValue = income > 0 ? ((income - expenses) / income) * 100 : 0;
-                  } else if (quest.id === 'budget_discipline') {
-                     calculatedValue = income > 0 ? (expenses / income) * 100 : 0;
-                  } else if (quest.id === 'investor_mindset') {
-                    const { data: goals } = await supabase.from('goals').select('target_amount, current_amount').in('user_id', memberIds);
-                    if (goals && goals.length > 0) {
-                      const totalTarget = goals.reduce((sum, g) => sum + Number(g.target_amount), 0);
-                      const totalCurrent = goals.reduce((sum, g) => sum + Number(g.current_amount), 0);
-                      calculatedValue = totalTarget > 0 ? (totalCurrent / totalTarget) * 100 : 0;
-                    }
-                  }
-                }
-              } else if (quest.type === 'xp') {
-                if (quest.id === 'quiz_mastery') {
-                  const { data: stats } = await supabase.from('user_stats').select('xp').in('user_id', memberIds);
-                  const totalXp = stats?.reduce((sum, s) => sum + (s.xp || 0), 0) || 0;
-                  calculatedValue = memberIds.length > 0 ? (totalXp / (memberIds.length * 5)) * 100 : 0;
-                }
-              } else if (quest.type === 'duels') {
-                const { data: duels } = await supabase
-                  .from('challenges')
-                  .select('id')
-                  .in('sender_id', memberIds)
-                  .eq('status', 'completed')
-                  .gte('completed_at', startOfQuestPeriod);
-                
-                const winCount = duels?.length || 0;
-                calculatedValue = memberIds.length > 0 ? (winCount / memberIds.length) * 100 : 0;
-              } else if (quest.type === 'consistency') {
-                const { data: stats } = await supabase.from('user_stats').select('streak_days').in('user_id', memberIds);
-                if (quest.id === 'streak_loyalty') {
-                  const activeStreakers = stats?.filter(s => (s.streak_days || 0) >= 1).length || 0;
-                  calculatedValue = memberIds.length > 0 ? (activeStreakers / memberIds.length) * 100 : 0;
-                } else if (quest.id === 'social_butterfly') {
-                  const { data: friends } = await supabase.from('user_relationships').select('id').in('user_id', memberIds).gte('created_at', startOfQuestPeriod);
-                  calculatedValue = memberIds.length > 0 ? ((friends?.length || 0) / memberIds.length) * 100 : 0;
-                }
-              }
-            } catch (e) {
-              console.warn(`[CrewQuests] Error calculating for ${quest.id}:`, e);
-            }
-
-            calculatedValue = Math.max(0, Math.floor(calculatedValue));
-            let isNowCompleted = calculatedValue >= quest.target_percentage;
-            
-            if (quest.id === 'budget_discipline') {
-                isNowCompleted = calculatedValue > 0 && calculatedValue <= 75;
-            }
-
-            if (isNowCompleted && (!existing?.is_completed || allFinished)) {
-              const { data: newP } = await supabase
-                .from('crew_quest_progress')
-                .upsert({
-                  crew_id: Number(crewId),
-                  quest_id: quest.id,
-                  current_value: calculatedValue,
-                  is_completed: true,
-                  completed_at: new Date().toISOString(),
-                  week_number: currentWeek,
-                  year: currentYear
-                })
-                .select()
-                .single();
-              
-              if (newP) {
-                // Award XP to the crew
-                try {
-                  await supabase.rpc('increment_crew_xp', { 
-                    crew_id: Number(crewId), 
-                    amount: quest.reward_xp 
-                  });
-                } catch (rpcErr) {
-                  // Fallback if RPC is missing
-                  const { data: crew } = await supabase.from('crews').select('xp').eq('id', crewId).single();
-                  await supabase.from('crews').update({ xp: (crew?.xp || 0) + quest.reward_xp }).eq('id', crewId);
-                }
-                progress.push(newP);
-              }
-            } else {
-              progress.push({
-                id: existing?.id || Math.random(),
-                crew_id: Number(crewId),
-                quest_id: quest.id,
-                current_value: Math.max(existing?.current_value || 0, calculatedValue),
-                is_completed: false,
-                week_number: currentWeek,
-                year: currentYear,
-                updated_at: new Date().toISOString()
-              } as CrewQuestProgress);
-            }
-          }
-          
-          return progress;
-        });
-      },
-    },
   },
   storage: {
     uploadImage: async (bucket: string, path: string, file: File | Blob): Promise<string> => {
@@ -3121,6 +2971,8 @@ export const supabaseService = {
         const { data, error } = await supabase.from('challenges').insert([{ ...challenge, sender_id: user.id }]).select().single();
         if (error) handleSupabaseError(error);
 
+        if (!data) throw new Error("Failed to create challenge record. Please try again.");
+
         // Automatically send notification
         try {
           const { data: sender } = await supabase.from('users').select('username').eq('id', user.id).single();
@@ -3146,7 +2998,7 @@ export const supabaseService = {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error("Not authenticated");
 
-        const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, winner_id, created_at, completed_at, bet_amount';
+        const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, winner_id, created_at, updated_at, completed_at, bet_amount';
         const { data: challenge, error: fetchError } = await supabase
           .from('challenges')
           .select(challengeCols)

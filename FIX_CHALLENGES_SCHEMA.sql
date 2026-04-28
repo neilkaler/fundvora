@@ -32,6 +32,11 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='challenges' AND column_name='completed_at') THEN
         ALTER TABLE public.challenges ADD COLUMN completed_at TIMESTAMPTZ;
     END IF;
+
+    -- Add bet_amount if missing
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='challenges' AND column_name='bet_amount') THEN
+        ALTER TABLE public.challenges ADD COLUMN bet_amount NUMERIC DEFAULT 0;
+    END IF;
 END $$;
 
 -- 2. Update trigger for updated_at

@@ -508,26 +508,6 @@ async function startServer() {
     } catch (err) { handleSupabaseError(res, err); }
   });
 
-  app.get("/api/social/crews/quests/weekly", authenticateToken, async (req: any, res) => {
-    res.json([
-      { id: 'save_15_percent', name: "Wealth Builders", type: 'savings', target_percentage: 15, reward_xp: 2000 },
-      { id: 'quiz_mastery', name: "Brain Power", type: 'xp', target_percentage: 300, reward_xp: 1500 },
-      { id: 'duel_champions', name: "Street Fighters", type: 'duels', target_percentage: 100, reward_xp: 2500 },
-      { id: 'streak_loyalty', name: "Loyal Streakers", type: 'consistency', target_percentage: 50, reward_xp: 1500 },
-      { id: 'investor_mindset', name: "Savvy Investors", type: 'savings', target_percentage: 10, reward_xp: 2000 },
-      { id: 'social_butterfly', name: "Social Butterflies", type: 'consistency', target_percentage: 200, reward_xp: 1000 },
-      { id: 'budget_discipline', name: "Budget Masters", type: 'savings', target_percentage: 75, reward_xp: 2500 }
-    ]);
-  });
-
-  app.get("/api/social/crews/:id/quests/progress", authenticateToken, async (req: any, res) => {
-    try {
-      const { data, error } = await supabase.from('crew_quest_progress').select('*').eq('crew_id', req.params.id);
-      if (error) throw error;
-      res.json(data || []);
-    } catch (err) { handleSupabaseError(res, err); }
-  });
-
   const processSubscriptions = async (userId: string) => {
     try {
       await withRetry(async () => {
@@ -1379,7 +1359,7 @@ async function startServer() {
       const startDateStr = format(startOfCurrentWeek, 'yyyy-MM-dd');
       const endDateStr = format(endOfCurrentWeek, 'yyyy-MM-dd');
 
-      const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, winner_id, created_at, completed_at, bet_amount';
+      const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, winner_id, created_at, updated_at, completed_at, bet_amount';
       const [transactions, duels, friendsResult] = await Promise.all([
         supabase.from('transactions').select('type, amount, date').eq('user_id', req.user.id).gte('date', startDateStr).lte('date', endDateStr),
         supabase.from('challenges').select(challengeCols).or(`sender_id.eq.${req.user.id},receiver_id.eq.${req.user.id}`).eq('status', 'completed').gte('created_at', startIso).lte('created_at', endIso),
@@ -2385,7 +2365,7 @@ async function startServer() {
     try {
       const id = req.params.id;
       const { score, taunt } = req.body;
-      const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, winner_id, created_at, completed_at, bet_amount';
+      const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, winner_id, created_at, updated_at, completed_at, bet_amount';
       
       const updatedChallenge = await withRetry(async () => {
         const { data: challenge, error: fetchError } = await supabase

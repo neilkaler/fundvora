@@ -14,9 +14,9 @@ import { UserPlus, Check, X, Search, Trophy, Medal, Swords, Loader2, RefreshCw, 
 import { DUEL_QUESTIONS } from '../constants/duelQuestions';
 import { calculateFinancialMetrics } from '../utils/metrics';
 import UserAvatar from '../components/Social/UserAvatar';
-import { CrewDuelsModal, CrewQuestsModal } from '../components/CrewFeatures';
+import { CrewDuelsModal } from '../components/CrewFeatures';
 import { supabaseService } from '../services/supabaseService';
-import { CrewDuel, CrewQuest, CrewQuestProgress } from '../types';
+import { CrewDuel } from '../types';
 
 const CREW_ICONS = ['🛡️', '⚔️', '💰', '⚡', '🧠', '👑', '🪙', '🌕', '🔥', '🔒', '💎', '🧱', '🌐', '♾️'];
 const CREW_COLORS = [
@@ -535,11 +535,8 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [showMemberActionMenu, setShowMemberActionMenu] = useState(false);
   
   const [activeCrewDuel, setActiveCrewDuel] = useState<CrewDuel | null>(null);
-  const [crewQuests, setCrewQuests] = useState<CrewQuest[]>([]);
-  const [crewQuestProgress, setCrewQuestProgress] = useState<CrewQuestProgress[]>([]);
   const [loadingCrewFeatures, setLoadingCrewFeatures] = useState(false);
   const [showCrewDuelModal, setShowCrewDuelModal] = useState(false);
-  const [showCrewQuestsModal, setShowCrewQuestsModal] = useState(false);
   const [crewDuelInvites, setCrewDuelInvites] = useState<CrewDuel[]>([]);
   const [loadingDuelHistory, setLoadingDuelHistory] = useState(false);
   const [crewDuelHistory, setCrewDuelHistory] = useState<CrewDuel[]>([]);
@@ -548,16 +545,12 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     if (!myCrew?.id) return;
     setLoadingCrewFeatures(true);
     try {
-      const [activeDuel, quests, progress, invites, history] = await Promise.all([
+      const [activeDuel, invites, history] = await Promise.all([
         api.social.crewDuels.getActive(myCrew.id),
-        api.social.crewQuests.listWeekly(),
-        api.social.crewQuests.getProgress(myCrew.id),
         api.social.crewDuels.getInvitations(myCrew.id),
         api.social.crewDuels.getHistory(myCrew.id)
       ]);
       setActiveCrewDuel(activeDuel);
-      setCrewQuests(quests || []);
-      setCrewQuestProgress(progress || []);
       setCrewDuelInvites(invites || []);
       setCrewDuelHistory(history || []);
     } catch (err) {
@@ -2113,14 +2106,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                     Crew Duels
                   </button>
                   
-                  <button 
-                    onClick={() => setShowCrewQuestsModal(true)}
-                    className="w-full py-4 rounded-2xl bg-emerald-400/10 text-emerald-400 font-bold text-sm border border-emerald-400/20 hover:bg-emerald-400/20 transition-all flex items-center justify-center gap-2"
-                  >
-                    <Sparkles size={20} />
-                    Crew Quests
-                  </button>
-
                   <button 
                     onClick={() => setShowCrewInviteModal(true)}
                     className="w-full py-4 rounded-2xl bg-blue-400/10 text-blue-400 font-bold text-sm border border-blue-400/20 hover:bg-blue-400/20 transition-all flex items-center justify-center gap-2"
@@ -4502,14 +4487,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         invites={crewDuelInvites}
         onRespond={handleRespondToCrewDuel}
         myCrewId={myCrew?.id}
-      />
-
-      <CrewQuestsModal
-        isOpen={showCrewQuestsModal}
-        onClose={() => setShowCrewQuestsModal(false)}
-        quests={crewQuests}
-        progress={crewQuestProgress}
-        loading={loadingCrewFeatures}
       />
     </div>
   );

@@ -549,17 +549,17 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     setLoadingCrewFeatures(true);
     try {
       const [activeDuel, quests, progress, invites, history] = await Promise.all([
-        supabaseService.social.crewDuels.getActive(myCrew.id),
-        supabaseService.social.crewQuests.listWeekly(),
-        supabaseService.social.crewQuests.getProgress(myCrew.id),
-        supabaseService.social.crewDuels.getInvitations(myCrew.id),
-        supabaseService.social.crewDuels.getHistory(myCrew.id)
+        api.social.crewDuels.getActive(myCrew.id),
+        api.social.crewQuests.listWeekly(),
+        api.social.crewQuests.getProgress(myCrew.id),
+        api.social.crewDuels.getInvitations(myCrew.id),
+        api.social.crewDuels.getHistory(myCrew.id)
       ]);
       setActiveCrewDuel(activeDuel);
-      setCrewQuests(quests);
-      setCrewQuestProgress(progress);
-      setCrewDuelInvites(invites);
-      setCrewDuelHistory(history);
+      setCrewQuests(quests || []);
+      setCrewQuestProgress(progress || []);
+      setCrewDuelInvites(invites || []);
+      setCrewDuelHistory(history || []);
     } catch (err) {
       console.error('Error fetching crew features:', err);
     } finally {
@@ -1293,8 +1293,9 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
 
   const handleSendCrewDuel = async (receiverCrewId: string | number) => {
     try {
-      await supabaseService.social.crewDuels.sendChallenge(receiverCrewId);
+      await api.social.crewDuels.sendChallenge(receiverCrewId);
       toast.success("Crew duel challenge sent!");
+      fetchCrewFeatures();
     } catch (err: any) {
       toast.error(err.message || "Failed to send challenge.");
     }
@@ -1302,7 +1303,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
 
   const handleRespondToCrewDuel = async (id: string | number, status: 'active' | 'rejected') => {
     try {
-      await supabaseService.social.crewDuels.respond(id, status);
+      await api.social.crewDuels.respond(id, status);
       toast.success(status === 'active' ? "Duel started!" : "Challenge declined.");
       fetchCrewFeatures(); 
     } catch (err: any) {

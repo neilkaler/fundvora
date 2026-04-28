@@ -440,11 +440,11 @@ async function startServer() {
               .update({ xp: (crew.xp || 0) + finalAmount })
               .eq("id", member.crew_id);
             
-            // Add to crew feed
+            // Add to crew feed - Discrete message as requested
             await supabase.from("crew_feed").insert({
               crew_id: member.crew_id,
               user_id: userId,
-              action: `earned ${finalAmount} XP`
+              action: `earned some XP for the crew!`
             });
           }
         }
@@ -453,6 +453,80 @@ async function startServer() {
       console.error("[awardXp] Final failure:", err.message || err);
     }
   };
+
+  // Crew Feature Routes (Missing fallbacks)
+  app.get("/api/social/crews/:id/duels/active", authenticateToken, async (req: any, res) => {
+    try {
+      const { data, error } = await supabase.from('crew_duels').select('*').eq('sender_crew_id', req.params.id).eq('status', 'active').maybeSingle();
+      if (error) throw error;
+      res.json(data);
+    } catch (err) { handleSupabaseError(res, err); }
+  });
+
+  app.get("/api/social/crews/:id/duels/invitations", authenticateToken, async (req: any, res) => {
+    try {
+      const { data, error } = await supabase.from('crew_duels').select('*').eq('receiver_crew_id', req.params.id).eq('status', 'pending');
+      if (error) throw error;
+      res.json(data || []);
+    } catch (err) { handleSupabaseError(res, err); }
+  });
+
+  app.get("/api/social/crews/:id/duels/history", authenticateToken, async (req: any, res) => {
+    try {
+      const { data, error } = await supabase.from('crew_duels').select('*')
+        .or(`sender_crew_id.eq.${req.params.id},receiver_crew_id.eq.${req.params.id}`)
+        .eq('status', 'completed')
+        .order('completed_at', { ascending: false });
+      if (error) throw error;
+      res.json(data || []);
+    } catch (err) { handleSupabaseError(res, err); }
+  });
+
+  app.post("/api/social/crews/duels/challenge", authenticateToken, async (req: any, res) => {
+    try {
+      const { receiver_crew_id } = req.body;
+      const { data: myCrew } = await supabase.from('crew_members').select('crew_id').eq('user_id', req.user.id).eq('status', 'accepted').maybeSingle();
+      if (!myCrew) return res.status(403).json({ error: "You must be in a crew to send a challenge" });
+
+      const { data, error } = await supabase.from('crew_duels').insert({
+        sender_crew_id: myCrew.crew_id,
+        receiver_crew_id,
+        status: 'pending',
+        ends_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+      }).select().single();
+      if (error) throw error;
+      res.json(data);
+    } catch (err) { handleSupabaseError(res, err); }
+  });
+
+  app.post("/api/social/crews/duels/respond", authenticateToken, async (req: any, res) => {
+    try {
+      const { id, status } = req.body;
+      const { error } = await supabase.from('crew_duels').update({ status }).eq('id', id);
+      if (error) throw error;
+      res.json({ success: true });
+    } catch (err) { handleSupabaseError(res, err); }
+  });
+
+  app.get("/api/social/crews/quests/weekly", authenticateToken, async (req: any, res) => {
+    res.json([
+      { id: 'save_15_percent', name: "Wealth Builders", type: 'savings', target_percentage: 15, reward_xp: 2000 },
+      { id: 'quiz_mastery', name: "Brain Power", type: 'xp', target_percentage: 300, reward_xp: 1500 },
+      { id: 'duel_champions', name: "Street Fighters", type: 'duels', target_percentage: 100, reward_xp: 2500 },
+      { id: 'streak_loyalty', name: "Loyal Streakers", type: 'consistency', target_percentage: 50, reward_xp: 1500 },
+      { id: 'investor_mindset', name: "Savvy Investors", type: 'savings', target_percentage: 10, reward_xp: 2000 },
+      { id: 'social_butterfly', name: "Social Butterflies", type: 'consistency', target_percentage: 200, reward_xp: 1000 },
+      { id: 'budget_discipline', name: "Budget Masters", type: 'savings', target_percentage: 75, reward_xp: 2500 }
+    ]);
+  });
+
+  app.get("/api/social/crews/:id/quests/progress", authenticateToken, async (req: any, res) => {
+    try {
+      const { data, error } = await supabase.from('crew_quest_progress').select('*').eq('crew_id', req.params.id);
+      if (error) throw error;
+      res.json(data || []);
+    } catch (err) { handleSupabaseError(res, err); }
+  });
 
   const processSubscriptions = async (userId: string) => {
     try {
@@ -1305,10 +1379,10 @@ async function startServer() {
       const startDateStr = format(startOfCurrentWeek, 'yyyy-MM-dd');
       const endDateStr = format(endOfCurrentWeek, 'yyyy-MM-dd');
 
-      const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, winner_id, created_at, updated_at, completed_at, bet_amount';
+      const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, winner_id, created_at, completed_at, bet_amount';
       const [transactions, duels, friendsResult] = await Promise.all([
         supabase.from('transactions').select('type, amount, date').eq('user_id', req.user.id).gte('date', startDateStr).lte('date', endDateStr),
-        supabase.from('challenges').select(challengeCols).or(`sender_id.eq.${req.user.id},receiver_id.eq.${req.user.id}`).eq('status', 'completed').gte('updated_at', startIso).lte('updated_at', endIso),
+        supabase.from('challenges').select(challengeCols).or(`sender_id.eq.${req.user.id},receiver_id.eq.${req.user.id}`).eq('status', 'completed').gte('created_at', startIso).lte('created_at', endIso),
         supabase.from("friend_requests").select("sender_id, receiver_id").eq("status", "accepted").or(`sender_id.eq.${req.user.id},receiver_id.eq.${req.user.id}`)
       ]);
 
@@ -2311,7 +2385,7 @@ async function startServer() {
     try {
       const id = req.params.id;
       const { score, taunt } = req.body;
-      const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, winner_id, created_at, updated_at, completed_at, bet_amount';
+      const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, winner_id, created_at, completed_at, bet_amount';
       
       const updatedChallenge = await withRetry(async () => {
         const { data: challenge, error: fetchError } = await supabase
@@ -2350,11 +2424,10 @@ async function startServer() {
       
       if (!updatedChallenge) return res.status(404).json({ error: "Challenge not found or already completed" });
 
-      // Check if both have finished
-      if (updatedChallenge.sender_score !== null && updatedChallenge.receiver_score !== null) {
-        // Award XP to both participants
-        const sScore = updatedChallenge.sender_score;
-        const rScore = updatedChallenge.receiver_score;
+      // Check if both have finished - handle NULLs correctly
+      if (updatedChallenge.sender_score !== null && updatedChallenge.receiver_score !== null && updatedChallenge.status === 'active') {
+        const sScore = Number(updatedChallenge.sender_score);
+        const rScore = Number(updatedChallenge.receiver_score);
 
         if (sScore > rScore) {
           await awardXp(updatedChallenge.sender_id, 100);

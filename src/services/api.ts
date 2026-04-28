@@ -554,11 +554,21 @@ export const api = {
     },
     acceptJoinRequest: async (crewId: string | number, userId: string | number): Promise<void> => {
       if (isSupabaseConfigured) return supabaseService.social.acceptJoinRequest(crewId as string, userId as string);
-      return Promise.resolve();
+      const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/accept`, {
+        method: "POST",
+        headers: getHeaders(true),
+        body: JSON.stringify({ user_id: userId }),
+      });
+      return handleResponse(res);
     },
     declineJoinRequest: async (crewId: string | number, userId: string | number): Promise<void> => {
       if (isSupabaseConfigured) return supabaseService.social.declineJoinRequest(crewId as string, userId as string);
-      return Promise.resolve();
+      const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/decline`, {
+        method: "POST",
+        headers: getHeaders(true),
+        body: JSON.stringify({ user_id: userId }),
+      });
+      return handleResponse(res);
     },
     deleteCrew: async (crewId: string): Promise<void> => {
       if (isSupabaseConfigured) return supabaseService.social.deleteCrew(crewId);
@@ -570,7 +580,58 @@ export const api = {
     },
     forceDeleteCrew: async (tag: string): Promise<void> => {
       if (isSupabaseConfigured) return supabaseService.social.forceDeleteCrew(tag);
-      return Promise.resolve();
+      const res = await safeFetch(`${API_BASE}/admin/social/crews/${tag}/force-delete`, {
+        method: "DELETE",
+        headers: getHeaders(),
+      });
+      return handleResponse(res);
+    },
+    crewDuels: {
+      getActive: async (crewId: string | number): Promise<any> => {
+        if (isSupabaseConfigured) return supabaseService.social.crewDuels.getActive(crewId);
+        const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/duels/active`, { headers: getHeaders() });
+        return handleResponse(res);
+      },
+      getInvitations: async (crewId: string | number): Promise<any[]> => {
+        if (isSupabaseConfigured) return supabaseService.social.crewDuels.getInvitations(crewId);
+        const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/duels/invitations`, { headers: getHeaders() });
+        return handleResponse(res);
+      },
+      getHistory: async (crewId: string | number): Promise<any[]> => {
+        if (isSupabaseConfigured) return supabaseService.social.crewDuels.getHistory(crewId);
+        const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/duels/history`, { headers: getHeaders() });
+        return handleResponse(res);
+      },
+      sendChallenge: async (receiverCrewId: string | number): Promise<void> => {
+        if (isSupabaseConfigured) return supabaseService.social.crewDuels.sendChallenge(receiverCrewId);
+        const res = await safeFetch(`${API_BASE}/social/crews/duels/challenge`, {
+          method: "POST",
+          headers: getHeaders(true),
+          body: JSON.stringify({ receiver_crew_id: receiverCrewId }),
+        });
+        return handleResponse(res);
+      },
+      respond: async (id: string | number, status: 'active' | 'rejected'): Promise<void> => {
+        if (isSupabaseConfigured) return supabaseService.social.crewDuels.respond(id, status);
+        const res = await safeFetch(`${API_BASE}/social/crews/duels/respond`, {
+          method: "POST",
+          headers: getHeaders(true),
+          body: JSON.stringify({ id, status }),
+        });
+        return handleResponse(res);
+      }
+    },
+    crewQuests: {
+      listWeekly: async (): Promise<any[]> => {
+        if (isSupabaseConfigured) return supabaseService.social.crewQuests.listWeekly();
+        const res = await safeFetch(`${API_BASE}/social/crews/quests/weekly`, { headers: getHeaders() });
+        return handleResponse(res);
+      },
+      getProgress: async (crewId: string | number): Promise<any[]> => {
+        if (isSupabaseConfigured) return supabaseService.social.crewQuests.getProgress(crewId);
+        const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/quests/progress`, { headers: getHeaders() });
+        return handleResponse(res);
+      }
     },
     getCrewChat: async (crewId: string | number): Promise<any[]> => {
       if (isSupabaseConfigured) return supabaseService.social.getCrewChat(crewId);

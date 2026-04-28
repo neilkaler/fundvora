@@ -393,19 +393,18 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
 
     setLoading(true);
     try {
-      await api.userStats.updateTheme(theme);
-      // We still refresh in the background to ensure consistency, 
-      // but the UI already looks correct.
-      onRefresh();
+      // Fire and forget theme update to make it feel instant
+      api.userStats.updateTheme(theme).finally(() => {
+        setLoading(false);
+        onRefresh();
+      });
+      toast.success("Theme updated!");
     } catch (err: any) {
-      // Rollback on error
       if (userStats) {
-        userStats.current_theme = previousTheme;
-        document.body.className = previousTheme || 'default-theme';
+        userStats.current_theme = previousTheme as string | null;
+        document.body.className = previousTheme || 'theme-dark';
       }
-      setError(err.message);
-    } finally {
-      setLoading(false);
+      toast.error("Failed to update theme.");
     }
   };
 

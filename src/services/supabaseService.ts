@@ -1729,7 +1729,7 @@ export const supabaseService = {
         // Fetch core data in parallel
         const [transactionsRes, duelsRes, friendsRes] = await Promise.all([
           supabase.from('transactions').select('type, amount').eq('user_id', user.id).gte('date', startDateStr).lte('date', endDateStr),
-          supabase.from('challenges').select('sender_id, receiver_id, sender_score, receiver_score').or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`).eq('status', 'completed').gte('updated_at', startIso).lte('updated_at', endIso),
+          supabase.from('challenges').select('sender_id, receiver_id, sender_score, receiver_score').or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`).eq('status', 'completed').gte('created_at', startIso).lte('created_at', endIso),
           supabase.from('friend_requests').select('sender_id, receiver_id').eq('status', 'accepted').or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`)
         ]);
         
@@ -2867,7 +2867,6 @@ export const supabaseService = {
     },
     crewQuests: {
       listWeekly: async (): Promise<CrewQuest[]> => {
-        // Return all available quests since they no longer rotate weekly
         return CREW_QUESTS;
       },
       getProgress: async (crewId: string | number): Promise<CrewQuestProgress[]> => {
@@ -2877,11 +2876,9 @@ export const supabaseService = {
           const currentWeek = getWeek(now);
           const currentYear = getYear(now);
           
-          // Get crew members for data calculation
           const { data: members } = await supabase.from('crew_members').select('user_id').eq('crew_id', crewId).eq('status', 'accepted');
           const memberIds = members?.map(m => m.user_id) || [];
 
-          // Fetch ALL progress history for this crew to determine the current "batch"
           const { data: history, error: fetchError } = await supabase
             .from('crew_quest_progress')
             .select('*')
@@ -2893,29 +2890,28 @@ export const supabaseService = {
             handleSupabaseError(fetchError);
           }
 
-          // Map the LATEST progress for each quest
           const latestMap: Record<string, any> = {};
           (history || []).forEach(p => {
             if (!latestMap[p.quest_id]) latestMap[p.quest_id] = p;
           });
 
-          // Check if the current set is all completed
+          // Check if ALL quests in the latest set are completed
           const activeIds = allQuests.map(q => q.id);
-          const completedCount = activeIds.filter(id => latestMap[id]?.is_completed).length;
+          const allFinished = activeIds.length > 0 && activeIds.every(id => latestMap[id]?.is_completed);
           
-          // If all are finished, we start a "New Session"
-          // For simplicity, we just look for records from the CURRENT week OR that are still in progress.
-          // But the user said "dont reset until finished all", so if they are done, they stay done.
-
+          // If all finished, we COULD reset, but the user says "dont reset until... finished all"
+          // We will interpret this as: once all are finished, we can start a new "batch".
+          // If allFinished is true, we ignore old completions for new calculations
+          // effectively starting a new round.
+          
           const progress: CrewQuestProgress[] = [];
-          const startOfThisWeek = startOfWeek(now, { weekStartsOn: 1 });
-          const startOfThisWeekISO = startOfThisWeek.toISOString();
+          const startOfQuestPeriod = allFinished ? new Date().toISOString() : (history?.[0]?.created_at || startOfWeek(now, { weekStartsOn: 1 }).toISOString());
 
           for (const quest of allQuests) {
             const existing = latestMap[quest.id];
             
-            // If already completed, keep it completed
-            if (existing?.is_completed) {
+            // If completed in this round, keep it
+            if (!allFinished && existing?.is_completed) {
               progress.push(existing);
               continue;
             }
@@ -2927,7 +2923,7 @@ export const supabaseService = {
                   .from('transactions')
                   .select('type, amount')
                   .in('user_id', memberIds)
-                  .gte('date', startOfThisWeekISO);
+                  .gte('created_at', startOfQuestPeriod);
                 
                 if (txs && txs.length > 0) {
                   const income = txs.filter(t => t.type === 'income').reduce((sum, t) => sum + Number(t.amount), 0);
@@ -2958,7 +2954,7 @@ export const supabaseService = {
                   .select('id')
                   .in('sender_id', memberIds)
                   .eq('status', 'completed')
-                  .gte('created_at', startOfThisWeekISO);
+                  .gte('completed_at', startOfQuestPeriod);
                 
                 const winCount = duels?.length || 0;
                 calculatedValue = memberIds.length > 0 ? (winCount / memberIds.length) * 100 : 0;
@@ -2968,23 +2964,22 @@ export const supabaseService = {
                   const activeStreakers = stats?.filter(s => (s.streak_days || 0) >= 1).length || 0;
                   calculatedValue = memberIds.length > 0 ? (activeStreakers / memberIds.length) * 100 : 0;
                 } else if (quest.id === 'social_butterfly') {
-                  const { data: friends } = await supabase.from('user_relationships').select('id').in('user_id', memberIds).gte('created_at', startOfThisWeekISO);
+                  const { data: friends } = await supabase.from('user_relationships').select('id').in('user_id', memberIds).gte('created_at', startOfQuestPeriod);
                   calculatedValue = memberIds.length > 0 ? ((friends?.length || 0) / memberIds.length) * 100 : 0;
                 }
               }
             } catch (e) {
-              calculatedValue = existing?.current_value || 0;
+              console.warn(`[CrewQuests] Error calculating for ${quest.id}:`, e);
             }
 
             calculatedValue = Math.max(0, Math.floor(calculatedValue));
             let isNowCompleted = calculatedValue >= quest.target_percentage;
             
-            // Special logic for budget discipline (must be below 75%)
             if (quest.id === 'budget_discipline') {
                 isNowCompleted = calculatedValue > 0 && calculatedValue <= 75;
             }
 
-            if (isNowCompleted && !existing?.is_completed) {
+            if (isNowCompleted && (!existing?.is_completed || allFinished)) {
               const { data: newP } = await supabase
                 .from('crew_quest_progress')
                 .upsert({
@@ -3000,22 +2995,30 @@ export const supabaseService = {
                 .single();
               
               if (newP) {
-                // Award XP to the crew via RPC
-                await supabase.rpc('increment_crew_xp', { 
-                  crew_id: Number(crewId), 
-                  amount: quest.reward_xp 
-                });
+                // Award XP to the crew
+                try {
+                  await supabase.rpc('increment_crew_xp', { 
+                    crew_id: Number(crewId), 
+                    amount: quest.reward_xp 
+                  });
+                } catch (rpcErr) {
+                  // Fallback if RPC is missing
+                  const { data: crew } = await supabase.from('crews').select('xp').eq('id', crewId).single();
+                  await supabase.from('crews').update({ xp: (crew?.xp || 0) + quest.reward_xp }).eq('id', crewId);
+                }
                 progress.push(newP);
               }
             } else {
               progress.push({
+                id: existing?.id || Math.random(),
                 crew_id: Number(crewId),
                 quest_id: quest.id,
                 current_value: Math.max(existing?.current_value || 0, calculatedValue),
                 is_completed: false,
                 week_number: currentWeek,
-                year: currentYear
-              });
+                year: currentYear,
+                updated_at: new Date().toISOString()
+              } as CrewQuestProgress);
             }
           }
           
@@ -3143,7 +3146,7 @@ export const supabaseService = {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error("Not authenticated");
 
-        const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, winner_id, created_at, updated_at, completed_at, bet_amount';
+        const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, winner_id, created_at, completed_at, bet_amount';
         const { data: challenge, error: fetchError } = await supabase
           .from('challenges')
           .select(challengeCols)
@@ -3215,10 +3218,10 @@ export const supabaseService = {
 
         if (!finalChallenge) return null;
 
-        // Check if both have finished
-        if (finalChallenge.sender_score !== null && finalChallenge.receiver_score !== null) {
-          const sScore = finalChallenge.sender_score;
-          const rScore = finalChallenge.receiver_score;
+        // Check if both have finished - handle status check to prevent race conditions
+        if (finalChallenge.sender_score !== null && finalChallenge.receiver_score !== null && finalChallenge.status === 'active') {
+          const sScore = Number(finalChallenge.sender_score);
+          const rScore = Number(finalChallenge.receiver_score);
 
           // Notify the other player that the duel is finished
           const otherPlayerId = challenge.sender_id === user.id ? challenge.receiver_id : challenge.sender_id;

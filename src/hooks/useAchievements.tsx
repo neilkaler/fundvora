@@ -215,7 +215,7 @@ export function useAchievements(transactions: Transaction[], goals: Goal[], user
             });
             actualUnlocks++;
             toast.success(`New Badge Unlocked: ${badge.name}!`, {
-              description: badge.description,
+              description: `${badge.description} • +100 XP Earned!`,
               icon: <badge.icon className="text-gold animate-bounce" size={24} />,
               duration: 6000,
               className: "glass-premium border-gold/50 text-main-text shadow-[0_0_30px_rgba(212,175,55,0.3)]",

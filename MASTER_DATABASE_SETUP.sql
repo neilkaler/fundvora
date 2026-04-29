@@ -147,6 +147,27 @@ CREATE TABLE IF NOT EXISTS public.crew_duels (
   completed_at TIMESTAMPTZ
 );
 
+-- 11. CREW_INVITATIONS TABLE
+CREATE TABLE IF NOT EXISTS public.crew_invitations (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    crew_id BIGINT REFERENCES public.crews(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    inviter_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    status TEXT DEFAULT 'pending',
+    created_at TIMESTAMPTZ DEFAULT now(),
+    UNIQUE(crew_id, user_id)
+);
+
+-- 12. USER_RELATIONSHIPS TABLE
+CREATE TABLE IF NOT EXISTS public.user_relationships (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    friend_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    status TEXT DEFAULT 'accepted',
+    created_at TIMESTAMPTZ DEFAULT now(),
+    UNIQUE(user_id, friend_id)
+);
+
 -- ENABLE RLS ON ALL TABLES
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_stats ENABLE ROW LEVEL SECURITY;
@@ -174,6 +195,8 @@ BEGIN
     ALTER TABLE IF EXISTS public.crew_members ENABLE ROW LEVEL SECURITY;
     ALTER TABLE IF EXISTS public.crew_quest_progress ENABLE ROW LEVEL SECURITY;
     ALTER TABLE IF EXISTS public.crew_duels ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE IF EXISTS public.crew_invitations ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE IF EXISTS public.user_relationships ENABLE ROW LEVEL SECURITY;
     ALTER TABLE IF EXISTS public.referrals ENABLE ROW LEVEL SECURITY;
     ALTER TABLE IF EXISTS public.savings_vaults ENABLE ROW LEVEL SECURITY;
     ALTER TABLE IF EXISTS public.user_inventory ENABLE ROW LEVEL SECURITY;
@@ -238,6 +261,29 @@ CREATE POLICY "Members can update their own membership" ON public.crew_members F
 DROP POLICY IF EXISTS "Members can leave crews" ON public.crew_members;
 CREATE POLICY "Members can leave crews" ON public.crew_members FOR DELETE USING (auth.uid() = user_id);
 
+-- Management policies
+DROP POLICY IF EXISTS "Managers can update members" ON public.crew_members;
+CREATE POLICY "Managers can update members" ON public.crew_members 
+    FOR UPDATE USING (
+        EXISTS (
+            SELECT 1 FROM public.crew_members m 
+            WHERE m.crew_id = public.crew_members.crew_id 
+            AND m.user_id = auth.uid() 
+            AND (m.role = 'President' OR m.role = 'Vice President')
+        )
+    );
+
+DROP POLICY IF EXISTS "Managers can remove members" ON public.crew_members;
+CREATE POLICY "Managers can remove members" ON public.crew_members 
+    FOR DELETE USING (
+        EXISTS (
+            SELECT 1 FROM public.crew_members m 
+            WHERE m.crew_id = public.crew_members.crew_id 
+            AND m.user_id = auth.uid() 
+            AND (m.role = 'President' OR m.role = 'Vice President')
+        )
+    );
+
 -- Crew Quest Progress
 DROP POLICY IF EXISTS "Public readable quests" ON public.crew_quest_progress;
 CREATE POLICY "Public readable quests" ON public.crew_quest_progress FOR SELECT USING (true);
@@ -253,6 +299,35 @@ DROP POLICY IF EXISTS "Crew members can manage their duels" ON public.crew_duels
 CREATE POLICY "Crew members can manage their duels" ON public.crew_duels FOR ALL USING (
   EXISTS (SELECT 1 FROM public.crew_members WHERE (crew_id = public.crew_duels.sender_crew_id OR crew_id = public.crew_duels.receiver_crew_id) AND user_id = auth.uid())
 );
+
+-- Crew Invitations
+DROP POLICY IF EXISTS "Users can view their own invitations" ON public.crew_invitations;
+CREATE POLICY "Users can view their own invitations" ON public.crew_invitations 
+    FOR SELECT USING (auth.uid() = user_id);
+DROP POLICY IF EXISTS "Crew members can view crew invitations" ON public.crew_invitations;
+CREATE POLICY "Crew members can view crew invitations" ON public.crew_invitations 
+    FOR SELECT USING (
+        EXISTS (SELECT 1 FROM public.crew_members WHERE crew_id = public.crew_invitations.crew_id AND user_id = auth.uid())
+    );
+DROP POLICY IF EXISTS "Presidents and VPs can invite" ON public.crew_invitations;
+CREATE POLICY "Presidents and VPs can invite" ON public.crew_invitations 
+    FOR INSERT WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM public.crew_members 
+            WHERE crew_id = public.crew_invitations.crew_id 
+            AND user_id = auth.uid() 
+            AND (role = 'President' OR role = 'Vice President')
+        )
+    );
+DROP POLICY IF EXISTS "Users can update their invitation status" ON public.crew_invitations;
+CREATE POLICY "Users can update their invitation status" ON public.crew_invitations 
+    FOR UPDATE USING (auth.uid() = user_id);
+
+-- User Relationships
+DROP POLICY IF EXISTS "Users can view their own relationships" ON public.user_relationships;
+CREATE POLICY "Users can view their own relationships" ON public.user_relationships FOR SELECT USING (auth.uid() = user_id OR auth.uid() = friend_id);
+DROP POLICY IF EXISTS "Users can manage their own relationships" ON public.user_relationships;
+CREATE POLICY "Users can manage their own relationships" ON public.user_relationships FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
 -- 11. REFERRALS TABLE
 CREATE TABLE IF NOT EXISTS public.referrals (

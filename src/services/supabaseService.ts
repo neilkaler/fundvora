@@ -644,7 +644,7 @@ export const supabaseService = {
 
         // Award XP for logging a transaction
         try {
-          await supabaseService.userStats.incrementXP(10);
+          await supabaseService.userStats.incrementXP(20);
         } catch (xpErr) {
           console.warn('Failed to award XP for transaction:', xpErr);
         }
@@ -1077,13 +1077,25 @@ export const supabaseService = {
           .upsert({ 
             user_id: user.id, 
             xp: newXp, 
-            updated_at: new Date().toISOString(),
-            current_title: stats?.current_title || ''
+            updated_at: new Date().toISOString()
           }, { onConflict: 'user_id' })
           .select('user_id, xp, updated_at')
           .single();
         
-        if (error) handleSupabaseError(error);
+        if (error) {
+          // If upsert fails due to missing columns or other issues, try a more minimal update
+          if (error.message?.includes('column') || error.code === '42703') {
+            console.warn('[Supabase] Minimal XP update due to schema mismatch');
+            const { data: retryData, error: retryError } = await supabase
+              .from('user_stats')
+              .upsert({ user_id: user.id, xp: newXp }, { onConflict: 'user_id' })
+              .select('user_id, xp')
+              .single();
+            if (retryError) handleSupabaseError(retryError);
+            return retryData as UserStats;
+          }
+          handleSupabaseError(error);
+        }
 
         // SYNC: Also update the users table 
         try {
@@ -2512,8 +2524,8 @@ export const supabaseService = {
         const user = session?.user;
         if (!user) return [];
         const { data, error } = await supabase
-          .from('crew_members')
-          .select('*, crew:crews!crew_id(*)')
+          .from('crew_invitations')
+          .select('*, crew:crews!crew_id(*), inviter:users!inviter_id(username)')
           .eq('user_id', user.id)
           .eq('status', 'pending');
         if (error) {
@@ -2523,7 +2535,7 @@ export const supabaseService = {
         return (data || []).map(i => ({
           ...i,
           crew_name: i.crew?.name || 'Unknown Crew',
-          inviter_username: 'A Crew Leader'
+          inviter_username: (i.inviter as any)?.username || 'A Crew Leader'
         }));
       });
     },
@@ -2532,49 +2544,53 @@ export const supabaseService = {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error("Session expired");
 
-        // Get invite details to notify founder
-        const { data: invite } = await supabase.from('crew_members').select('*, crew:crews(founder_id, name)').eq('id', id).single();
+        // Get invite details
+        const { data: invite, error: fetchError } = await supabase
+          .from('crew_invitations')
+          .select('*, crew:crews(id, founder_id, name)')
+          .eq('id', id)
+          .single();
+        
+        if (fetchError || !invite) {
+          throw new Error("Invitation not found or already processed.");
+        }
 
         if (status === 'rejected') {
           const { error } = await supabase
-            .from('crew_members')
+            .from('crew_invitations')
             .delete()
             .eq('id', id);
           if (error) handleSupabaseError(error);
         } else {
-          const { error } = await supabase
-            .from('crew_members')
-            .update({ status: 'accepted' })
+          // If accepted, first delete the invite
+          const { error: delError } = await supabase
+            .from('crew_invitations')
+            .delete()
             .eq('id', id);
-          if (error) handleSupabaseError(error);
+          
+          if (delError) handleSupabaseError(delError);
 
-          if (invite?.crew) {
-            try {
-              const { data: member } = await supabase.from('users').select('username').eq('id', user.id).single();
-              
-              // Notify ALL crew members
-              const { data: members } = await supabase
-                .from('crew_members')
-                .select('user_id')
-                .eq('crew_id', invite.crew_id)
-                .eq('status', 'accepted');
+          // Then add to crew_members
+          const { error: memberError } = await supabase
+            .from('crew_members')
+            .insert([{ 
+              crew_id: invite.crew_id, 
+              user_id: user.id, 
+              status: 'accepted', 
+              role: 'Member' 
+            }]);
+          
+          if (memberError) handleSupabaseError(memberError);
 
-              if (members && members.length > 0) {
-                const notifications = members.map(m => ({
-                  user_id: m.user_id,
-                  type: 'update',
-                  category: 'crew',
-                  title: 'New Crew Member',
-                  message: `${member?.username || 'Someone'} joined your crew ${invite.crew.name}!`,
-                  data: { crew_id: invite.crew_id, user_id: user.id },
-                  is_read: false,
-                  created_at: new Date().toISOString()
-                }));
-                await supabase.from('notifications').insert(notifications);
-              }
-            } catch (err) {
-              console.warn('Failed to send crew join notifications:', err);
-            }
+          // Notify founder
+          const { data: userData } = await supabase.from('users').select('username').eq('id', user.id).single();
+          if (userData && invite.crew?.founder_id) {
+            await supabaseService.notifications.sendNotification(
+              invite.crew.founder_id,
+              'Crew Join',
+              `${userData.username} has accepted your invitation to join ${invite.crew.name}!`,
+              'social'
+            );
           }
         }
       });
@@ -2583,12 +2599,30 @@ export const supabaseService = {
       return withRetry(async () => {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) throw new Error("Session expired");
-        const { data: invite, error } = await supabase
+
+        // 1. Check if invited user is already in a club (accepted status)
+        const { data: existingMember } = await supabase
           .from('crew_members')
-          .insert([{ crew_id, user_id, status: 'pending', role: 'member' }])
+          .select('id')
+          .eq('user_id', user_id)
+          .eq('status', 'accepted')
+          .maybeSingle();
+        
+        if (existingMember) {
+          throw new Error("This user is already part of another club.");
+        }
+
+        // 2. Insert into crew_invitations instead of crew_members
+        const { data: invite, error } = await supabase
+          .from('crew_invitations')
+          .insert([{ crew_id, user_id, inviter_id: user.id }])
           .select()
           .single();
-        if (error) handleSupabaseError(error);
+        
+        if (error) {
+          if (error.code === '42P01') throw new Error("Missing database table: crew_invitations. Please run the SQL fix script.");
+          handleSupabaseError(error);
+        }
         if (!invite) throw new Error("Failed to create invitation record.");
 
         // Automatically send notification
@@ -3469,6 +3503,18 @@ export const supabaseService = {
         if (error) handleSupabaseError(error);
         return data;
       });
+    },
+    sendNotification: async (userId: string, title: string, message: string, category: string = 'social', type: string = 'update', data: any = {}): Promise<void> => {
+      await supabase.from('notifications').insert([{
+        user_id: userId,
+        title,
+        message,
+        category,
+        type,
+        data,
+        is_read: false,
+        created_at: new Date().toISOString()
+      }]);
     },
     markAsRead: async (id: string | number): Promise<void> => {
       return withRetry(async () => {

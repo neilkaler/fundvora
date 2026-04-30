@@ -1985,8 +1985,13 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                     </div>
                     <div className="flex-1 overflow-y-auto p-6 space-y-3 custom-scrollbar">
                       {myCrew.members?.sort((a: any, b: any) => {
-                        const roles = { 'President': 0, 'Vice President': 1, 'Executive': 2, 'Member': 3 };
-                        return (roles[a.role as keyof typeof roles] || 3) - (roles[b.role as keyof typeof roles] || 3);
+                        const roles = { 'President': 0, 'Vice President': 1, 'Executive': 2, 'Member': 3, 'Members': 3 };
+                        const roleA = roles[a.role as keyof typeof roles] ?? 4;
+                        const roleB = roles[b.role as keyof typeof roles] ?? 4;
+                        
+                        if (roleA !== roleB) return roleA - roleB;
+                        // Secondary sort by XP contribution if roles are same
+                        return (b.xp_contributed || 0) - (a.xp_contributed || 0);
                       }).map((member: any) => {
                         const isFriend = friends.some(f => f.id === member.user_id);
                         const hasSentRequest = sentRequests.some(r => r.receiver_id === member.user_id);

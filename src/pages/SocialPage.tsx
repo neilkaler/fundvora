@@ -10,7 +10,7 @@ import { api } from '../services/api';
 const fundvoraLogo = 'https://humdpngflnkhmcnbhtvg.supabase.co/storage/v1/object/public/public-assets/fundvora.png';
 import { User, FriendRequest, Challenge, UserStats, Transaction, Goal } from '../types';
 import { SOCIAL_CHALLENGES, SocialChallenge } from '../constants/socialChallenges';
-import { UserPlus, Check, X, Search, Trophy, Medal, Swords, Loader2, RefreshCw, RefreshCcw, MessageSquare, Sparkles, Brain, Zap, Target, Shield, BarChart3, Clock, Activity, Share2, ArrowUpRight, Copy, Download, Image as ImageIcon, Gift, MessageCircle, Send, Camera, LogOut, Home, Users, Layout, Plus, ShoppingBag, Plane, ShieldAlert, Coins, Lock, Pencil, Settings, Flame, Star, ChevronDown, ChevronUp, Crown, TrendingUp, TrendingDown, ChevronRight, ChevronLeft } from 'lucide-react';
+import { UserPlus, Check, X, Search, Trophy, Medal, Swords, Loader2, RefreshCw, RefreshCcw, MessageSquare, Sparkles, Brain, Zap, Target, Shield, BarChart3, Clock, Activity, Share2, ArrowUpRight, Copy, Download, Image as ImageIcon, Gift, MessageCircle, Send, Camera, LogOut, Home, Users, Layout, Plus, ShoppingBag, Plane, ShieldAlert, Coins, Lock, Pencil, Settings, Flame, Star, ChevronDown, ChevronUp, Crown, TrendingUp, TrendingDown, ChevronRight, ChevronLeft, ArrowUpCircle, ArrowDownCircle, UserX } from 'lucide-react';
 import { DUEL_QUESTIONS } from '../constants/duelQuestions';
 import { calculateFinancialMetrics } from '../utils/metrics';
 import UserAvatar from '../components/Social/UserAvatar';
@@ -534,6 +534,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [editCrewColor, setEditCrewColor] = useState('bg-blue-500');
   const [selectedMemberForAction, setSelectedMemberForAction] = useState<any>(null);
   const [showMemberActionMenu, setShowMemberActionMenu] = useState(false);
+  const [showTransferConfirmation, setShowTransferConfirmation] = useState(false);
   
   const [activeCrewDuel, setActiveCrewDuel] = useState<CrewDuel | null>(null);
   const [loadingCrewFeatures, setLoadingCrewFeatures] = useState(false);
@@ -890,7 +891,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     }
   };
 
-  const handleMemberAction = async (action: 'promote' | 'demote' | 'kick') => {
+  const handleMemberAction = async (action: 'promote' | 'demote' | 'kick', confirmTransfer: boolean = false) => {
     if (!myCrew || !selectedMemberForAction) return;
     
     const roles = ['Member', 'Executive', 'Vice President', 'President'];
@@ -900,6 +901,14 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     if (myRole !== 'President' && myRole !== 'Vice President') {
       toast.error('Only President or Vice President can manage members.');
       return;
+    }
+
+    // Permission checks
+    if (action === 'kick' || action === 'demote') {
+      if (myRole === 'Vice President' && (selectedMemberForAction.role === 'President' || selectedMemberForAction.role === 'Vice President')) {
+        toast.error('Vice Presidents cannot kick or demote other high-ranking members.');
+        return;
+      }
     }
 
     try {
@@ -912,12 +921,29 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         const nextRole = roles[currentRoleIndex + 1];
         
         if (nextRole === 'President') {
-          // Special case: Promote VP to President
-          // 1. Promote member to President first (temporarily two presidents)
+          if (!confirmTransfer) {
+            setShowTransferConfirmation(true);
+            return;
+          }
+          
+          // Execute Transfer
+          toast.loading('Transferring Presidency...', { id: 'transfer-toast' });
+          
+          // 1. Update the crews table (founder_id)
+          const { error: crewUpdateError } = await supabase
+            .from('crews')
+            .update({ founder_id: selectedMemberForAction.user_id })
+            .eq('id', myCrew.id);
+            
+          if (crewUpdateError) throw crewUpdateError;
+
+          // 2. Promote member to President
           await api.social.updateMemberRole(myCrew.id, selectedMemberForAction.user_id, 'President');
-          // 2. Then demote current President to Vice President
+          // 3. Then demote current President to Vice President
           await api.social.updateMemberRole(myCrew.id, user.id, 'Vice President');
-          toast.success(`${selectedMemberForAction.user?.username} is now the President! You are now Vice President.`);
+          
+          toast.success(`${selectedMemberForAction.user?.username} is now the President! You are now Vice President.`, { id: 'transfer-toast' });
+          setShowTransferConfirmation(false);
         } else {
           await api.social.updateMemberRole(myCrew.id, selectedMemberForAction.user_id, nextRole);
           toast.success(`${selectedMemberForAction.user?.username} promoted to ${nextRole}.`);
@@ -933,7 +959,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       setSelectedMemberForAction(null);
       await fetchStaticSocialData();
     } catch (err: any) {
-      toast.error(err.message);
+      toast.error(err.message, { id: 'transfer-toast' });
     }
   };
   const [showCrewInviteModal, setShowCrewInviteModal] = useState(false);
@@ -2514,6 +2540,128 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
 
       {/* Main Content Grid */}
       
+      {/* Member Action Modal */}
+      {showMemberActionMenu && selectedMemberForAction && createPortal(
+        <div className="fixed inset-0 z-[200] flex items-center justify-center p-6 bg-navy-950/90 backdrop-blur-md">
+          <motion.div 
+            initial={{ scale: 0.9, opacity: 0, y: 20 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            className="glass w-full max-w-sm rounded-[2.5rem] p-8 relative overflow-hidden border-2 border-white/10"
+          >
+            <div className="text-center mb-8">
+              <div className="mb-4">
+                <UserAvatar user={selectedMemberForAction.user} size="lg" />
+              </div>
+              <h3 className="text-2xl font-display font-bold text-main-text">
+                {selectedMemberForAction.user?.username}
+              </h3>
+              <p className="text-xs text-muted-text uppercase tracking-widest font-bold mt-1">
+                Current Role: <span className="text-blue-400">{selectedMemberForAction.role}</span>
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              {/* Promotion Logic */}
+              {(myCrew.members?.find((m: any) => m.user_id === user.id)?.role === 'President' || 
+                (myCrew.members?.find((m: any) => m.user_id === user.id)?.role === 'Vice President' && 
+                 selectedMemberForAction.role !== 'Vice President' && 
+                 selectedMemberForAction.role !== 'President' &&
+                 selectedMemberForAction.role !== 'Executive' // VPs can only promote to Executive or VP? 
+                 // Let's stick to: VPs can promote Members to Executive. 
+                 // President can promote anyone.
+                )) && selectedMemberForAction.role !== 'President' && (
+                <button 
+                  onClick={() => handleMemberAction('promote')}
+                  className="w-full py-4 rounded-2xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold hover:bg-emerald-500 hover:text-white transition-all flex items-center justify-center gap-2"
+                >
+                  <ArrowUpCircle size={18} />
+                  Promote Member
+                </button>
+              )}
+              
+              {/* Demote Logic */}
+              {(myCrew.members?.find((m: any) => m.user_id === user.id)?.role === 'President' || 
+                (myCrew.members?.find((m: any) => m.user_id === user.id)?.role === 'Vice President' && 
+                 selectedMemberForAction.role !== 'Vice President' && 
+                 selectedMemberForAction.role !== 'President'
+                )) && selectedMemberForAction.role !== 'Member' && (
+                <button 
+                  onClick={() => handleMemberAction('demote')}
+                  className="w-full py-4 rounded-2xl bg-amber-500/10 text-amber-400 border border-amber-500/20 font-bold hover:bg-amber-500 hover:text-white transition-all flex items-center justify-center gap-2"
+                >
+                  <ArrowDownCircle size={18} />
+                  Demote Member
+                </button>
+              )}
+
+              {/* Kick Logic */}
+              {(myCrew.members?.find((m: any) => m.user_id === user.id)?.role === 'President' || 
+                (myCrew.members?.find((m: any) => m.user_id === user.id)?.role === 'Vice President' && 
+                 selectedMemberForAction.role !== 'Vice President' && 
+                 selectedMemberForAction.role !== 'President'
+                )) && selectedMemberForAction.role !== 'President' && (
+                <div className="pt-4 mt-4 border-t border-white/5">
+                  <button 
+                    onClick={() => handleMemberAction('kick')}
+                    className="w-full py-4 rounded-2xl bg-red-500 text-white font-bold hover:bg-red-600 transition-all flex items-center justify-center gap-2 shadow-lg shadow-red-500/20"
+                  >
+                    <UserX size={18} />
+                    Kick from Crew
+                  </button>
+                </div>
+              )}
+
+              <button 
+                onClick={() => {
+                  setShowMemberActionMenu(false);
+                  setSelectedMemberForAction(null);
+                }}
+                className="w-full py-4 rounded-2xl bg-white/5 text-muted-text font-bold hover:bg-white/10 transition-all text-sm mt-4"
+              >
+                Cancel
+              </button>
+            </div>
+          </motion.div>
+        </div>,
+        document.body
+      )}
+
+      {/* Transfer Confirmation Modal */}
+      {showTransferConfirmation && selectedMemberForAction && createPortal(
+        <div className="fixed inset-0 z-[250] flex items-center justify-center p-6 bg-red-950/20 backdrop-blur-xl">
+          <motion.div 
+            initial={{ scale: 0.9, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            className="glass w-full max-w-sm rounded-[2.5rem] p-8 border-2 border-red-500/20 shadow-[0_0_50px_rgba(239,68,68,0.2)]"
+          >
+            <div className="w-16 h-16 rounded-3xl bg-red-500/20 flex items-center justify-center text-red-500 mx-auto mb-6">
+              <ShieldAlert size={32} />
+            </div>
+            
+            <h3 className="text-2xl font-display font-bold text-main-text text-center mb-4">Transfer Presidency?</h3>
+            <p className="text-sm text-muted-text text-center mb-8 leading-relaxed">
+              Warning: Promoting <span className="text-white font-bold">{selectedMemberForAction.user?.username}</span> to President will transfer crew ownership to them. You will become a <span className="text-blue-400 font-bold">Vice President</span>.
+            </p>
+
+            <div className="space-y-3">
+              <button 
+                onClick={() => handleMemberAction('promote', true)}
+                className="w-full py-4 rounded-2xl bg-red-500 text-white font-bold hover:bg-red-600 transition-all shadow-lg shadow-red-500/20"
+              >
+                Confirm Transfer
+              </button>
+              <button 
+                onClick={() => setShowTransferConfirmation(false)}
+                className="w-full py-4 rounded-2xl bg-white/5 text-muted-text font-bold hover:bg-white/10 transition-all"
+              >
+                Go Back
+              </button>
+            </div>
+          </motion.div>
+        </div>,
+        document.body
+      )}
+
       {/* Challenge Type Selector Modal */}
       {challengeSelector && createPortal(
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-main-bg/90 backdrop-blur-md">
@@ -3148,7 +3296,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
             <div className="bg-emerald-400/10 rounded-2xl p-6 border border-emerald-400/20 mb-8 text-center">
               <Gift className="text-emerald-400 mx-auto mb-3" size={32} />
               <p className="text-main-text font-bold mb-1">Referral Rewards</p>
-              <p className="text-xs text-muted-text">Get <span className="text-emerald-400 font-bold">200 XP</span> for every friend who signs up and logs their first transaction!</p>
+              <p className="text-xs text-muted-text">Get <span className="text-emerald-400 font-bold">1000 XP</span> for every friend who signs up and logs their first transaction! (They get <span className="text-emerald-400 font-bold">1000 XP</span> too!)</p>
             </div>
 
             <div className="space-y-6">
@@ -3514,10 +3662,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                       </div>
 
                       <div className="flex items-center gap-10">
-                        <div className="hidden sm:block text-right">
-                          <span className="block text-[10px] font-bold text-muted-text uppercase tracking-widest mb-1">XP</span>
-                          <span className="text-lg font-display font-bold text-gold">{player.xp?.toLocaleString()} XP</span>
-                        </div>
+                        {/* XP Hidden as per user request */}
                         <div className="p-4 px-8 rounded-3xl bg-blue-400/10 border border-blue-400/20 flex flex-col items-center min-w-[120px]">
                           <div className="flex items-center gap-3">
                             <Swords size={24} className="text-blue-400" />

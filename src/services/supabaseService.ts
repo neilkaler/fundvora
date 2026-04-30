@@ -677,8 +677,11 @@ export const supabaseService = {
               .maybeSingle();
             
             if (referral) {
-              // Reward the referrer
-              await supabaseService.userStats.incrementXP(200); // Atomic reward
+              // Reward the referrer (1000 XP)
+              await supabaseService.userStats.incrementXP(1000, referral.referrer_id);
+              
+              // Reward the current user (invitee) (1000 XP)
+              await supabaseService.userStats.incrementXP(1000); 
               
               await supabase
                 .from('referrals')
@@ -689,7 +692,7 @@ export const supabaseService = {
               await supabase.from('alerts').insert([{
                 user_id: referral.referrer_id,
                 title: 'Referral Reward!',
-                message: 'Your friend logged their first transaction. You earned 200 XP!',
+                message: 'Your friend logged their first transaction. You both earned 1000 XP!',
                 type: 'achievement'
               }]);
             }
@@ -1035,16 +1038,21 @@ export const supabaseService = {
         return finalStats;
       });
     },
-    incrementXP: async (amount: number): Promise<UserStats> => {
+    incrementXP: async (amount: number, userId?: string | number): Promise<UserStats> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired. Please log in again.");
+        let targetUserId: string | number | undefined = userId;
+        
+        if (!targetUserId) {
+          const { data: { user } } = await supabase.auth.getUser();
+          if (!user) throw new Error("Session expired. Please log in again.");
+          targetUserId = user.id;
+        }
         
         // Fetch current stats with retry logic
         let statsRes = await supabase
           .from('user_stats')
           .select('xp, xp_boost_expires_at')
-          .eq('user_id', user.id)
+          .eq('user_id', targetUserId)
           .single();
         
         if (statsRes.error && (statsRes.error.message?.includes('xp_boost_expires_at') || statsRes.error.code === '42703')) {
@@ -1052,7 +1060,7 @@ export const supabaseService = {
           statsRes = await supabase
             .from('user_stats')
             .select('xp')
-            .eq('user_id', user.id)
+            .eq('user_id', targetUserId)
             .single();
         }
         
@@ -1070,12 +1078,12 @@ export const supabaseService = {
         const currentXp = Number(stats?.xp || 0);
         const newXp = Math.floor(currentXp + finalAmount);
         
-        console.log(`[Supabase] Awarding ${finalAmount} XP to ${user.id}. Total: ${newXp}`);
+        console.log(`[Supabase] Awarding ${finalAmount} XP to ${targetUserId}. Total: ${newXp}`);
 
         const { data, error } = await supabase
           .from('user_stats')
           .upsert({ 
-            user_id: user.id, 
+            user_id: targetUserId, 
             xp: newXp, 
             updated_at: new Date().toISOString()
           }, { onConflict: 'user_id' })
@@ -1088,7 +1096,7 @@ export const supabaseService = {
             console.warn('[Supabase] Minimal XP update due to schema mismatch');
             const { data: retryData, error: retryError } = await supabase
               .from('user_stats')
-              .upsert({ user_id: user.id, xp: newXp }, { onConflict: 'user_id' })
+              .upsert({ user_id: targetUserId, xp: newXp }, { onConflict: 'user_id' })
               .select('user_id, xp')
               .single();
             if (retryError) handleSupabaseError(retryError);
@@ -1099,7 +1107,7 @@ export const supabaseService = {
 
         // SYNC: Also update the users table 
         try {
-          await supabase.from('users').update({ xp: newXp }).eq('id', user.id);
+          await supabase.from('users').update({ xp: newXp }).eq('id', targetUserId);
         } catch (syncErr) {
           console.warn('[Supabase] Failed to sync XP to users table:', syncErr);
         }

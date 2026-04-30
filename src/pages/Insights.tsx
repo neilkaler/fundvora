@@ -286,7 +286,6 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
             <Brain size={40} />
           </div>
           <h3 className="text-sm uppercase tracking-widest text-gold font-bold mb-2 flex items-center gap-2">
-            {isPremium && <Sparkles size={14} className="text-gold" />}
             <span>Spender Personality</span>
           </h3>
           <h4 className="text-2xl font-display font-bold mb-4 text-main-text">{personality.name}</h4>
@@ -651,6 +650,12 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
             </div>
           )}
         </div>
+
+        <div className="mt-10 pt-6 border-t border-white/5 text-center relative z-10">
+          <p className="text-[10px] text-muted-text/50 italic uppercase tracking-widest max-w-2xl mx-auto leading-relaxed">
+            Disclaimer: The AI Financial Coach provides automated insights based on your transaction history. These suggestions are for educational purposes only and do not constitute professional financial, investment, or legal advice. Fundvora is not responsible for any financial outcomes resulting from these strategies.
+          </p>
+        </div>
       </div>
     </div>
   );
@@ -673,13 +678,21 @@ function SavingsOptimizer({ goals, monthlySavings, userStats, transactions, isPr
       const today = new Date().toISOString().split('T')[0];
       const cached = localStorage.getItem(`fundvora_ai_optimizer_${userStats.user_id}_${activeGoal.id}`);
       const cachedDate = localStorage.getItem(`fundvora_ai_optimizer_date_${userStats.user_id}_${activeGoal.id}`);
+      
+      // Global restriction: Has any optimization been generated today?
+      const globalLastRunStr = localStorage.getItem(`fundvora_ai_optimizer_global_last_run_${userStats.user_id}`);
+      const hasGeneratedToday = globalLastRunStr === today;
 
       if (cached && cachedDate === today) {
         try {
           setActiveSuggestions(JSON.parse(cached));
         } catch (e) {}
-      } else {
+      } else if (!hasGeneratedToday) {
+        // Only trigger if we haven't generated anything at all today
         getAiSuggestions();
+      } else {
+        // Daily limit reached for new generations, show fallback or empty if no cache
+        setActiveSuggestions([]);
       }
     }
   }, [selectedGoalId, !!userStats?.user_id]);
@@ -687,6 +700,13 @@ function SavingsOptimizer({ goals, monthlySavings, userStats, transactions, isPr
   const getAiSuggestions = async (retryCount = 0) => {
     if (!activeGoal) return;
     
+    // Safety check again inside the function
+    const today = new Date().toISOString().split('T')[0];
+    const globalLastRunStr = localStorage.getItem(`fundvora_ai_optimizer_global_last_run_${userStats?.user_id}`);
+    if (globalLastRunStr === today && !localStorage.getItem(`fundvora_ai_optimizer_${userStats?.user_id}_${activeGoal.id}`)) {
+      setActiveSuggestions([]);
+      return;
+    }
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       // Fallback to static logic if no API key
@@ -737,6 +757,9 @@ function SavingsOptimizer({ goals, monthlySavings, userStats, transactions, isPr
         localStorage.setItem(`fundvora_ai_optimizer_${userStats?.user_id}_${activeGoal.id}`, JSON.stringify(data.suggestions));
         localStorage.setItem(`fundvora_ai_optimizer_date_${userStats?.user_id}_${activeGoal.id}`, today);
         localStorage.setItem(`fundvora_ai_optimizer_time_${userStats?.user_id}_${activeGoal.id}`, Date.now().toString());
+        
+        // Lock in the daily generation
+        localStorage.setItem(`fundvora_ai_optimizer_global_last_run_${userStats?.user_id}`, today);
       } else {
         setActiveSuggestions(getFallbackSuggestions());
       }
@@ -865,18 +888,30 @@ function SavingsOptimizer({ goals, monthlySavings, userStats, transactions, isPr
             <div className="pt-4">
               <p className="text-xs text-muted-text/40 mb-3 uppercase font-bold">Optimization Suggestions</p>
               <div className="space-y-3">
-                {activeSuggestions.map((suggestion, idx) => (
-                  <motion.div 
-                    key={idx} 
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: idx * 0.1 }}
-                    className="flex items-start space-x-2 text-sm text-teal-accent"
-                  >
-                    <ArrowRight size={14} className="mt-1 shrink-0" />
-                    <span>{suggestion}</span>
-                  </motion.div>
-                ))}
+                {activeSuggestions.length > 0 ? (
+                  activeSuggestions.map((suggestion, idx) => (
+                    <motion.div 
+                      key={idx} 
+                      initial={{ opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: idx * 0.1 }}
+                      className="flex items-start space-x-2 text-sm text-teal-accent"
+                    >
+                      <ArrowRight size={14} className="mt-1 shrink-0" />
+                      <span>{suggestion}</span>
+                    </motion.div>
+                  ))
+                ) : !loading && localStorage.getItem(`fundvora_ai_optimizer_global_last_run_${userStats?.user_id}`) === new Date().toISOString().split('T')[0] ? (
+                  <div className="p-4 bg-amber-500/5 rounded-2xl border border-dashed border-amber-500/20 text-center">
+                    <Clock size={20} className="text-amber-500 mx-auto mb-2 opacity-50" />
+                    <p className="text-[10px] text-amber-500/80 font-bold uppercase tracking-widest">Daily Limit Reached</p>
+                    <p className="text-[10px] text-muted-text mt-1">One optimization cycle allowed per day. Check back tomorrow for new hacks!</p>
+                  </div>
+                ) : (
+                  <div className="py-4 text-center">
+                    <p className="text-xs text-muted-text italic">Optimizing Sequence...</p>
+                  </div>
+                )}
               </div>
             </div>
           </>

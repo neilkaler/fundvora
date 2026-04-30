@@ -42,7 +42,7 @@ export default function Profile({ user, userStats, onRefresh, onLogout, onNaviga
     { id: 'personal', icon: User, label: "Personal Information", value: "Manage your details", group: 'Account' },
     { id: 'security', icon: Shield, label: "Security", value: "Update your password", group: 'Account' },
     { id: 'currency', icon: Coins, label: "Currency", value: userStats?.currency || '$', group: 'Account' },
-    { id: 'themes', icon: Sparkles, label: "Custom Themes", value: userStats?.is_premium ? "Personalize your experience" : "Premium feature", group: 'App' },
+    { id: 'themes', icon: Palette, label: "Custom Themes", value: userStats?.is_premium ? "Personalize your experience" : "Premium feature", group: 'App' },
     { id: 'mobile', icon: Smartphone, label: "Mobile App", value: "Get Fundvora on your phone", group: 'App' },
     { id: 'privacy', icon: FileText, label: "Privacy Policy", value: "How we handle your data", group: 'Legal' },
     { id: 'terms', icon: Scale, label: "Terms of Service", value: "Rules of the platform", group: 'Legal' },
@@ -462,7 +462,7 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
       <motion.div 
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="glass w-full max-w-md rounded-3xl p-8 relative overflow-hidden max-h-[90vh] flex flex-col"
+        className="glass w-full max-w-md rounded-3xl p-8 relative overflow-hidden max-h-[90vh] flex flex-col transition-all duration-300"
       >
         <button 
           onClick={onClose}
@@ -755,17 +755,6 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
 
           {type === 'Personal Information' && (
             <div className="space-y-6">
-                    <div className="flex flex-col items-center justify-center py-4">
-                      <UserAvatar 
-                        user={{ 
-                          ...user, 
-                          current_avatar: userStats?.current_avatar, 
-                          current_frame: userStats?.current_frame 
-                        }} 
-                        size="xl" 
-                      />
-                    </div>
-
               <div className="space-y-2">
                 <label className="text-sm font-medium text-muted-text ml-1">Display Name</label>
                 <input
@@ -775,13 +764,13 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="How should we call you?"
                 />
-                <p className="text-[10px] text-muted-text ml-1 italic">This name is only for display on your profile.</p>
+                <p className="text-[10px] text-muted-text ml-1 italic opacity-60">This name is only for display on your profile.</p>
               </div>
 
               <div className="space-y-2">
                 <div className="flex justify-between items-center ml-1">
                   <label className="text-sm font-medium text-muted-text">Username</label>
-                  <span className="text-[10px] text-muted-text uppercase font-bold">Read Only</span>
+                  <span className="text-[10px] text-muted-text uppercase font-bold opacity-40">Read Only</span>
                 </div>
                 <input
                   type="text"
@@ -789,13 +778,12 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
                   className="w-full bg-black/40 border border-white/5 rounded-2xl py-4 px-4 text-muted-text/50 cursor-not-allowed opacity-60"
                   value={user?.username}
                 />
-                <p className="text-[10px] text-muted-text ml-1 italic">Used for adding friends and system identification.</p>
               </div>
 
               <div className="space-y-2">
                 <div className="flex justify-between items-center ml-1">
                   <label className="text-sm font-medium text-muted-text">Email Address</label>
-                  <span className="text-[10px] text-muted-text uppercase font-bold">Read Only</span>
+                  <span className="text-[10px] text-muted-text uppercase font-bold opacity-40">Read Only</span>
                 </div>
                 <input
                   type="email"
@@ -805,13 +793,15 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
                 />
               </div>
 
-              <button
-                onClick={handleUpdateProfile}
-                disabled={loading || success}
-                className="w-full bg-gold text-navy-900 font-bold py-4 rounded-2xl hover:opacity-90 transition-all flex items-center justify-center space-x-2"
-              >
-                {loading ? <Loader2 className="animate-spin" size={20} /> : success ? <Check size={20} /> : <span>Save Changes</span>}
-              </button>
+              <div className="pt-4">
+                <button
+                  onClick={handleUpdateProfile}
+                  disabled={loading || success}
+                  className="w-full bg-gold text-navy-900 font-bold py-4 rounded-2xl hover:opacity-90 transition-all flex items-center justify-center space-x-2 shadow-lg shadow-gold/20"
+                >
+                  {loading ? <Loader2 className="animate-spin" size={20} /> : success ? <Check size={20} /> : <span>Save Changes</span>}
+                </button>
+              </div>
             </div>
           )}
 
@@ -940,7 +930,7 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
             <div className="space-y-6">
               {!userStats?.is_premium && (
                 <div className="p-4 bg-premium-purple/10 border border-premium-purple/20 rounded-2xl flex items-start gap-3">
-                  <Sparkles className="text-premium-purple shrink-0" size={18} />
+                  <Palette className="text-premium-purple shrink-0" size={18} />
                   <p className="text-xs text-muted-text">
                     Custom themes are exclusive to <span className="text-premium-purple font-bold">Premium</span> members. 
                     Upgrade to unlock Dark and Light themes!
@@ -971,7 +961,7 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
                     {(userStats?.current_theme === theme.id || (!userStats?.current_theme && theme.id === null)) ? (
                       <Check className="text-gold" size={20} />
                     ) : (
-                      (userStats?.is_premium !== 1 && theme.id !== null) ? <Sparkles size={16} className="text-premium-purple" /> : <Palette size={20} className="text-muted-text group-hover:text-main-text" />
+                      (userStats?.is_premium !== 1 && theme.id !== null) ? <Palette size={20} className="text-premium-purple" /> : <Palette size={20} className="text-muted-text group-hover:text-main-text" />
                     )}
                   </button>
                 ))}

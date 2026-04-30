@@ -507,6 +507,11 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const pendingRequests = requests.filter(r => r.status === 'pending');
   const socialNotificationCount = pendingChallenges.length + pendingRequests.length;
 
+  const duelToday = new Date().toISOString().split('T')[0];
+  const isUserPremium = userStats?.is_premium === 1;
+  const dailyDuelLimit = isUserPremium ? 20 : 5;
+  const dailyDuelsCount = userStats?.last_duel_date === duelToday ? (userStats?.daily_duels_count || 0) : 0;
+
   const [crews, setCrews] = useState<any[]>([]);
   const [loadingCrews, setLoadingCrews] = useState(false);
   const [hasFetchedCrews, setHasFetchedCrews] = useState(false);
@@ -1937,13 +1942,19 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
           </button>
         </div>
         <div className="flex items-center gap-4">
+          <div className="hidden md:flex items-center gap-3 px-6 py-3 rounded-2xl bg-main-text/5 border border-white/10 hover:bg-white/10 transition-colors">
+            <Swords size={18} className={cn(dailyDuelsCount >= dailyDuelLimit ? "text-red-400" : "text-gold")} />
+            <span className="text-sm font-bold text-main-text">
+              Duels: <span className={cn(dailyDuelsCount >= dailyDuelLimit ? "text-red-400" : "text-main-text")}>{dailyDuelsCount}/{dailyDuelLimit}</span>
+            </span>
+          </div>
           {weeklyRecap && (hasViewedRecap || new Date().getDay() !== 6) && (
             <button 
               onClick={() => setShowRecap(true)}
               className="flex items-center gap-2 glass rounded-2xl px-4 py-3 border border-gold/20 text-gold font-bold hover:bg-gold/10 transition-all"
               title="View Weekly Recap"
             >
-              <Trophy size={20} />
+              <Trophy size={18} />
               <span className="hidden md:inline">Weekly Recap</span>
             </button>
           )}

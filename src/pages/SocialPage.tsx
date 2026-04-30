@@ -10,7 +10,7 @@ import { api } from '../services/api';
 const fundvoraLogo = 'https://humdpngflnkhmcnbhtvg.supabase.co/storage/v1/object/public/public-assets/fundvora.png';
 import { User, FriendRequest, Challenge, UserStats, Transaction, Goal } from '../types';
 import { SOCIAL_CHALLENGES, SocialChallenge } from '../constants/socialChallenges';
-import { UserPlus, Check, X, Search, Trophy, Medal, Swords, Loader2, RefreshCw, RefreshCcw, MessageSquare, Sparkles, Brain, Zap, Target, Shield, BarChart3, Clock, Activity, Share2, ArrowUpRight, Copy, Download, Image as ImageIcon, Gift, MessageCircle, Send, Camera, LogOut, Home, Users, Layout, Plus, ShoppingBag, Plane, ShieldAlert, Coins, Lock, Pencil, Settings, Flame, Star, ChevronDown, ChevronUp, Crown, TrendingUp, TrendingDown, ChevronRight, ChevronLeft, ArrowUpCircle, ArrowDownCircle, UserX } from 'lucide-react';
+import { UserPlus, Check, X, Search, Trophy, Medal, Swords, Loader2, RefreshCw, RefreshCcw, MessageSquare, Sparkles, Brain, Zap, Target, Shield, BarChart3, Clock, Activity, Share2, ArrowUpRight, Copy, Download, Image as ImageIcon, Gift, MessageCircle, Send, Camera, LogOut, Home, Users, Layout, Plus, ShoppingBag, Plane, ShieldAlert, Coins, Lock, Pencil, Settings, Flame, Star, ChevronDown, ChevronUp, Crown, TrendingUp, TrendingDown, ChevronRight, ChevronLeft, ArrowUpCircle, ArrowDownCircle, UserX, Info } from 'lucide-react';
 import { DUEL_QUESTIONS } from '../constants/duelQuestions';
 import { calculateFinancialMetrics } from '../utils/metrics';
 import UserAvatar from '../components/Social/UserAvatar';
@@ -41,19 +41,19 @@ const COLOR_MAP: Record<string, { border: string, shadow: string, text: string, 
 };
 
 const getCrewRank = (xp: number) => {
-  if (xp < 1000) return { name: 'Penny', color: 'text-slate-400', bg: 'bg-slate-400/10', border: 'border-slate-400/20' };
-  if (xp < 2000) return { name: 'Coin', color: 'text-orange-600', bg: 'bg-orange-600/10', border: 'border-orange-600/20' };
-  if (xp < 4000) return { name: 'Bronze', color: 'text-amber-700', bg: 'bg-amber-700/10', border: 'border-amber-700/20' };
-  if (xp < 6000) return { name: 'Bill', color: 'text-green-600', bg: 'bg-green-600/10', border: 'border-green-600/20' };
-  if (xp < 8000) return { name: 'Stacker', color: 'text-teal-500', bg: 'bg-teal-500/10', border: 'border-teal-500/20' };
-  if (xp < 10000) return { name: 'Vaulted', color: 'text-slate-300', bg: 'bg-gradient-to-r from-slate-600 to-slate-400', border: 'border-slate-500/30' };
-  if (xp < 15000) return { name: 'Elite', color: 'text-purple-400', bg: 'bg-purple-400/10', border: 'border-purple-400/20' };
-  if (xp < 20000) return { name: 'Ghost', color: 'text-slate-200', bg: 'bg-slate-200/10', border: 'border-slate-200/20 shadow-[0_0_10px_rgba(255,255,255,0.2)]' };
-  if (xp < 30000) return { name: 'Wired', color: 'text-amber-500', bg: 'bg-amber-500/10', border: 'border-amber-500/20 shadow-[0_0_10px_rgba(245,158,11,0.3)]' };
-  if (xp < 40000) return { name: 'Mythic 1', color: 'text-gold', bg: 'bg-gold/10', border: 'border-gold/30 shadow-[0_0_15px_rgba(255,215,0,0.4)]' };
-  if (xp < 50000) return { name: 'Mythic 2', color: 'text-gold', bg: 'bg-gold/20 shadow-[0_0_20px_rgba(0,0,0,0.8)]', border: 'border-gold/40' };
-  if (xp < 60000) return { name: 'Mythic 3', color: 'text-gold', bg: 'bg-gold/30 border-red-500/40', border: 'border-red-500/40' };
-  return { name: 'Ascended', color: 'text-white', bg: 'bg-gradient-to-r from-white via-gold to-white animate-gradient-x shadow-[0_0_30px_rgba(255,255,255,0.8)]', border: 'border-white' };
+  if (xp < 1000) return { name: 'Penny', next: 1000, color: 'text-slate-400', bg: 'bg-slate-400/10', border: 'border-slate-400/20' };
+  if (xp < 2000) return { name: 'Coin', next: 2000, color: 'text-orange-600', bg: 'bg-orange-600/10', border: 'border-orange-600/20' };
+  if (xp < 4000) return { name: 'Bronze', next: 4000, color: 'text-amber-700', bg: 'bg-amber-700/10', border: 'border-amber-700/20' };
+  if (xp < 6000) return { name: 'Bill', next: 6000, color: 'text-green-600', bg: 'bg-green-600/10', border: 'border-green-600/20' };
+  if (xp < 8000) return { name: 'Stacker', next: 8000, color: 'text-teal-500', bg: 'bg-teal-500/10', border: 'border-teal-500/20' };
+  if (xp < 10000) return { name: 'Vaulted', next: 10000, color: 'text-slate-300', bg: 'bg-gradient-to-r from-slate-600 to-slate-400', border: 'border-slate-500/30' };
+  if (xp < 15000) return { name: 'Elite', next: 15000, color: 'text-purple-400', bg: 'bg-purple-400/10', border: 'border-purple-400/20' };
+  if (xp < 20000) return { name: 'Ghost', next: 20000, color: 'text-slate-200', bg: 'bg-slate-200/10', border: 'border-slate-200/20 shadow-[0_0_10px_rgba(255,255,255,0.2)]' };
+  if (xp < 30000) return { name: 'Wired', next: 30000, color: 'text-amber-500', bg: 'bg-amber-500/10', border: 'border-amber-500/20 shadow-[0_0_10px_rgba(245,158,11,0.3)]' };
+  if (xp < 40000) return { name: 'Mythic 1', next: 40000, color: 'text-gold', bg: 'bg-gold/10', border: 'border-gold/30 shadow-[0_0_15px_rgba(255,215,0,0.4)]' };
+  if (xp < 50000) return { name: 'Mythic 2', next: 50000, color: 'text-gold', bg: 'bg-gold/20 shadow-[0_0_20px_rgba(0,0,0,0.8)]', border: 'border-gold/40' };
+  if (xp < 60000) return { name: 'Mythic 3', next: 60000, color: 'text-gold', bg: 'bg-gold/30 border-red-500/40', border: 'border-red-500/40' };
+  return { name: 'Ascended', next: 100000, color: 'text-white', bg: 'bg-gradient-to-r from-white via-gold to-white animate-gradient-x shadow-[0_0_30px_rgba(255,255,255,0.8)]', border: 'border-white' };
 };
 
 const WeeklyRecapCard = ({ recap, onClose, currency = '$' }: { recap: any, onClose: () => void, currency?: string }) => {
@@ -524,6 +524,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showCrewModal, setShowCrewModal] = useState(false);
   const [showEditCrewModal, setShowEditCrewModal] = useState(false);
+  const [showRankInfo, setShowRankInfo] = useState(false);
   const [activeQuiz, setActiveQuiz] = useState<{
     challengeId: string | number;
     questions: any[];
@@ -1874,26 +1875,35 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                 <div className="space-y-3 p-4 bg-white/5 rounded-2xl border border-white/10">
                   <div className="flex justify-between items-end">
                     <div>
-                      <span className={cn(
-                        "text-[10px] font-bold uppercase tracking-[0.2em] px-2 py-0.5 rounded",
-                        getCrewRank(myCrew.xp || 0).bg,
-                        getCrewRank(myCrew.xp || 0).color
-                      )}>
-                        {getCrewRank(myCrew.xp || 0).name}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className={cn(
+                          "text-[10px] font-bold uppercase tracking-[0.2em] px-2 py-0.5 rounded",
+                          getCrewRank(myCrew.xp || 0).bg,
+                          getCrewRank(myCrew.xp || 0).color
+                        )}>
+                          {getCrewRank(myCrew.xp || 0).name}
+                        </span>
+                        <button 
+                          onClick={() => setShowRankInfo(true)}
+                          className="p-1 rounded-full hover:bg-white/10 text-muted-text transition-colors"
+                          title="View all ranks"
+                        >
+                          <Info size={12} />
+                        </button>
+                      </div>
                       <div className="flex items-center gap-1 mt-1 group relative">
                         <Trophy size={10} className="text-amber-400" />
                         <span className="text-xs font-bold text-main-text">{myCrew.xp || 0} XP</span>
                       </div>
                     </div>
                     <div className="text-right">
-                      <span className="text-[10px] font-bold text-blue-400">{(myCrew.xp || 0) % 5000} / 5,000 XP</span>
+                      <span className="text-[10px] font-bold text-blue-400">{myCrew.xp || 0} / {getCrewRank(myCrew.xp || 0).next.toLocaleString()} XP</span>
                     </div>
                   </div>
                   <div className="h-3 bg-navy-950 rounded-full overflow-hidden border border-white/5 p-0.5">
                     <motion.div 
                       initial={{ width: 0 }}
-                      animate={{ width: `${Math.min(100, ((myCrew.xp || 0) % 5000) / 50)}%` }}
+                      animate={{ width: `${Math.min(100, ((myCrew.xp || 0) / getCrewRank(myCrew.xp || 0).next) * 100)}%` }}
                       className="h-full bg-gradient-to-r from-blue-400 to-blue-600 rounded-full"
                     />
                   </div>
@@ -1906,14 +1916,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                   >
                     <Swords size={24} className="group-hover:rotate-12 transition-transform" />
                     Crew Duels
-                  </button>
-                  
-                  <button 
-                    onClick={() => setShowCrewInviteModal(true)}
-                    className="w-full py-4 rounded-2xl bg-blue-400/10 text-blue-400 font-bold text-sm border border-blue-400/20 hover:bg-blue-400/20 transition-all flex items-center justify-center gap-2"
-                  >
-                    <UserPlus size={20} />
-                    Invite Friends
                   </button>
                 </div>
               </div>
@@ -2891,6 +2893,80 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                 {creatingCrew ? <Loader2 className="animate-spin" size={20} /> : 'Save Changes'}
               </button>
             </div>
+          </motion.div>
+        </div>,
+        document.body
+      )}
+
+      {/* Ranks Info Modal */}
+      {showRankInfo && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-main-bg/90 backdrop-blur-md">
+          <motion.div 
+            initial={{ scale: 0.9, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            className="glass w-full max-w-md rounded-3xl p-8 relative overflow-hidden"
+          >
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-2xl font-display font-bold text-main-text">Crew Ranks</h3>
+              <button onClick={() => setShowRankInfo(false)} className="text-muted-text hover:text-main-text">
+                <X size={24} />
+              </button>
+            </div>
+            
+            <div className="space-y-3 max-h-[500px] overflow-y-auto pr-2 custom-scrollbar">
+              {[
+                { name: 'Penny', xp: '0+', color: 'text-slate-400', bg: 'bg-slate-400/10' },
+                { name: 'Coin', xp: '1,000+', color: 'text-orange-600', bg: 'bg-orange-600/10' },
+                { name: 'Bronze', xp: '2,000+', color: 'text-amber-700', bg: 'bg-amber-700/10' },
+                { name: 'Bill', xp: '4,000+', color: 'text-green-600', bg: 'bg-green-600/10' },
+                { name: 'Stacker', xp: '6,000+', color: 'text-teal-500', bg: 'bg-teal-500/10' },
+                { name: 'Vaulted', xp: '8,000+', color: 'text-slate-300', bg: 'bg-gradient-to-r from-slate-600 to-slate-400' },
+                { name: 'Elite', xp: '10,000+', color: 'text-purple-400', bg: 'bg-purple-400/10' },
+                { name: 'Ghost', xp: '15,000+', color: 'text-slate-200', bg: 'bg-slate-200/10 shadow-[0_0_10px_rgba(255,255,255,0.2)]' },
+                { name: 'Wired', xp: '20,000+', color: 'text-amber-500', bg: 'bg-amber-500/10 shadow-[0_0_10px_rgba(245,158,11,0.3)]' },
+                { name: 'Mythic 1', xp: '30,000+', color: 'text-gold', bg: 'bg-gold/10 shadow-[0_0_15px_rgba(255,215,0,0.4)]' },
+                { name: 'Mythic 2', xp: '40,000+', color: 'text-gold', bg: 'bg-gold/20 shadow-[0_0_20px_rgba(0,0,0,0.8)]' },
+                { name: 'Mythic 3', xp: '50,000+', color: 'text-gold', bg: 'bg-gold/30' },
+                { name: 'Ascended', xp: '60,000+', color: 'text-white', bg: 'bg-gradient-to-r from-white via-gold to-white animate-gradient-x shadow-[0_0_30px_rgba(255,255,255,0.8)]' },
+              ].map((rank, i) => {
+                const isCurrent = getCrewRank(myCrew?.xp || 0).name === rank.name;
+                return (
+                  <div 
+                    key={rank.name}
+                    className={cn(
+                      "flex items-center justify-between p-4 rounded-2xl border transition-all",
+                      isCurrent 
+                        ? "bg-white/10 border-gold/50 scale-[1.02]" 
+                        : "bg-white/5 border-white/10 opacity-70"
+                    )}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className={cn(
+                        "w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs",
+                        rank.bg,
+                        rank.color
+                      )}>
+                        {i + 1}
+                      </div>
+                      <div>
+                        <p className={cn("font-bold text-sm", rank.color)}>{rank.name}</p>
+                        {isCurrent && <p className="text-[10px] text-gold font-bold uppercase tracking-widest mt-0.5">Current Rank</p>}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-xs font-bold text-main-text">{rank.xp} XP</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            
+            <button 
+              onClick={() => setShowRankInfo(false)}
+              className="w-full mt-6 py-4 rounded-2xl bg-gold text-navy-900 font-bold hover:bg-gold/90 transition-all"
+            >
+              Got it
+            </button>
           </motion.div>
         </div>,
         document.body

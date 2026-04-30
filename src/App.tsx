@@ -195,8 +195,8 @@ export default function App() {
 
       if (msg.includes('currency')) {
         setFetchError("Database schema mismatch detected (missing 'currency' column). Please refresh the page.");
-      } else if (isNetworkError || isProxyError) {
-        setFetchError("Connection unstable. Please check your internet connection.");
+      } else if (isNetworkError || isProxyError || msg.includes('failed to fetch')) {
+        setFetchError("Connection unstable: The database server is temporarily unreachable. Please check your internet or refresh the page.");
       } else {
         setFetchError((err as Error).message || String(err));
       }

@@ -230,13 +230,6 @@ export const CrewHubView = React.memo(({
                   </button>
                 )}
                 <button 
-                  onClick={onInviteToCrew}
-                  className="w-full p-3 bg-purple-500/20 text-purple-400 rounded-xl hover:bg-purple-500/30 transition-all flex items-center justify-center gap-2 text-xs font-bold border border-purple-500/20"
-                >
-                  <UserPlus size={14} />
-                  Invite Members
-                </button>
-                <button 
                   onClick={onLeaveCrew}
                   className="w-full p-3 text-red-400/60 hover:text-red-400 transition-all flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-widest"
                 >

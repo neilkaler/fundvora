@@ -40,6 +40,7 @@ const handleSupabaseError = (error: any) => {
   if (lowerMsg.includes("failed to fetch") || 
       lowerMsg.includes("load failed") || 
       lowerMsg.includes("typeerror: fetch") || 
+      lowerMsg.includes("typeerror: failed to fetch") ||
       lowerMsg.includes("net::err") ||
       lowerMsg.includes("networkerror") ||
       lowerMsg.includes("aborted") ||
@@ -53,7 +54,7 @@ const handleSupabaseError = (error: any) => {
       lowerMsg.includes("econnreset") ||
       lowerMsg.includes("etimedout") ||
       lowerMsg.includes("enotfound")) {
-    msg = "Network error. Could not connect to the server. Please check your internet connection.";
+    msg = "Network error: Could not connect to the database. This usually means the server is temporarily unreachable or your internet is offline. Please refresh in a moment.";
   }
   
   // Handle specific Supabase/Auth errors

@@ -1941,29 +1941,29 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
             <RefreshCw className={refreshing ? "animate-spin" : ""} size={20} />
           </button>
         </div>
-        <div className="flex items-center gap-4">
-          <div className="hidden md:flex items-center gap-3 px-6 py-3 rounded-2xl bg-main-text/5 border border-white/10 hover:bg-white/10 transition-colors">
-            <Swords size={18} className={cn(dailyDuelsCount >= dailyDuelLimit ? "text-red-400" : "text-gold")} />
-            <span className="text-sm font-bold text-main-text">
-              Duels: <span className={cn(dailyDuelsCount >= dailyDuelLimit ? "text-red-400" : "text-main-text")}>{dailyDuelsCount}/{dailyDuelLimit}</span>
+        <div className="flex items-center gap-2 md:gap-4">
+          <div className="flex items-center gap-2 md:gap-3 px-3 md:px-6 py-2 md:py-3 rounded-2xl bg-main-text/5 border border-white/10 hover:bg-white/10 transition-colors">
+            <Swords size={16} className={cn("md:w-[18px] md:h-[18px]", dailyDuelsCount >= dailyDuelLimit ? "text-red-400" : "text-gold")} />
+            <span className="text-xs md:text-sm font-bold text-main-text">
+              <span className="hidden xs:inline">Duels: </span><span className={cn(dailyDuelsCount >= dailyDuelLimit ? "text-red-400" : "text-main-text")}>{dailyDuelsCount}/{dailyDuelLimit}</span>
             </span>
           </div>
           {weeklyRecap && (hasViewedRecap || new Date().getDay() !== 6) && (
             <button 
               onClick={() => setShowRecap(true)}
-              className="flex items-center gap-2 glass rounded-2xl px-4 py-3 border border-gold/20 text-gold font-bold hover:bg-gold/10 transition-all"
+              className="flex items-center gap-2 glass rounded-2xl px-3 md:px-4 py-2 md:py-3 border border-gold/20 text-gold font-bold hover:bg-gold/10 transition-all"
               title="View Weekly Recap"
             >
               <Trophy size={18} />
-              <span className="hidden md:inline">Weekly Recap</span>
+              <span className="hidden md:inline text-sm">Weekly Recap</span>
             </button>
           )}
           <button 
             onClick={() => setShowInviteModal(true)}
-            className="flex items-center gap-2 bg-emerald-500 text-white rounded-2xl px-6 py-3 font-bold hover:bg-emerald-600 transition-all shadow-lg shadow-emerald-500/20"
+            className="flex items-center gap-2 bg-emerald-500 text-white rounded-2xl px-4 md:px-6 py-2 md:py-3 font-bold hover:bg-emerald-600 transition-all shadow-lg shadow-emerald-500/20"
           >
-            <UserPlus size={20} />
-            Invite Friends
+            <UserPlus size={18} className="md:w-[20px] md:h-[20px]" />
+            <span className="text-sm">Invite<span className="hidden sm:inline"> Friends</span></span>
           </button>
         </div>
       </div>
@@ -2290,15 +2290,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                               </div>
                             </div>
                             <div className="flex items-center gap-4" onClick={e => e.stopPropagation()}>
-                              <div className="text-right">
-                                <span className="block text-[8px] font-bold text-muted-text uppercase tracking-widest">Rank</span>
-                                <span className={clsx(
-                                  "text-xs font-bold",
-                                  member.role === 'President' ? "text-gold" : "text-emerald-400"
-                                )}>
-                                  {member.role}
-                                </span>
-                              </div>
                               {!isMe && (
                                 <div className="flex items-center gap-2">
                                   {(myCrew.members?.find((m: any) => m.user_id === user.id)?.role === 'President' || 
@@ -2566,9 +2557,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
               <h3 className="text-2xl font-display font-bold text-main-text">
                 {selectedMemberForAction.user?.username}
               </h3>
-              <p className="text-xs text-muted-text uppercase tracking-widest font-bold mt-1">
-                Current Role: <span className="text-blue-400">{selectedMemberForAction.role}</span>
-              </p>
             </div>
 
             <div className="space-y-3">
@@ -2586,7 +2574,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                   className="w-full py-4 rounded-2xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold hover:bg-emerald-500 hover:text-white transition-all flex items-center justify-center gap-2"
                 >
                   <ArrowUpCircle size={18} />
-                  Promote Member
+                  Promote
                 </button>
               )}
               
@@ -2601,7 +2589,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                   className="w-full py-4 rounded-2xl bg-amber-500/10 text-amber-400 border border-amber-500/20 font-bold hover:bg-amber-500 hover:text-white transition-all flex items-center justify-center gap-2"
                 >
                   <ArrowDownCircle size={18} />
-                  Demote Member
+                  Demote
                 </button>
               )}
 
@@ -2617,7 +2605,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                     className="w-full py-4 rounded-2xl bg-red-500 text-white font-bold hover:bg-red-600 transition-all flex items-center justify-center gap-2 shadow-lg shadow-red-500/20"
                   >
                     <UserX size={18} />
-                    Kick from Crew
+                    Kick
                   </button>
                 </div>
               )}

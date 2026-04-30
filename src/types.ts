@@ -113,7 +113,7 @@ export interface Challenge {
   id: string | number;
   sender_id: string | number;
   receiver_id: string | number;
-  type: 'quiz' | 'budget_draft';
+  type: 'quiz';
   status: 'pending' | 'completed' | 'active';
   quiz_data: string;
   sender_score?: number;

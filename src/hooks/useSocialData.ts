@@ -196,11 +196,6 @@ export function useSocialData(user: User, userStats: UserStats | null, transacti
           score: 0
         }
       };
-    } else if (challenge.type === 'budget_draft') {
-      return {
-        type: 'budget_draft',
-        data: { challengeId }
-      };
     }
     return null;
   };

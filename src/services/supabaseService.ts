@@ -2,6 +2,7 @@ import { differenceInCalendarDays, format, parseISO, startOfWeek, endOfWeek, get
 import { supabase } from '../lib/supabase';
 import { Transaction, Goal, User, UserStats, AuthResponse, ShopItem, CrewDuel } from '../types';
 import { safeFetch } from './fetchUtils';
+import { getFriendlyErrorMessage } from '../utils/errorHandling';
 
 const mapSupabaseUser = (sbUser: any, dbUser?: any): User => {
   const metadata = sbUser.user_metadata || {};
@@ -33,89 +34,8 @@ const isMissingTableError = (error: any) => {
 
 const handleSupabaseError = (error: any) => {
   if (!error) return;
-  let msg = error.message || String(error);
-  const lowerMsg = msg.toLowerCase();
-  
-  // Handle network errors
-  if (lowerMsg.includes("failed to fetch") || 
-      lowerMsg.includes("load failed") || 
-      lowerMsg.includes("typeerror: fetch") || 
-      lowerMsg.includes("typeerror: failed to fetch") ||
-      lowerMsg.includes("net::err") ||
-      lowerMsg.includes("networkerror") ||
-      lowerMsg.includes("aborted") ||
-      lowerMsg.includes("connection") ||
-      lowerMsg.includes("timeout") ||
-      lowerMsg.includes("unreachable") ||
-      lowerMsg.includes("dns") ||
-      lowerMsg.includes("proxy") ||
-      lowerMsg.includes("socket") ||
-      lowerMsg.includes("econnrefused") ||
-      lowerMsg.includes("econnreset") ||
-      lowerMsg.includes("etimedout") ||
-      lowerMsg.includes("enotfound")) {
-    msg = "Network error: Could not connect to the database. This usually means the server is temporarily unreachable or your internet is offline. Please refresh in a moment.";
-  }
-  
-  // Handle specific Supabase/Auth errors
-  if (msg.includes("Invalid login credentials") ||
-      msg.includes("Invalid email or password") ||
-      msg.includes("User already registered") ||
-      msg.includes("Email not confirmed") ||
-      msg.includes("Signup disabled")) {
-    msg = msg; // Keep the original message for these specific auth errors
-  } else if (msg.includes("Auth session missing") || 
-      msg.includes("JWT expired") || 
-      msg.includes("invalid claim") || 
-      msg.includes("session_not_found") ||
-      msg.includes("Invalid Refresh Token") ||
-      msg.includes("refresh_token_not_found") ||
-      msg.includes("User not found") ||
-      msg.includes("not_found")) {
-    msg = "Session expired. Please log in again.";
-  }
-
-  // Handle lock issues
-  if (msg.toLowerCase().includes("lock broken") || msg.toLowerCase().includes("steal")) {
-    msg = "Database lock conflict. Please wait a moment and try again. If this persists, refresh the page.";
-  }
-
-  // Handle RLS errors
-  if (error.code === '42501' || msg.toLowerCase().includes("permission denied") || msg.toLowerCase().includes("rls policy")) {
-    msg = "Missing database permissions. Please run the SQL setup script provided in the chat to grant the necessary permissions.";
-  }
-
-  // Handle missing columns or tables
-  if ((msg.includes("column") && msg.includes("does not exist")) || isMissingTableError(error)) {
-    msg = `Database schema mismatch: ${msg}. Please run the SQL setup script provided in the chat to initialize your database tables.`;
-  }
-
-  // Ignore transient schema cache errors that aren't missing tables
-  if (msg.includes("schema cache") && !msg.includes("does not exist") && !msg.includes("Could not find the table")) {
-    console.warn("Supabase Schema/Table Error (handled):", msg);
-    return;
-  }
-
-  // Handle unique constraint violations
-  if (msg.includes("duplicate key value violates unique constraint") || 
-      msg.includes("already exists")) {
-    if (msg.includes("crews_tag_unique")) {
-      msg = "This crew tag is already taken. Please choose another one.";
-    } else if (msg.includes("crews_name_key")) {
-      msg = "This crew name is already taken.";
-    } else {
-      msg = "This record already exists.";
-    }
-  }
-  
-  // Handle the 'Lock broken' error - throw it so we can catch and retry
-  if (msg.includes("Lock broken by another request") || msg.includes("steal")) {
-    const lockError = new Error(msg);
-    (lockError as any).isLockError = true;
-    (lockError as any).code = 'LOCK_BROKEN';
-    throw lockError;
-  }
-  
+  const msg = getFriendlyErrorMessage(error);
+  console.error("Supabase Error:", error);
   throw new Error(msg);
 };
 
@@ -1292,9 +1212,46 @@ export const supabaseService = {
     },
     unlock: async (badge: any): Promise<any> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        const { data, error } = await supabase.from('badges').insert([{ ...badge, user_id: user?.id }]).select().single();
-        if (error) handleSupabaseError(error);
+        const { data: { user }, error: userError } = await supabase.auth.getUser();
+        if (userError || !user) throw new Error("Session expired. Please log in again.");
+        
+        // Map fields to match database schema (item_id, title/name, description, icon)
+        // Supporting both 'title' and 'name' as column names due to migration ambiguity
+        const badgeData: any = {
+          user_id: user.id,
+          item_id: badge.item_id || badge.id || badge.icon || (badge.name || badge.title)?.toLowerCase().replace(/\s+/g, '_'),
+          description: badge.description,
+          icon: badge.icon,
+          category: badge.category || 'Achievement'
+        };
+
+        // We'll set both to be safe, Supabase usually handles specific field mismatches gracefully 
+        // if we are using the REST API, but here we should ideally know the schema.
+        // Given MASTER_DATABASE_SETUP uses 'title', we prioritize that.
+        badgeData.title = badge.title || badge.name;
+        
+        const { data, error } = await supabase
+          .from('badges')
+          .upsert([badgeData], { onConflict: 'user_id, item_id' })
+          .select()
+          .single();
+          
+        if (error) {
+          // Fallback: If title fails, try name
+          if (error.message?.includes('title') || error.code === '42703') {
+            const fallbackData = { ...badgeData };
+            delete fallbackData.title;
+            fallbackData.name = badge.name || badge.title;
+            const { data: fbData, error: fbError } = await supabase
+              .from('badges')
+              .upsert([fallbackData], { onConflict: 'user_id, item_id' })
+              .select()
+              .single();
+            if (fbError) handleSupabaseError(fbError);
+            return fbData;
+          }
+          handleSupabaseError(error);
+        }
         
         // Award XP for unlocking a badge
         try {

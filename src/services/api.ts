@@ -2,6 +2,14 @@ import { AuthResponse, Goal, Transaction, User, Alert, Badge, UserStats, FriendR
 import { supabaseService } from "./supabaseService";
 import { safeFetch } from "./fetchUtils";
 import { firebaseSocialService } from "./firebaseSocialService";
+import { getFriendlyErrorMessage } from "../utils/errorHandling";
+
+export const handleApiError = (error: any) => {
+  if (!error) return;
+  const msg = getFriendlyErrorMessage(error);
+  console.error("API Error:", error);
+  throw new Error(msg);
+};
 
 const API_BASE = "/api";
 
@@ -18,75 +26,41 @@ const getHeaders = (isPost = false) => {
 };
 
 const handleResponse = async (res: Response) => {
-  if (res.status === 401 || res.status === 403) {
+  if (res.status === 401) {
     const isAuthPath = res.url.includes('/auth/login') || res.url.includes('/auth/signup');
-    const hasToken = !!localStorage.getItem("fundvora_token");
-    
-    // If it's a 403, it might be a temporary proxy issue or a real forbidden error
-    const text = await res.clone().text();
-    const isProxyError = text.includes('<html>') || 
-                        text.includes('nginx') || 
-                        text.includes('Cloudflare') || 
-                        text.includes('Vercel') ||
-                        text.includes('Bad Gateway') ||
-                        text.includes('Gateway Timeout') ||
-                        text.includes('Service Unavailable') ||
-                        res.status >= 500;
-
-    if (!isAuthPath && hasToken && !isProxyError && res.status !== 403) {
-      console.warn(`${res.status} Unauthorized/Forbidden detected on protected route. Clearing session...`);
+    if (!isAuthPath) {
+      console.warn("401 Unauthorized detected. Clearing session...");
       localStorage.removeItem("fundvora_token");
       localStorage.removeItem("fundvora_user");
-      localStorage.removeItem("fundvora_user_stats");
-      localStorage.removeItem("fundvora_active_page");
-      throw new Error("Session expired. Please log in again.");
+      throw new Error("Not authenticated. Please log in again.");
     }
-    
-    if (isProxyError || res.status >= 500) {
-      throw new Error("Connection unstable. The server is temporarily unreachable (Code: " + res.status + ")");
-    }
+  }
+
+  if (res.status >= 500) {
+    throw new Error(`Server error (${res.status}). Please try again later.`);
   }
 
   if (!res.ok) {
     const text = await res.text();
-    
-    // Handle the 'Lock broken' error gracefully if it somehow comes from the server or proxy
-    if (text.includes("Lock broken by another request")) {
-      console.warn("Lock issue detected in response. Ignoring...");
-      return null;
-    }
-
-    // Check if it's a 403 Forbidden HTML page
-    if (res.status === 403 && text.includes('<title>403 Forbidden</title>')) {
-      throw new Error('Error 403: Forbidden. Your session may have expired.');
-    }
-    
     try {
       const json = JSON.parse(text);
-      let errorMsg = json.error || json.message || (typeof json === 'string' ? json : text);
-      
-      // Map common auth errors to a consistent message
-      if (errorMsg.includes("Auth session missing") || errorMsg.includes("JWT expired") || errorMsg.includes("invalid claim") || errorMsg.includes("session_not_found") || errorMsg.includes("Invalid Refresh Token")) {
-        errorMsg = "Session expired. Please log in again.";
-      }
-      
-      throw new Error(errorMsg);
-    } catch (e: any) {
-      if (e instanceof SyntaxError) {
-        // If not JSON, strip HTML tags if it looks like an HTML error page
+      throw new Error(json.error || json.message || text || "Request failed");
+    } catch (e) {
+      if (e instanceof Error && e.message.includes('JSON')) {
         const cleanText = text.replace(/<[^>]*>?/gm, '').trim().substring(0, 100);
-        throw new Error(cleanText || `Error ${res.status}: Request failed`);
+        throw new Error(cleanText || `Error ${res.status}`);
       }
       throw e;
     }
   }
+
   const contentType = res.headers.get("content-type");
-  if (contentType && contentType.includes("application/json")) {
+  if (contentType?.includes("application/json")) {
     const text = await res.text();
-    if (!text) throw new Error("Empty JSON response from server");
+    if (!text) return null;
     return JSON.parse(text);
   }
-  throw new Error(`Unexpected response format: ${contentType || 'unknown'}`);
+  return null;
 };
 
 export const api = {

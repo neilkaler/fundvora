@@ -7,11 +7,12 @@ import {
   Check, Info, AlertCircle, Coins, ArrowRight, 
   Plane, ShoppingBag, ShieldAlert, Users, 
   MessageSquare, Settings, Share2, Download, 
-  Image as ImageIcon, Loader2
+  Image as ImageIcon, Loader2, Flame, Layout
 } from 'lucide-react';
 import { User, UserStats } from '../../types';
 import UserAvatar from './UserAvatar';
 import { clsx } from 'clsx';
+import { cn } from '../../lib/utils';
 
 interface SocialModalsProps {
   user: User;
@@ -88,6 +89,15 @@ interface SocialModalsProps {
   onCloseRecap: () => void;
   weeklyRecap: any;
   referralCode: string;
+
+  // New Modals
+  selectedUserProfile: User | null;
+  onCloseUserProfile: () => void;
+
+  duelResult: any;
+  onCloseDuelResult: () => void;
+  onShareResult?: () => void;
+  onDownloadResult?: () => void;
 }
 
 export const SocialModals = React.memo(({
@@ -159,7 +169,14 @@ export const SocialModals = React.memo(({
   showRecap,
   onCloseRecap,
   weeklyRecap,
-  referralCode
+  referralCode,
+
+  selectedUserProfile,
+  onCloseUserProfile,
+  duelResult,
+  onCloseDuelResult,
+  onShareResult,
+  onDownloadResult
 }: SocialModalsProps) => {
   return (
     <>
@@ -405,7 +422,7 @@ export const SocialModals = React.memo(({
               <button onClick={onCloseCrewInviteModal} className="absolute top-6 right-6 text-muted-text hover:text-main-text">
                 <X size={24} />
               </button>
-              <h3 className="text-2xl font-display font-bold text-main-text mb-6">Invite to Crew</h3>
+              <h3 className="text-2xl font-display font-bold text-main-text mb-6">Add Members</h3>
               <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
                 {friends.length > 0 ? (
                   friends.map(friend => (
@@ -630,6 +647,176 @@ export const SocialModals = React.memo(({
               >
                 Skip Taunt & Finish
               </button>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* User Profile Modal */}
+      <AnimatePresence>
+        {selectedUserProfile && (
+          <div key="user-profile-modal" className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-main-bg/90 backdrop-blur-md">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              className="w-full max-w-xs bg-navy-900 border border-white/10 rounded-[2.5rem] p-8 relative overflow-hidden shadow-2xl"
+            >
+              <div className="absolute -top-24 -right-24 w-48 h-48 bg-gold/20 rounded-full blur-3xl opacity-50" />
+              <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-blue-500/20 rounded-full blur-3xl opacity-50" />
+
+              <button 
+                onClick={onCloseUserProfile}
+                className="absolute top-6 right-6 text-muted-text hover:text-main-text z-50 p-2 rounded-full hover:bg-white/5"
+              >
+                <X size={20} />
+              </button>
+
+              <div className="flex flex-col items-center text-center relative z-10">
+                <div className="mb-6">
+                  <UserAvatar user={selectedUserProfile} size="xl" />
+                </div>
+
+                <h3 className="text-2xl font-display font-bold text-main-text mb-1">
+                  {selectedUserProfile.display_name || selectedUserProfile.username}
+                </h3>
+                {selectedUserProfile.display_name && (
+                  <p className="text-xs text-muted-text font-mono mb-4">@{selectedUserProfile.username}</p>
+                )}
+                
+                {selectedUserProfile.current_title && (
+                  <div className="px-4 py-1 bg-gold/10 border border-gold/20 rounded-full mb-4">
+                    <span className="text-[10px] font-black text-gold uppercase tracking-[0.2em]">
+                      {selectedUserProfile.current_title}
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2 mb-6 bg-orange-500/10 px-4 py-2 rounded-2xl border border-orange-500/20">
+                  <Flame className="text-orange-500" size={18} />
+                  <span className="text-main-text font-bold">{(selectedUserProfile as any).streak_days || 0} Day Streak</span>
+                </div>
+
+                <div className="w-full space-y-4">
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="p-3 bg-white/5 rounded-2xl border border-white/10 flex flex-col items-center">
+                      <p className="text-[7px] font-bold text-muted-text uppercase tracking-widest mb-1">XP</p>
+                      <div className="flex items-center gap-1">
+                        <Zap className="text-gold" size={12} />
+                        <span className="text-base font-display font-bold text-main-text">{(selectedUserProfile as any).xp?.toLocaleString() || 0}</span>
+                      </div>
+                    </div>
+                    <div className="p-3 bg-white/5 rounded-2xl border border-white/10 flex flex-col items-center">
+                      <p className="text-[7px] font-bold text-muted-text uppercase tracking-widest mb-1">Duel Wins</p>
+                      <div className="flex items-center gap-1">
+                        <Trophy className="text-gold" size={12} />
+                        <span className="text-base font-display font-bold text-main-text">{(selectedUserProfile as any).duel_wins || 0}</span>
+                      </div>
+                    </div>
+                    <div className="p-3 bg-white/5 rounded-2xl border border-white/10 flex flex-col items-center">
+                      <p className="text-[7px] font-bold text-muted-text uppercase tracking-widest mb-1">Rank</p>
+                      <div className="flex items-center gap-1">
+                        <Layout className="text-blue-400" size={12} />
+                        <span className="text-base font-display font-bold text-main-text">#{(selectedUserProfile as any).rank || '-'}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
+                    <p className="text-[10px] font-bold text-muted-text uppercase tracking-widest mb-2">Current Crew</p>
+                    {(selectedUserProfile as any).crew ? (
+                      <div className="flex items-center justify-center gap-2">
+                        <span className="text-lg">{(selectedUserProfile as any).crew.badge_url || '🛡️'}</span>
+                        <span className="font-bold text-main-text">{(selectedUserProfile as any).crew.name}</span>
+                        <span className="text-[10px] font-black px-1.5 py-0.5 bg-blue-500/20 text-blue-400 rounded uppercase">
+                          {(selectedUserProfile as any).crew.tag}
+                        </span>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-muted-text italic">No Crew</p>
+                    )}
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => {
+                    onSendFriendRequest(String(selectedUserProfile.id));
+                    onCloseUserProfile();
+                  }}
+                  className="w-full mt-8 py-4 bg-gold text-navy-900 rounded-2xl font-bold hover:opacity-90 transition-all flex items-center justify-center gap-2"
+                >
+                  <UserPlus size={18} />
+                  Add Friend
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Duel Result Modal */}
+      <AnimatePresence>
+        {duelResult && (
+          <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-main-bg/90 backdrop-blur-xl">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              className="w-full max-w-md bg-navy-900 border border-white/10 rounded-[2.5rem] p-8 relative overflow-hidden shadow-2xl text-center"
+            >
+              <button 
+                onClick={onCloseDuelResult}
+                className="absolute top-6 right-6 text-muted-text hover:text-main-text p-2 rounded-full hover:bg-white/5"
+              >
+                <X size={20} />
+              </button>
+
+              <div className="relative z-10">
+                <div className={cn(
+                  "w-20 h-20 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-lg",
+                  duelResult.winner_id === user.id ? "bg-emerald-500/20 text-emerald-400 shadow-emerald-500/20" : "bg-red-500/20 text-red-400 shadow-red-500/20"
+                )}>
+                  {duelResult.winner_id === user.id ? <Trophy size={40} /> : <Zap size={40} />}
+                </div>
+
+                <h3 className="text-3xl font-display font-bold text-main-text mb-2">
+                  {duelResult.winner_id === user.id ? "Victory!" : "Defeat"}
+                </h3>
+                <p className="text-muted-text mb-8">
+                  {duelResult.winner_id === user.id ? "You proved your financial mastery!" : "A valuable lesson learned. Try again!"}
+                </p>
+
+                <div className="grid grid-cols-2 gap-4 mb-8">
+                  <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
+                    <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest block mb-1">Your Score</span>
+                    <span className="text-2xl font-display font-bold text-main-text">
+                      {duelResult.sender_id === user.id ? duelResult.sender_score : duelResult.receiver_score}
+                    </span>
+                  </div>
+                  <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
+                    <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest block mb-1">Opponent Score</span>
+                    <span className="text-2xl font-display font-bold text-main-text">
+                      {duelResult.sender_id === user.id ? duelResult.receiver_score : duelResult.sender_score}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-3">
+                  <button
+                    onClick={onShareResult}
+                    className="w-full py-4 bg-gold text-navy-900 rounded-2xl font-bold hover:scale-[1.02] transition-all flex items-center justify-center gap-2"
+                  >
+                    <Share2 size={18} />
+                    Share Result
+                  </button>
+                  <button
+                    onClick={onDownloadResult}
+                    className="w-full py-4 bg-white/5 text-muted-text rounded-2xl font-bold hover:bg-white/10 transition-all flex items-center justify-center gap-2"
+                  >
+                    <Download size={18} />
+                    Download Transcript
+                  </button>
+                </div>
+              </div>
             </motion.div>
           </div>
         )}

@@ -5,7 +5,10 @@ import { User, UserStats, FriendRequest, Challenge } from '../../types';
 import UserAvatar from './UserAvatar';
 import { FriendItem } from './FriendItem';
 import { WeeklyRecapCard } from './WeeklyRecapCard';
+import { getCrewRank } from '../../utils/crewProgression';
 import { toast } from 'sonner';
+import { cn } from '../../lib/utils';
+import { createPortal } from 'react-dom';
 
 interface SocialOverviewProps {
   user: User;
@@ -321,10 +324,12 @@ export const SocialOverview = React.memo(({
             {myCrew ? (
               <div 
                 onClick={() => onSwitchView('crew_hub')}
-                className="p-6 rounded-[2rem] bg-gradient-to-br from-purple-500/10 to-blue-500/10 border border-purple-500/20 cursor-pointer hover:scale-[1.02] transition-all group"
+                className="p-6 rounded-[2rem] bg-gradient-to-br from-purple-500/10 to-blue-500/10 border border-purple-500/20 cursor-pointer hover:scale-[1.02] transition-all group relative overflow-hidden"
               >
-                <div className="flex items-center gap-4 mb-6">
-                  <div className="w-16 h-16 rounded-2xl bg-purple-500/20 flex items-center justify-center text-3xl border border-purple-500/30 overflow-hidden">
+                <div className="absolute top-0 right-0 w-32 h-32 bg-purple-400/5 blur-3xl -mr-16 -mt-16 pointer-events-none" />
+                
+                <div className="flex items-center gap-4 mb-4 relative z-10">
+                  <div className="w-16 h-16 rounded-2xl bg-purple-500/20 flex items-center justify-center text-3xl border border-purple-500/30 overflow-hidden shrink-0">
                     {myCrew.badge_url ? (
                       myCrew.badge_url.startsWith('http') ? (
                         <img src={myCrew.badge_url} alt={myCrew.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
@@ -336,13 +341,35 @@ export const SocialOverview = React.memo(({
                     )}
                   </div>
                   <div>
-                    <h4 className="text-xl font-bold text-main-text group-hover:text-purple-400 transition-colors">{myCrew.name}</h4>
-                    <p className="text-xs text-muted-text">{myCrew.members?.length || 0} Members • {myCrew.xp?.toLocaleString()} XP</p>
+                    <h4 className="text-xl font-bold text-main-text group-hover:text-purple-400 transition-colors uppercase tracking-tight leading-tight">{myCrew.name}</h4>
+                    <p className="text-[10px] font-bold text-muted-text uppercase tracking-widest mt-0.5">{myCrew.members?.length || 0} Members • {myCrew.xp?.toLocaleString()} XP</p>
                   </div>
                 </div>
-                <div className="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-white/10">
-                  <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest">Crew Rank</span>
-                  <span className="text-sm font-bold text-gold">#12 Global</span>
+
+                <div className="space-y-3 relative z-10">
+                  {(() => {
+                    const rank = getCrewRank(myCrew.xp || 0);
+                    const progress = Math.min(100, Math.max(0, ((myCrew.xp || 0) - rank.min) / (rank.next - (rank.min || 0)) * 100));
+                    return (
+                      <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
+                        <div className="flex items-center justify-between mb-2">
+                           <span className={cn("text-[9px] font-black uppercase tracking-[0.2em]", rank.text)}>{rank.name} Tier</span>
+                           <span className="text-[9px] font-bold text-muted-text">{rank.next.toLocaleString()} XP Goal</span>
+                        </div>
+                        <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
+                           <motion.div 
+                             initial={{ width: 0 }}
+                             animate={{ width: `${progress}%` }}
+                             className={cn("h-full shadow-[0_0_10px_rgba(168,85,247,0.3)]", rank.bg?.replace('/10', ''))} 
+                           />
+                        </div>
+                      </div>
+                    );
+                  })()}
+                  <div className="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-white/10">
+                    <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest">Global Rank</span>
+                    <span className="text-sm font-bold text-gold">#12</span>
+                  </div>
                 </div>
               </div>
             ) : (
@@ -357,24 +384,6 @@ export const SocialOverview = React.memo(({
             )}
           </section>
 
-          {/* Referral Card */}
-          <section className="p-6 rounded-[2rem] bg-gradient-to-br from-emerald-500/20 to-emerald-600/20 border border-emerald-500/30">
-            <Gift className="text-emerald-400 mb-4" size={32} />
-            <h4 className="text-lg font-bold text-main-text mb-2">Invite & Earn</h4>
-            <p className="text-xs text-muted-text mb-6">Get 500 XP and an exclusive badge for every friend who joins!</p>
-            <div className="flex items-center gap-2 p-3 bg-navy-950/50 rounded-xl border border-white/10 mb-4">
-              <code className="flex-1 text-sm font-mono text-emerald-400">{referralCode}</code>
-              <button 
-                onClick={() => {
-                  navigator.clipboard.writeText(referralCode);
-                  toast.success('Code copied!');
-                }}
-                className="text-[10px] font-bold text-white uppercase tracking-widest bg-emerald-500 px-3 py-1 rounded-lg"
-              >
-                Copy
-              </button>
-            </div>
-          </section>
         </div>
       </div>
     </div>

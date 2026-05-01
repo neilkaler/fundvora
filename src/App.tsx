@@ -253,6 +253,40 @@ export default function App() {
   useAchievements(transactions, goals, userStats, subscriptions, handleRefresh);
 
   useEffect(() => {
+    if (!isSupabaseConfigured) return;
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      console.log(`Supabase Auth Event: ${event}`);
+      
+      if (session) {
+        setToken(session.access_token);
+        localStorage.setItem('fundvora_token', session.access_token);
+        
+        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+          try {
+            const res = await api.auth.me();
+            setUser(res.user);
+            localStorage.setItem('fundvora_user', JSON.stringify(res.user));
+            setIsSessionExpired(false);
+          } catch (err) {
+            console.error('Error syncing user on auth change:', err);
+          }
+        }
+      } else if (event === 'SIGNED_OUT') {
+        setUser(null);
+        setToken(null);
+        localStorage.removeItem('fundvora_user');
+        localStorage.removeItem('fundvora_token');
+        setIsSessionExpired(true);
+      }
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [isSupabaseConfigured]);
+
+  useEffect(() => {
     window.scrollTo(0, 0);
   }, [location.pathname]);
 
@@ -272,15 +306,19 @@ export default function App() {
         return;
       }
 
-      if (!isSupabaseConfigured && !token) {
-        setFetchError("Supabase configuration missing. Please add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Settings > Secrets.");
-      }
-
       if (isSupabaseConfigured) {
         try {
-          // Use getSession first as it's faster and more resilient to network blips
+          // Use getSession first as it's faster
           const { data: { session } } = await supabase.auth.getSession();
           if (!session) {
+            console.log('No active Supabase session found.');
+            // Clear zombie state if we have local user but no Supabase session
+            if (localStorage.getItem('fundvora_user')) {
+              console.log('Clearing zombie session state...');
+              localStorage.removeItem('fundvora_user');
+              localStorage.removeItem('fundvora_token');
+              setUser(null);
+            }
             if (isMounted) setLoading(false);
             return;
           }
@@ -289,39 +327,25 @@ export default function App() {
           if (!isMounted) return;
           setUser(res.user);
           localStorage.setItem('fundvora_user', JSON.stringify(res.user));
+          // Update token just in case it rotated
+          const { data: { session: refreshedSession } } = await supabase.auth.getSession();
+          if (refreshedSession) {
+            localStorage.setItem('fundvora_token', refreshedSession.access_token);
+          }
         } catch (err) {
           if (!isMounted) return;
           const msg = (err as Error).message;
-          
-          if (msg.includes('Lock broken')) {
-            console.warn('Supabase lock issue in checkSession. Ignoring...');
-            return;
-          }
-
           console.log('Supabase session check failed:', msg);
           
-          const isNetworkError = msg.includes('Failed to fetch') || 
-                                msg.includes('net::ERR') || 
-                                msg.includes('Disconnected') ||
-                                msg.includes('Network error') ||
-                                msg.includes('Load failed') ||
-                                msg.includes('Aborted') ||
-                                msg.includes('connection') ||
-                                msg.includes('timeout') ||
-                                msg.includes('unreachable');
-          
-          // Only logout if it's a definitive auth error, not a network error
-          const isAuthError = msg.toLowerCase().includes('401') || 
-                             msg.toLowerCase().includes('403') || 
+          if (msg.includes('Lock broken')) return;
+
+          // Only logout if it's a definitive auth error
+          const isNetworkError = msg.includes('fetch') || msg.includes('network');
+          const isAuthError = msg.toLowerCase().includes('expired') || 
                              msg.toLowerCase().includes('unauthorized') || 
-                             msg.toLowerCase().includes('forbidden') ||
-                             msg.toLowerCase().includes('expired') ||
-                             msg.toLowerCase().includes('deleted') ||
-                             msg.toLowerCase().includes('invalid') ||
                              msg.toLowerCase().includes('login again');
 
           if (isAuthError && !isNetworkError) {
-            console.log('Auth error detected in Supabase check, logging out...');
             handleLogout();
           }
         }

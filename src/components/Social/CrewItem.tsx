@@ -21,9 +21,10 @@ interface CrewItemProps {
   crew: any;
   userId: string | number;
   onSelect: (crew: any) => void;
+  onChallenge?: (crewId: string | number) => void;
 }
 
-export const CrewItem = React.memo(({ crew, userId, onSelect }: CrewItemProps) => {
+export const CrewItem = React.memo(({ crew, userId, onSelect, onChallenge }: CrewItemProps) => {
   const isMember = crew.members?.some((m: any) => m.user_id === userId);
   const isFounder = crew.founder_id === userId;
   const theme = COLOR_MAP[crew.banner_url || 'bg-blue-500'] || COLOR_MAP['bg-blue-500'];

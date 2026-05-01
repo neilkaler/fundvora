@@ -1579,6 +1579,46 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                     Crew Duels
                   </button>
                 </div>
+
+                {/* Recent Duels Summary */}
+                {crewDuelHistory.length > 0 && (
+                  <div className="space-y-3 pt-4 border-t border-white/10">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-[10px] font-bold text-muted-text uppercase tracking-widest">Recent Activity</h4>
+                      <Trophy size={10} className="text-gold" />
+                    </div>
+                    <div className="space-y-2">
+                       {crewDuelHistory.slice(0, 2).map(duel => {
+                         const isWinner = String(duel.winner_crew_id) === String(myCrew.id);
+                         const isDraw = !duel.winner_crew_id && duel.status === 'completed';
+                         const opponent = String(duel.sender_crew_id) === String(myCrew.id) ? duel.receiver_crew : duel.sender_crew;
+                         return (
+                           <div key={duel.id} className="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-white/5">
+                             <div className="flex items-center gap-2">
+                               <div className={cn(
+                                 "w-1.5 h-1.5 rounded-full",
+                                 isWinner ? "bg-emerald-400" : isDraw ? "bg-gold" : "bg-red-400"
+                               )} />
+                               <span className="text-[10px] font-bold text-main-text">vs {opponent?.name || 'Unknown'}</span>
+                             </div>
+                             <span className={cn(
+                               "text-[9px] font-bold px-1.5 py-0.5 rounded",
+                               isWinner ? "bg-emerald-400/10 text-emerald-400" : isDraw ? "bg-gold/10 text-gold" : "bg-red-400/10 text-red-400"
+                             )}>
+                               {isWinner ? 'WON' : isDraw ? 'DRAW' : 'LOST'}
+                             </span>
+                           </div>
+                         );
+                       })}
+                       <button 
+                         onClick={() => setShowCrewDuelModal(true)}
+                         className="w-full text-center text-[9px] font-bold text-blue-400 uppercase tracking-widest hover:text-blue-300 transition-colors pt-1"
+                       >
+                         View All History
+                       </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="mt-8 pt-6 border-t border-white/10">

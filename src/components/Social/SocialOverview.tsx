@@ -1,6 +1,6 @@
 import React from 'react';
-import { motion } from 'motion/react';
-import { Trophy, Users, Target, ArrowRight, Share2, Swords, UserPlus, Gift, Check, X, Shield } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import { Trophy, Users, Target, ArrowRight, Share2, Swords, UserPlus, Gift, Check, X, Shield, History, TrendingUp, Flame, Zap, Layout, Sparkles, Loader2, Search } from 'lucide-react';
 import { User, UserStats, FriendRequest, Challenge } from '../../types';
 import UserAvatar from './UserAvatar';
 import { FriendItem } from './FriendItem';
@@ -18,15 +18,25 @@ interface SocialOverviewProps {
   challenges: Challenge[];
   myCrew: any;
   weeklyRecap: any;
+  suggestedUsers?: User[];
   currency: string;
   referralCode: string;
+  hasViewedRecap: boolean;
   onViewRecap: () => void;
   onInvite: () => void;
   onChallenge: (id: string | number, name: string) => void;
+  onAddFriend: (id: string | number) => void;
   onRespondToRequest: (id: string | number, status: 'accepted' | 'rejected') => void;
   onStartDuel: (id: string | number) => void;
   onCancelChallenge: (id: string | number) => void;
-  onSwitchView: (view: 'overview' | 'crews' | 'crew_hub') => void;
+  onSwitchView: (view: 'overview' | 'crews' | 'crew_hub' | 'leaderboard') => void;
+  actionLoading: Record<string, boolean>;
+  // New Search Props
+  searchQuery: string;
+  onSearchQueryChange: (query: string) => void;
+  onSearch: () => void;
+  searching: boolean;
+  searchResults: User[];
 }
 
 export const SocialOverview = React.memo(({
@@ -37,194 +47,256 @@ export const SocialOverview = React.memo(({
   challenges,
   myCrew,
   weeklyRecap,
+  suggestedUsers = [],
   currency,
   referralCode,
+  hasViewedRecap,
   onViewRecap,
   onInvite,
   onChallenge,
+  onAddFriend,
   onRespondToRequest,
   onStartDuel,
   onCancelChallenge,
-  onSwitchView
+  onSwitchView,
+  actionLoading,
+  searchQuery,
+  onSearchQueryChange,
+  onSearch,
+  searching,
+  searchResults
 }: SocialOverviewProps) => {
-  const pendingChallenges = challenges.filter(c => (c.status === 'pending' || c.status === 'active') && String(c.receiver_id) === String(user.id));
-  const sentChallenges = challenges.filter(c => (c.status === 'pending' || c.status === 'active') && String(c.sender_id) === String(user.id));
+  const activeAndPendingChallenges = challenges.filter(c => c.status === 'pending' || c.status === 'active');
   const completedChallenges = challenges.filter(c => c.status === 'completed').slice(0, 5);
+  const pendingRequests = requests.filter(r => r.status === 'pending');
 
   return (
-    <div className="space-y-8 pb-32">
-      {/* Weekly Recap Hero */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="relative overflow-hidden rounded-[2.5rem] bg-gradient-to-br from-navy-900 via-navy-800 to-navy-950 border border-gold/20 p-8 shadow-2xl"
-      >
-        <div className="absolute top-0 right-0 w-64 h-64 bg-gold/10 rounded-full blur-3xl -mr-32 -mt-32" />
-        <div className="absolute bottom-0 left-0 w-64 h-64 bg-emerald-400/10 rounded-full blur-3xl -ml-32 -mb-32" />
-        
-        <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-8">
-          <div className="text-center md:text-left">
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gold/10 border border-gold/20 text-gold text-xs font-bold uppercase tracking-widest mb-4">
-              <Trophy size={14} />
-              Weekly Achievement
-            </div>
-            <h2 className="text-4xl md:text-5xl font-display font-bold text-main-text mb-4">
-              You saved <span className="text-gold">{currency}{weeklyRecap.savings.toLocaleString()}</span> this week!
-            </h2>
-            <p className="text-muted-text text-lg max-w-md mb-8">
-              Your financial discipline is putting you in the top 5% of users. Keep the momentum going!
-            </p>
-            <div className="flex flex-wrap items-center justify-center md:justify-start gap-4">
-              <button 
-                onClick={onViewRecap}
-                className="px-8 py-4 bg-gold text-navy-900 font-bold rounded-2xl hover:scale-105 transition-all shadow-lg shadow-gold/20 flex items-center gap-2"
-              >
-                View Full Recap
-                <ArrowRight size={18} />
-              </button>
-              <button 
-                onClick={() => {
-                  if (navigator.share) {
-                    navigator.share({
-                      title: 'Fundvora Weekly Recap',
-                      text: `I saved ${currency}${weeklyRecap.savings} this week on Fundvora! Join me and start your financial journey.`,
-                      url: window.location.origin
-                    });
-                  }
-                }}
-                className="px-8 py-4 bg-white/5 text-main-text font-bold rounded-2xl hover:bg-white/10 transition-all border border-white/10 flex items-center gap-2"
-              >
-                <Share2 size={18} />
-                Share
-              </button>
-            </div>
-          </div>
-          
-          <div className="grid grid-cols-2 gap-4 w-full md:w-auto">
-            <div className="p-6 rounded-3xl bg-white/5 border border-white/10 backdrop-blur-md text-center">
-              <span className="block text-xs font-bold text-muted-text uppercase tracking-widest mb-2">Duels Won</span>
-              <span className="text-3xl font-display font-bold text-gold">{weeklyRecap.duelsWon}</span>
-            </div>
-            <div className="p-6 rounded-3xl bg-white/5 border border-white/10 backdrop-blur-md text-center">
-              <span className="block text-xs font-bold text-muted-text uppercase tracking-widest mb-2">Global Rank</span>
-              <span className="text-3xl font-display font-bold text-blue-400">#{weeklyRecap.rank}</span>
-            </div>
-          </div>
+    <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-700 pb-32">
+      {/* Header with Actions */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div>
+          <h2 className="text-3xl font-display font-bold text-main-text leading-none mb-2">Overview</h2>
+          <p className="text-muted-text text-sm font-medium opacity-70">Welcome back, {user.display_name || user.username}!</p>
         </div>
-      </motion.div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left Column: Social Hub */}
-        <div className="lg:col-span-2 space-y-8">
-          {/* Active Duels */}
-          {(pendingChallenges.length > 0 || sentChallenges.length > 0) && (
-            <section>
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-xl font-display font-bold text-main-text flex items-center gap-2">
-                  <Swords className="text-red-400" size={20} />
-                  Active Duels
-                </h3>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {pendingChallenges.map(challenge => (
-                  <motion.div
-                    key={challenge.id}
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    className="p-4 bg-red-400/5 border border-red-400/20 rounded-2xl flex items-center justify-between"
-                  >
-                    <div className="flex items-center gap-3">
-                      <UserAvatar 
-                        user={challenge.sender || { 
-                          username: 'user',
-                          current_avatar: '🦁',
-                          current_frame: 'Bronze Ring'
-                        }} 
-                        size="sm" 
-                      />
-                      <div>
-                        <p className="text-sm font-bold text-main-text">{challenge.sender?.display_name || challenge.sender?.username || 'Unknown'}</p>
-                        <p className="text-[10px] text-muted-text uppercase tracking-wider">{challenge.type.replace('_', ' ')}</p>
-                      </div>
-                    </div>
-                    {challenge.status === 'pending' ? (
-                      <button
-                        onClick={() => onStartDuel(challenge.id)}
-                        className="px-4 py-2 bg-red-400 text-white text-xs font-bold rounded-lg hover:bg-red-500 transition-all"
-                      >
-                        Accept
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => onStartDuel(challenge.id)}
-                        className="px-4 py-2 bg-emerald-500 text-white text-xs font-bold rounded-lg hover:bg-emerald-600 transition-all"
-                      >
-                        Resume
-                      </button>
-                    )}
-                  </motion.div>
-                ))}
-                {sentChallenges.map(challenge => (
-                  <motion.div
-                    key={challenge.id}
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    className="p-4 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-between opacity-75"
-                  >
-                    <div className="flex items-center gap-3">
-                      <UserAvatar 
-                        user={challenge.receiver || { 
-                          username: 'user',
-                          current_avatar: '🦁',
-                          current_frame: 'Bronze Ring'
-                        }} 
-                        size="sm" 
-                      />
-                      <div>
-                        <p className="text-sm font-bold text-main-text">{challenge.receiver?.display_name || challenge.receiver?.username || 'Unknown'}</p>
-                        <p className="text-[10px] text-muted-text">
-                          {challenge.status === 'active' ? 'Duel in progress...' : 'Waiting for response...'}
-                        </p>
-                      </div>
-                    </div>
-                    {challenge.status === 'pending' && (
-                      <button
-                        onClick={() => onCancelChallenge(challenge.id)}
-                        className="text-[10px] font-bold text-red-400 hover:underline"
-                      >
-                        Cancel
-                      </button>
-                    )}
-                  </motion.div>
-                ))}
-              </div>
-            </section>
+        <div className="flex items-center gap-3">
+          {weeklyRecap && (
+            <button 
+              onClick={onViewRecap}
+              className="px-6 py-3 bg-gold text-navy-900 rounded-xl font-bold text-xs hover:scale-105 active:scale-95 transition-all shadow-lg shadow-gold/20 flex items-center gap-2"
+            >
+              <Trophy size={16} />
+              <span className="uppercase tracking-widest">Weekly Recap</span>
+            </button>
           )}
+          <button 
+            onClick={onInvite}
+            className="px-6 py-3 bg-emerald-500 text-white rounded-xl font-bold text-xs hover:scale-105 active:scale-95 transition-all shadow-lg shadow-emerald-500/20 flex items-center gap-2"
+          >
+            <UserPlus size={16} />
+            <span className="uppercase tracking-widest">Invite Friends</span>
+          </button>
+        </div>
+      </div>
 
-          {/* Recently Completed Duels */}
+      {/* My Crew Section */}
+      <section>
+        {myCrew ? (
+          <motion.div 
+             whileHover={{ scale: 1.01 }}
+             onClick={() => onSwitchView('crew_hub')}
+             className="group relative cursor-pointer"
+          >
+             <div className="absolute inset-0 bg-gradient-to-r from-blue-600/20 to-purple-600/20 rounded-[2.5rem] blur-2xl opacity-0 group-hover:opacity-100 transition-opacity" />
+             <div className="glass rounded-[2.5rem] p-8 border border-white/10 relative overflow-hidden flex flex-col md:flex-row items-center gap-8 shadow-2xl">
+                {/* Crew Badge with Pulse */}
+                <div className="relative">
+                  <div className="absolute inset-0 bg-blue-500/20 blur-2xl rounded-full scale-150 group-hover:bg-blue-500/30 transition-all animate-pulse" />
+                  <div className="w-24 h-24 rounded-3xl bg-navy-900 border-2 border-white/10 flex items-center justify-center text-5xl relative z-10 shadow-2xl overflow-hidden group-hover:rotate-3 transition-transform">
+                      {(myCrew.badge_url || myCrew.badge) ? (
+                        (String(myCrew.badge_url || myCrew.badge).startsWith('http') || String(myCrew.badge_url || myCrew.badge).startsWith('/')) ? (
+                          <img 
+                           src={myCrew.badge_url || myCrew.badge} 
+                           alt={myCrew.name} 
+                           className="w-full h-full object-cover"
+                           referrerPolicy="no-referrer"
+                          />
+                        ) : (
+                          <span className="select-none text-4xl">{myCrew.badge_url || myCrew.badge}</span>
+                        )
+                     ) : (
+                       <span className="select-none text-4xl">🛡️</span>
+                     )}
+                  </div>
+                </div>
+
+                <div className="flex-1 text-center md:text-left">
+                  <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 mb-2">
+                    <h2 className="text-3xl font-display font-bold text-main-text leading-none">{myCrew.name}</h2>
+                    <span className="px-3 py-1 bg-blue-500/20 text-blue-400 rounded-xl text-[10px] font-black uppercase tracking-widest border border-blue-500/20">
+                      {myCrew.tag}
+                    </span>
+                  </div>
+                  <p className="text-muted-text text-sm mb-6 opacity-80 italic font-medium">"{myCrew.motto || 'No motto set.'}"</p>
+                  
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
+                      <p className="text-[9px] font-bold text-muted-text uppercase tracking-widest mb-1">Members</p>
+                      <p className="text-lg font-display font-bold text-main-text">{myCrew.members_count || myCrew.members?.length || 1}/20</p>
+                    </div>
+                    <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
+                      <p className="text-[9px] font-bold text-muted-text uppercase tracking-widest mb-1">Weekly XP</p>
+                      <p className="text-lg font-display font-bold text-emerald-400">{(myCrew as any).weekly_xp || 0}</p>
+                    </div>
+                    <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
+                      <p className="text-[9px] font-bold text-muted-text uppercase tracking-widest mb-1">Pres.</p>
+                      <p className="text-xs font-bold text-main-text truncate">{myCrew.founder?.username || '-'}</p>
+                    </div>
+                    <div className="p-3 bg-gold/10 rounded-2xl border border-gold/20 flex flex-col items-center justify-center group-hover:bg-gold/20 transition-all">
+                      <span className="text-[9px] font-black text-gold uppercase tracking-widest leading-none mb-1">Hub</span>
+                      <ArrowRight size={14} className="text-gold group-hover:translate-x-1 transition-transform" />
+                    </div>
+                  </div>
+                </div>
+             </div>
+          </motion.div>
+        ) : (
+          <motion.div 
+            whileHover={{ scale: 1.01 }}
+            onClick={() => onSwitchView('crews')}
+            className="glass rounded-[2.5rem] p-12 border border-white/10 relative overflow-hidden flex flex-col items-center text-center shadow-2xl cursor-pointer group"
+          >
+            <div className="absolute inset-0 bg-blue-500/5 opacity-0 group-hover:opacity-100 transition-opacity" />
+            <div className="w-20 h-20 bg-white/5 rounded-[2rem] flex items-center justify-center text-muted-text mb-6 border border-white/10 rotate-12 group-hover:rotate-0 transition-transform">
+              <Shield size={40} className="opacity-20" />
+            </div>
+            <h2 className="text-2xl font-display font-bold text-main-text mb-4">No Crew Yet?</h2>
+            <p className="text-sm text-muted-text max-w-xs mx-auto mb-8 font-medium">Join forces with other saves to climb the ranks together!</p>
+            <span className="text-xs font-black text-gold uppercase tracking-[0.2em] group-hover:underline">Browse Crews</span>
+          </motion.div>
+        )}
+      </section>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        {/* Main Content Area */}
+        <div className="lg:col-span-8 space-y-8">
+          {/* Find Friends (Discovery Included) - MOVED HERE */}
+          <section className="glass rounded-[2rem] p-8 border border-white/10 shadow-xl overflow-hidden relative group">
+            <div className="absolute inset-0 bg-gradient-to-br from-gold/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
+            <div className="flex items-center justify-between gap-4 mb-8 relative z-10">
+              <h3 className="text-2xl font-display font-bold text-main-text flex items-center gap-3">
+                <Search size={24} className="text-blue-400" />
+                Find Friends
+              </h3>
+              <div className="relative max-w-sm flex-1">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={16} />
+                <input 
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => onSearchQueryChange(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && onSearch()}
+                  placeholder="Search by username..."
+                  className="w-full bg-white/5 border border-white/10 rounded-2xl py-3 pl-12 pr-4 text-sm text-main-text focus:ring-2 focus:ring-gold/30 focus:border-gold/30 transition-all outline-none"
+                />
+                {searching && (
+                  <div className="absolute right-4 top-1/2 -translate-y-1/2">
+                    <Loader2 size={16} className="animate-spin text-gold" />
+                  </div>
+                )}
+              </div>
+            </div>
+            
+            <div className="space-y-8 relative z-10">
+              {/* Search Results */}
+              <AnimatePresence>
+                {searchQuery && (
+                  <motion.div 
+                    initial={{ opacity: 0, y: -10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="space-y-4"
+                  >
+                    <p className="text-[10px] font-black text-muted-text uppercase tracking-widest opacity-60">Search Results</p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {searchResults.length > 0 ? searchResults.slice(0, 6).map(sUser => (
+                        <div key={sUser.id} className="flex items-center justify-between p-4 bg-white/10 rounded-2xl border border-white/20 transition-all hover:bg-white/15">
+                          <div className="flex items-center gap-3">
+                            <UserAvatar user={sUser} size="sm" />
+                            <p className="font-bold text-main-text truncate">{sUser.display_name || sUser.username}</p>
+                          </div>
+                          <button 
+                            onClick={() => onAddFriend(sUser.id)}
+                            disabled={actionLoading[sUser.id]}
+                            className="p-3 bg-gold text-navy-900 rounded-xl shadow-lg shadow-gold/20 hover:scale-105 active:scale-95 transition-all disabled:opacity-50"
+                          >
+                            <UserPlus size={16} />
+                          </button>
+                        </div>
+                      )) : (
+                        <p className="col-span-full py-8 text-center text-muted-text italic">No users found.</p>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* Suggested Users */}
+              {suggestedUsers.length > 0 && (
+                <div className="space-y-4">
+                  <p className="text-[10px] font-black text-muted-text uppercase tracking-widest opacity-60">Suggested for you</p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {suggestedUsers.slice(0, 6).map(sUser => (
+                      <div key={sUser.id} className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/10 group/item hover:border-gold/30 hover:bg-white/10 transition-all">
+                        <div className="flex items-center gap-3 overflow-hidden">
+                          <UserAvatar user={sUser} size="sm" />
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-main-text leading-tight truncate">{sUser.display_name || sUser.username}</p>
+                          </div>
+                        </div>
+                        <button 
+                          onClick={() => onAddFriend(sUser.id)}
+                          disabled={actionLoading[sUser.id]}
+                          className="p-2.5 bg-gold/10 text-gold hover:bg-gold hover:text-navy-900 rounded-xl transition-all flex-shrink-0 disabled:opacity-50"
+                        >
+                          {actionLoading[sUser.id] ? <Loader2 size={14} className="animate-spin" /> : <UserPlus size={16} />}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Recently Completed Section */}
           {completedChallenges.length > 0 && (
             <section>
-              <h3 className="text-xl font-display font-bold text-main-text mb-4 flex items-center gap-2">
-                <Trophy className="text-gold" size={20} />
+              <h3 className="text-2xl font-display font-bold text-main-text mb-6 flex items-center gap-3">
+                <History className="text-blue-400" size={24} />
                 Recent History
               </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-3">
                 {completedChallenges.map(challenge => {
                   const isWinner = String(challenge.winner_id) === String(user.id);
                   const opponent = String(challenge.sender_id) === String(user.id) ? challenge.receiver : challenge.sender;
                   return (
-                    <div key={challenge.id} className="p-4 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-between">
-                      <div className="flex items-center gap-3">
+                    <div key={challenge.id} className="p-4 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-between group hover:border-white/20 transition-all">
+                      <div className="flex items-center gap-4">
                         <UserAvatar user={opponent || {}} size="sm" />
                         <div>
-                          <p className="text-sm font-bold text-main-text">{opponent?.display_name || opponent?.username || 'Friend'}</p>
-                          <p className={`text-[10px] font-bold uppercase ${isWinner ? 'text-emerald-400' : 'text-red-400'}`}>
+                          <p className="text-main-text font-bold">{opponent?.display_name || opponent?.username || 'Friend'}</p>
+                          <p className={`text-[10px] font-black uppercase tracking-widest ${isWinner ? 'text-emerald-400' : 'text-red-400'}`}>
                             {isWinner ? 'Victory' : 'Defeat'}
                           </p>
                         </div>
                       </div>
-                      <div className="text-right">
-                        <p className="text-xs font-bold text-main-text">{challenge.sender_score} - {challenge.receiver_score}</p>
+                      <div className="text-right flex items-center gap-6">
+                        <div className="text-right">
+                          <p className="text-xl font-display font-black text-main-text leading-none">{challenge.sender_score} - {challenge.receiver_score}</p>
+                          <p className="text-[8px] text-muted-text uppercase font-black tracking-widest mt-1">
+                            {new Date(challenge.completed_at || '').toLocaleDateString()}
+                          </p>
+                        </div>
+                        <ArrowRight size={16} className="text-muted-text group-hover:translate-x-1 transition-transform" />
                       </div>
                     </div>
                   );
@@ -232,41 +304,27 @@ export const SocialOverview = React.memo(({
               </div>
             </section>
           )}
+        </div>
 
-          {/* Friend Requests */}
-          {requests.length > 0 && (
-            <section>
-              <h3 className="text-xl font-display font-bold text-main-text mb-4 flex items-center gap-2">
-                <UserPlus className="text-blue-400" size={20} />
-                Incoming Requests
+        {/* Sidebar Space */}
+        <div className="lg:col-span-4 space-y-10">
+          {/* Incoming Friend Requests */}
+          {pendingRequests.length > 0 && (
+            <section className="glass rounded-[2rem] p-6 border-b-4 border-emerald-500/20 shadow-xl">
+              <h3 className="text-lg font-bold text-main-text mb-4 flex items-center gap-2">
+                <UserPlus size={20} className="text-emerald-400" />
+                Requests ({pendingRequests.length})
               </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {requests.map(request => (
-                  <div key={request.id} className="p-4 bg-blue-400/5 border border-blue-400/20 rounded-2xl flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <UserAvatar 
-                        user={request.sender || { 
-                          username: 'user',
-                          current_avatar: '🦁',
-                          current_frame: 'Bronze Ring'
-                        }} 
-                        size="sm" 
-                      />
-                      <p className="text-sm font-bold text-main-text">{request.sender?.display_name || request.sender?.username || 'Unknown'}</p>
+              <div className="space-y-3">
+                {pendingRequests.map(req => (
+                  <div key={req.id} className="p-3 bg-white/5 rounded-2xl border border-white/10 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <UserAvatar user={req.sender || { username: req.sender_username }} size="sm" />
+                      <span className="text-main-text text-xs font-bold truncate">{req.sender?.display_name || req.sender_username}</span>
                     </div>
-                    <div className="flex gap-2">
-                      <button
-                        onClick={() => onRespondToRequest(request.id, 'accepted')}
-                        className="p-2 bg-blue-400 text-white rounded-lg hover:bg-blue-500 transition-all"
-                      >
-                        <Check size={16} />
-                      </button>
-                      <button
-                        onClick={() => onRespondToRequest(request.id, 'rejected')}
-                        className="p-2 bg-white/5 text-muted-text rounded-lg hover:bg-white/10 transition-all"
-                      >
-                        <X size={16} />
-                      </button>
+                    <div className="flex gap-1">
+                      <button onClick={() => onRespondToRequest(req.id, 'accepted')} disabled={actionLoading[req.id]} className="p-2 text-emerald-400 hover:bg-emerald-400/20 rounded-xl transition-all"><Check size={14} /></button>
+                      <button onClick={() => onRespondToRequest(req.id, 'rejected')} disabled={actionLoading[req.id]} className="p-2 text-muted-text hover:text-red-400 hover:bg-red-400/20 rounded-xl transition-all"><X size={14} /></button>
                     </div>
                   </div>
                 ))}
@@ -274,116 +332,28 @@ export const SocialOverview = React.memo(({
             </section>
           )}
 
-          {/* Friends List */}
-          <section>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-xl font-display font-bold text-main-text flex items-center gap-2">
-                <Users className="text-emerald-400" size={20} />
-                Friends ({friends.length})
-              </h3>
-              <button 
-                onClick={onInvite}
-                className="text-xs font-bold text-gold hover:underline"
-              >
-                Add Friends
-              </button>
-            </div>
-            {friends.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {friends.map(friend => (
+          {/* Friends List Card */}
+          <section className="glass rounded-[2rem] p-6 border border-white/10 shadow-xl flex flex-col h-full max-h-[800px]">
+            <h3 className="text-lg font-bold text-main-text mb-6 flex items-center gap-3">
+              <Users size={20} className="text-blue-400" />
+              Friends List
+            </h3>
+            <div className="space-y-4 overflow-y-auto pr-2 custom-scrollbar">
+              {friends.length > 0 ? (
+                friends.map(friend => (
                   <FriendItem 
                     key={friend.id} 
                     friend={friend} 
-                    onChallenge={onChallenge} 
+                    onChallenge={() => onChallenge(friend.id, friend.display_name || friend.username)}
                   />
-                ))}
-              </div>
-            ) : (
-              <div className="p-12 text-center bg-white/5 rounded-[2rem] border border-dashed border-white/10">
-                <Users className="mx-auto text-muted-text mb-4 opacity-20" size={48} />
-                <p className="text-muted-text mb-6">Finance is better with friends. Invite yours today!</p>
-                <button 
-                  onClick={onInvite}
-                  className="px-6 py-3 bg-gold text-navy-900 font-bold rounded-xl hover:scale-105 transition-all"
-                >
-                  Find Friends
-                </button>
-              </div>
-            )}
-          </section>
-        </div>
-
-        {/* Right Column: Crew */}
-        <div className="space-y-8">
-          {/* My Crew Card */}
-          <section>
-            <h3 className="text-xl font-display font-bold text-main-text mb-4 flex items-center gap-2">
-              <Shield size={20} className="text-purple-400" />
-              My Crew
-            </h3>
-            {myCrew ? (
-              <div 
-                onClick={() => onSwitchView('crew_hub')}
-                className="p-6 rounded-[2rem] bg-gradient-to-br from-purple-500/10 to-blue-500/10 border border-purple-500/20 cursor-pointer hover:scale-[1.02] transition-all group relative overflow-hidden"
-              >
-                <div className="absolute top-0 right-0 w-32 h-32 bg-purple-400/5 blur-3xl -mr-16 -mt-16 pointer-events-none" />
-                
-                <div className="flex items-center gap-4 mb-4 relative z-10">
-                  <div className="w-16 h-16 rounded-2xl bg-purple-500/20 flex items-center justify-center text-3xl border border-purple-500/30 overflow-hidden shrink-0">
-                    {myCrew.badge_url ? (
-                      myCrew.badge_url.startsWith('http') ? (
-                        <img src={myCrew.badge_url} alt={myCrew.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                      ) : (
-                        myCrew.badge_url
-                      )
-                    ) : (
-                      '🛡️'
-                    )}
-                  </div>
-                  <div>
-                    <h4 className="text-xl font-bold text-main-text group-hover:text-purple-400 transition-colors uppercase tracking-tight leading-tight">{myCrew.name}</h4>
-                    <p className="text-[10px] font-bold text-muted-text uppercase tracking-widest mt-0.5">{myCrew.members?.length || 0} Members • {myCrew.xp?.toLocaleString()} XP</p>
-                  </div>
+                ))
+              ) : (
+                <div className="text-center py-12 px-6 border border-dashed border-white/10 rounded-2xl bg-white/5">
+                  <p className="text-xs text-muted-text mb-4 font-bold italic">No friends yet.</p>
                 </div>
-
-                <div className="space-y-3 relative z-10">
-                  {(() => {
-                    const rank = getCrewRank(myCrew.xp || 0);
-                    const progress = Math.min(100, Math.max(0, ((myCrew.xp || 0) - rank.min) / (rank.next - (rank.min || 0)) * 100));
-                    return (
-                      <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
-                        <div className="flex items-center justify-between mb-2">
-                           <span className={cn("text-[9px] font-black uppercase tracking-[0.2em]", rank.text)}>{rank.name} Tier</span>
-                           <span className="text-[9px] font-bold text-muted-text">{rank.next.toLocaleString()} XP Goal</span>
-                        </div>
-                        <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
-                           <motion.div 
-                             initial={{ width: 0 }}
-                             animate={{ width: `${progress}%` }}
-                             className={cn("h-full shadow-[0_0_10px_rgba(168,85,247,0.3)]", rank.bg?.replace('/10', ''))} 
-                           />
-                        </div>
-                      </div>
-                    );
-                  })()}
-                  <div className="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-white/10">
-                    <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest">Global Rank</span>
-                    <span className="text-sm font-bold text-gold">#12</span>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div 
-                onClick={() => onSwitchView('crew_hub')}
-                className="p-8 text-center bg-white/5 rounded-[2rem] border border-dashed border-white/10 cursor-pointer hover:bg-white/10 transition-all"
-              >
-                <Shield className="mx-auto text-muted-text mb-4 opacity-20" size={40} />
-                <p className="text-sm text-muted-text mb-4">No crew yet. Join one or start your own!</p>
-                <span className="text-xs font-bold text-purple-400 uppercase tracking-widest">Explore Crews</span>
-              </div>
-            )}
+              )}
+            </div>
           </section>
-
         </div>
       </div>
     </div>

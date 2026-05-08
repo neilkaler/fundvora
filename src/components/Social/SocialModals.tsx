@@ -6,13 +6,15 @@ import {
   UserPlus, Crown, Star, Zap, Gift, Trash2, Edit2, 
   Check, Info, AlertCircle, Coins, ArrowRight, 
   Plane, ShoppingBag, ShieldAlert, Users, 
-  MessageSquare, Settings, Share2, Download, 
-  Image as ImageIcon, Loader2, Flame, Layout
+  MessageSquare, Settings, Share2, Download, Copy,
+  Image as ImageIcon, Loader2, Flame, Layout, ArrowUpRight
 } from 'lucide-react';
 import { User, UserStats } from '../../types';
 import UserAvatar from './UserAvatar';
+import { COLOR_MAP } from './CrewItem';
 import { clsx } from 'clsx';
 import { cn } from '../../lib/utils';
+import { WeeklyRecapCard } from './WeeklyRecapCard';
 
 interface SocialModalsProps {
   user: User;
@@ -55,12 +57,6 @@ interface SocialModalsProps {
   onEditCrewColorChange: (color: string) => void;
   onUpdateCrew: () => void;
   
-  showCrewInviteModal: boolean;
-  onCloseCrewInviteModal: () => void;
-  friends: User[];
-  myCrew: any;
-  onInviteToCrew: (friendId: string | number) => void;
-  
   // Challenge Modals
   challengeSelector: { friendId: string | number; friendName: string } | null;
   onCloseChallengeSelector: () => void;
@@ -84,6 +80,11 @@ interface SocialModalsProps {
   userInventory: any[];
   onTauntSelect: (taunt?: string) => void;
   
+  // Referral Modal
+  showReferralModal: boolean;
+  onCloseReferralModal: () => void;
+  onCopyReferral: () => void;
+
   // Recap Modal
   showRecap: boolean;
   onCloseRecap: () => void;
@@ -93,6 +94,21 @@ interface SocialModalsProps {
   // New Modals
   selectedUserProfile: User | null;
   onCloseUserProfile: () => void;
+
+  showCrewDetailModal: boolean;
+  onCloseCrewDetailModal: () => void;
+  selectedCrew: any;
+  onJoinCrew: (crewId: string) => void;
+  joinLoading: boolean;
+
+  showMemberActionModal: boolean;
+  onCloseMemberActionModal: () => void;
+  selectedMember: any;
+  onMemberAction: (action: 'promote' | 'demote' | 'kick', confirmPresidencyTransfer?: boolean) => void;
+  
+  showTransferConfirmation: boolean;
+  onCloseTransferConfirmation: () => void;
+  onConfirmTransfer: () => void;
 
   duelResult: any;
   onCloseDuelResult: () => void;
@@ -114,6 +130,10 @@ export const SocialModals = React.memo(({
   searchResults,
   onSendFriendRequest,
   actionLoading,
+
+  showReferralModal,
+  onCloseReferralModal,
+  onCopyReferral,
   
   showCrewModal,
   onCloseCrewModal,
@@ -138,11 +158,6 @@ export const SocialModals = React.memo(({
   editCrewColor,
   onEditCrewColorChange,
   onUpdateCrew,
-  
-  showCrewInviteModal,
-  onCloseCrewInviteModal,
-  friends,
-  onInviteToCrew,
   
   challengeSelector,
   onCloseChallengeSelector,
@@ -173,6 +188,22 @@ export const SocialModals = React.memo(({
 
   selectedUserProfile,
   onCloseUserProfile,
+
+  showCrewDetailModal,
+  onCloseCrewDetailModal,
+  selectedCrew,
+  onJoinCrew,
+  joinLoading,
+
+  showMemberActionModal,
+  onCloseMemberActionModal,
+  selectedMember,
+  onMemberAction,
+
+  showTransferConfirmation,
+  onCloseTransferConfirmation,
+  onConfirmTransfer,
+
   duelResult,
   onCloseDuelResult,
   onShareResult,
@@ -180,7 +211,284 @@ export const SocialModals = React.memo(({
 }: SocialModalsProps) => {
   return (
     <>
-      {/* Invite Friends Modal */}
+      {/* Member Action Modal */}
+      <AnimatePresence>
+        {showMemberActionModal && selectedMember && (
+          <div key="member-action-modal" className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-main-bg/90 backdrop-blur-md">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              className="w-full max-w-sm bg-navy-900 border border-white/10 rounded-[2.5rem] p-8 relative overflow-hidden shadow-2xl"
+            >
+              <button 
+                onClick={onCloseMemberActionModal}
+                className="absolute top-6 right-6 text-muted-text hover:text-main-text z-50 p-2 rounded-full hover:bg-white/5"
+              >
+                <X size={20} />
+              </button>
+
+              <div className="flex flex-col items-center text-center relative z-10">
+                <div className="mb-4">
+                  <UserAvatar user={selectedMember.user} size="lg" />
+                </div>
+                
+                <h3 className="text-2xl font-display font-bold text-main-text mb-1">
+                  {selectedMember.user?.username || 'Member'}
+                </h3>
+                <p className="text-muted-text text-sm mb-6">
+                  Current Role: <span className="text-blue-400 font-bold uppercase tracking-wider">{selectedMember.role}</span>
+                </p>
+
+                <div className="w-full space-y-3">
+                  {selectedMember.role !== 'President' && (
+                    <div className="space-y-3">
+                      <button
+                        onClick={() => onMemberAction('promote')}
+                        className="w-full py-4 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-2xl font-bold hover:bg-emerald-500 hover:text-white transition-all flex items-center justify-center gap-2"
+                      >
+                        <ArrowUpRight size={18} />
+                        Promote to {
+                          selectedMember.role === 'Member' ? 'Executive' : 
+                          selectedMember.role === 'Executive' ? 'Vice President' : 
+                          'President'
+                        }
+                      </button>
+                      
+                      {selectedMember.role === 'Vice President' && (
+                        <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-2xl">
+                          <div className="flex items-center gap-2 text-red-400 mb-2">
+                            <ShieldAlert size={16} />
+                            <span className="text-[10px] font-black uppercase tracking-widest">Warning</span>
+                          </div>
+                          <p className="text-[10px] text-muted-text leading-relaxed">
+                            Promoting a <span className="text-white font-bold">Vice President</span> to <span className="text-gold font-bold">President</span> will transfer control of the crew to them. <span className="text-white">You will become Vice President.</span>
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {selectedMember.role !== 'Member' && (
+                    <button
+                      onClick={() => onMemberAction('demote')}
+                      className="w-full py-4 bg-amber-500/10 text-amber-500 border border-amber-500/20 rounded-2xl font-bold hover:bg-amber-500 hover:text-white transition-all flex items-center justify-center gap-2"
+                    >
+                      <LogOut size={18} className="rotate-180" />
+                      Demote to {
+                        selectedMember.role === 'President' ? 'Vice President' : 
+                        selectedMember.role === 'Vice President' ? 'Executive' : 
+                        'Member'
+                      }
+                    </button>
+                  )}
+
+                  <button
+                    onClick={() => onMemberAction('kick')}
+                    className="w-full py-4 bg-red-500/10 text-red-500 border border-red-500/20 rounded-2xl font-bold hover:bg-red-500 hover:text-white transition-all flex items-center justify-center gap-2"
+                  >
+                    <Trash2 size={18} />
+                    Kick from Crew
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Transfer Presidency Confirmation Modal */}
+      <AnimatePresence>
+        {showTransferConfirmation && selectedMember && (
+          <div key="transfer-confirmation-modal" className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-navy-950/95 backdrop-blur-xl">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              className="w-full max-w-sm bg-navy-900 border-2 border-red-500/30 rounded-[2.5rem] p-8 relative overflow-hidden shadow-[0_0_50px_rgba(239,68,68,0.2)]"
+            >
+              <div className="flex flex-col items-center text-center relative z-10">
+                <div className="w-20 h-20 bg-red-500/10 rounded-3xl flex items-center justify-center mb-6 text-red-500 animate-pulse">
+                  <ShieldAlert size={40} />
+                </div>
+                
+                <h3 className="text-2xl font-display font-bold text-main-text mb-4 leading-tight">
+                  Transfer Presidency?
+                </h3>
+                
+                <p className="text-muted-text text-sm mb-8 leading-relaxed">
+                  You are about to promote <span className="text-white font-bold">{selectedMember.user?.username}</span> to <span className="text-gold font-bold">President</span>.
+                  <br /><br />
+                  This will make them the owner of the crew. <span className="text-red-400 font-bold">You will be demoted to Vice President</span> and lose full control.
+                </p>
+
+                <div className="w-full space-y-3">
+                  <button
+                    onClick={onConfirmTransfer}
+                    className="w-full py-4 bg-red-500 text-white rounded-2xl font-bold hover:bg-red-600 transition-all shadow-lg shadow-red-500/20"
+                  >
+                    Confirm Transfer
+                  </button>
+                  <button
+                    onClick={onCloseTransferConfirmation}
+                    className="w-full py-4 bg-white/5 text-muted-text rounded-2xl font-bold hover:bg-white/10 transition-all"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Crew Detail Modal */}
+      <AnimatePresence>
+        {showCrewDetailModal && selectedCrew && (
+          <div key="crew-detail-modal" className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-main-bg/90 backdrop-blur-md">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              className="w-full max-w-sm bg-navy-900 border border-white/10 rounded-[2.5rem] p-8 relative overflow-hidden shadow-2xl"
+            >
+              <button 
+                onClick={onCloseCrewDetailModal}
+                className="absolute top-6 right-6 text-muted-text hover:text-main-text z-50 p-2 rounded-full hover:bg-white/5"
+              >
+                <X size={20} />
+              </button>
+
+              <div className="flex flex-col items-center text-center relative z-10">
+                <div className={cn(
+                  "w-24 h-24 rounded-3xl flex items-center justify-center text-5xl border mb-6 shadow-xl overflow-hidden bg-main-text/5",
+                  COLOR_MAP[selectedCrew.banner_url || 'bg-blue-500']?.border || 'border-white/10'
+                )}>
+                  {(selectedCrew.badge_url || selectedCrew.badge) ? (
+                    (selectedCrew.badge_url?.startsWith('http') || selectedCrew.badge?.startsWith('http') || selectedCrew.badge_url?.startsWith('/') || selectedCrew.badge?.startsWith('/')) ? (
+                      <img 
+                        src={selectedCrew.badge_url || selectedCrew.badge} 
+                        alt={selectedCrew.name} 
+                        className="w-full h-full object-cover"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <span>{selectedCrew.badge_url || selectedCrew.badge}</span>
+                    )
+                  ) : '🛡️'}
+                </div>
+
+                <h3 className="text-3xl font-display font-bold text-main-text mb-1">
+                  {selectedCrew.name}
+                </h3>
+                <div className="mb-4">
+                  <span className={cn(
+                    "text-[10px] font-black uppercase tracking-[0.2em] px-3 py-1 rounded bg-white/5 border border-white/10",
+                    COLOR_MAP[selectedCrew.banner_url || 'bg-blue-500']?.text || 'text-purple-400'
+                  )}>
+                    {selectedCrew.tag}
+                  </span>
+                </div>
+                
+                <p className="text-muted-text text-sm italic mb-8 max-w-xs px-4">
+                  "{selectedCrew.motto || 'No motto set'}"
+                </p>
+
+                <div className="w-full grid grid-cols-2 gap-3 mb-8">
+                  <div className="p-4 bg-white/5 rounded-2xl border border-white/10 flex flex-col items-center">
+                    <p className="text-[10px] font-bold text-muted-text uppercase tracking-widest mb-1">XP</p>
+                    <div className="flex items-center gap-1">
+                      <Trophy className="text-gold" size={14} />
+                      <span className="text-xl font-display font-bold text-main-text">{selectedCrew.xp?.toLocaleString() || 0}</span>
+                    </div>
+                  </div>
+                  <div className="p-4 bg-white/5 rounded-2xl border border-white/10 flex flex-col items-center">
+                    <p className="text-[10px] font-bold text-muted-text uppercase tracking-widest mb-1">Members</p>
+                    <div className="flex items-center gap-1">
+                      <Users className="text-blue-400" size={14} />
+                      <span className="text-xl font-display font-bold text-main-text">
+                        {selectedCrew.memberCount !== undefined ? selectedCrew.memberCount : (selectedCrew.members?.length || 0)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => onJoinCrew(selectedCrew.id)}
+                  disabled={joinLoading}
+                  className="w-full py-4 bg-purple-500 text-white rounded-2xl font-bold hover:bg-purple-600 transition-all flex items-center justify-center gap-2 shadow-lg shadow-purple-500/20 disabled:opacity-50"
+                >
+                  {joinLoading ? <Loader2 className="animate-spin" size={18} /> : <Plus size={18} />}
+                  Join Crew
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+      {/* Referral Modal */}
+      <AnimatePresence>
+        {showReferralModal && (
+          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-main-bg/80 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="w-full max-w-sm bg-navy-900 border border-white/10 rounded-[2.5rem] p-8 shadow-2xl relative text-center"
+            >
+              <button 
+                onClick={onCloseReferralModal} 
+                className="absolute top-6 right-6 text-muted-text hover:text-main-text"
+              >
+                <X size={24} />
+              </button>
+              
+              <div className="w-20 h-20 bg-gold/10 rounded-3xl flex items-center justify-center mx-auto mb-6 text-gold">
+                <Gift size={40} />
+              </div>
+
+              <h3 className="text-2xl font-display font-bold text-main-text mb-2">Invite Friends</h3>
+              <p className="text-muted-text text-sm mb-8">
+                Share your referral code and get bonuses when your friends join FinTeens!
+              </p>
+
+              <div className="bg-white/5 border border-white/10 rounded-2xl p-6 mb-8">
+                <span className="text-[10px] font-bold text-muted-text uppercase tracking-[0.2em] block mb-2">Your Referral Code</span>
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-3xl font-mono font-bold text-main-text tracking-wider">{referralCode}</span>
+                  <button 
+                    onClick={onCopyReferral}
+                    className="p-3 bg-gold text-navy-900 rounded-xl hover:scale-105 transition-all shadow-lg shadow-gold/20"
+                  >
+                    <Copy size={20} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <button 
+                  onClick={onCopyReferral}
+                  className="w-full py-4 bg-gold text-navy-900 font-bold rounded-2xl hover:opacity-90 transition-all flex items-center justify-center gap-2"
+                >
+                  <Share2 size={18} />
+                  Share Referral Code
+                </button>
+                <button 
+                  onClick={() => {
+                    onCloseReferralModal();
+                    // Optional: open the find friends modal
+                  }}
+                  className="w-full py-4 bg-white/5 text-main-text font-bold rounded-2xl hover:bg-white/10 transition-all"
+                >
+                  Close
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Invite Friends Modal (Search User) */}
       <AnimatePresence>
         {showInviteModal && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-main-bg/80 backdrop-blur-sm">
@@ -409,49 +717,7 @@ export const SocialModals = React.memo(({
         )}
       </AnimatePresence>
 
-      {/* Crew Invite Modal */}
-      <AnimatePresence>
-        {showCrewInviteModal && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-main-bg/80 backdrop-blur-sm">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md bg-navy-900 border border-white/10 rounded-[2.5rem] p-8 shadow-2xl relative"
-            >
-              <button onClick={onCloseCrewInviteModal} className="absolute top-6 right-6 text-muted-text hover:text-main-text">
-                <X size={24} />
-              </button>
-              <h3 className="text-2xl font-display font-bold text-main-text mb-6">Add Members</h3>
-              <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
-                {friends.length > 0 ? (
-                  friends.map(friend => (
-                    <div key={friend.id} className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/10">
-                      <div className="flex items-center gap-3">
-                        <UserAvatar user={friend} size="sm" />
-                        <p className="text-sm font-bold text-main-text">{friend.username}</p>
-                      </div>
-                      <button
-                        onClick={() => onInviteToCrew(friend.id as string)}
-                        className="px-4 py-2 bg-purple-500 text-white text-xs font-bold rounded-lg hover:bg-purple-600 transition-all"
-                      >
-                        Invite
-                      </button>
-                    </div>
-                  ))
-                ) : (
-                  <div className="text-center py-12 opacity-20">
-                    <Users size={48} className="mx-auto mb-4" />
-                    <p className="text-sm font-bold">No friends to invite</p>
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Challenge Selector Modal */}
+      {/* Duel Result Modal */}
       <AnimatePresence>
         {challengeSelector && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-main-bg/80 backdrop-blur-sm">
@@ -751,6 +1017,17 @@ export const SocialModals = React.memo(({
               </div>
             </motion.div>
           </div>
+        )}
+      </AnimatePresence>
+
+      {/* Weekly Recap Modal */}
+      <AnimatePresence>
+        {showRecap && weeklyRecap && (
+          <WeeklyRecapCard 
+            recap={weeklyRecap} 
+            onClose={onCloseRecap} 
+            currency={currency}
+          />
         )}
       </AnimatePresence>
 

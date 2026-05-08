@@ -16,8 +16,8 @@ import {
   Sparkles,
   Globe as GlobeIcon,
   Mail,
-  Linkedin,
-  Instagram,
+  Link2,
+  Camera,
   LineChart,
   Target,
   Swords,
@@ -669,7 +669,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
               className="w-10 h-10 rounded-xl bg-main-text/5 flex items-center justify-center text-muted-text hover:text-gold hover:bg-gold/10 transition-all"
               title="LinkedIn"
             >
-              <Linkedin size={18} />
+              <Link2 size={18} />
             </a>
             <a 
               href="https://instagram.com/tryfundvora" 
@@ -678,7 +678,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
               className="w-10 h-10 rounded-xl bg-main-text/5 flex items-center justify-center text-muted-text hover:text-gold hover:bg-gold/10 transition-all"
               title="Instagram"
             >
-              <Instagram size={18} />
+              <Camera size={18} />
             </a>
             <button 
               onClick={() => setShowContactModal(true)}

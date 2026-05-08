@@ -22,7 +22,8 @@ import {
   Loader2,
   Trash2,
   AlertCircle,
-  Sparkles
+  Sparkles,
+  Info
 } from 'lucide-react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -44,10 +45,9 @@ function NotificationBadge() {
 
     const checkNotifications = async () => {
       try {
-        const [requests, challenges, invites, customNotifications] = await Promise.all([
+        const [requests, challenges, customNotifications] = await Promise.all([
           api.social.getRequests(),
           api.challenges.list(),
-          api.social.getCrewInvites(),
           api.notifications.list()
         ]);
 
@@ -59,7 +59,6 @@ function NotificationBadge() {
         const hasNew = [
           ...requests.filter((r: any) => r.status === 'pending'),
           ...challenges.filter((c: any) => c.status === 'pending'),
-          ...invites.filter((i: any) => i.status === 'pending'),
           ...customNotifications.filter((n: any) => !n.is_read)
         ].some(item => new Date(item.created_at || item.timestamp) > lastViewedDate);
 

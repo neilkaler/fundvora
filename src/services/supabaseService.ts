@@ -1,6 +1,6 @@
 import { differenceInCalendarDays, format, parseISO, startOfWeek, endOfWeek, getWeek, getYear } from 'date-fns';
 import { supabase } from '../lib/supabase';
-import { Transaction, Goal, User, UserStats, AuthResponse, ShopItem, CrewDuel } from '../types';
+import { Transaction, Goal, User, UserStats, AuthResponse, ShopItem } from '../types';
 import { safeFetch } from './fetchUtils';
 import { getFriendlyErrorMessage } from '../utils/errorHandling';
 
@@ -856,11 +856,17 @@ export const supabaseService = {
           current_frame: (data as any)?.user?.current_frame || (data as any)?.current_frame || 'Bronze Ring',
           current_title: (data as any)?.user?.current_title || (data as any)?.current_title || ''
         } as UserStats;
-        if (stats && !stats.currency) {
-          stats.currency = localStorage.getItem('fundvora_currency') || user.user_metadata?.currency || '$';
-        } else if (stats && stats.currency) {
-          // Sync localStorage if DB has it
-          localStorage.setItem('fundvora_currency', stats.currency);
+        if (stats) {
+          const localCurr = localStorage.getItem('fundvora_currency');
+          const metaCurr = (user.user_metadata as any)?.currency;
+          
+          if (!stats.currency || stats.currency === '$') {
+            // If DB has default or null, prefer local/meta
+            stats.currency = localCurr || metaCurr || '$';
+          } else if (stats.currency && stats.currency !== localCurr) {
+            // Only sync local storage if they truly differ
+            localStorage.setItem('fundvora_currency', stats.currency);
+          }
         }
 
         // Handle streak logic for "showing up" (daily check-in)
@@ -1338,6 +1344,8 @@ export const supabaseService = {
       return withRetry(async () => {
         const { data: { session } } = await supabase.auth.getSession();
         const currentUser = session?.user;
+        
+        // Fetch users first without joining user_stats
         const { data: usersRaw, error: userError } = await supabase
           .from('users')
           .select('id, username, display_name, current_avatar, current_frame, current_title')
@@ -1345,22 +1353,20 @@ export const supabaseService = {
           .limit(10);
         
         if (userError) handleSupabaseError(userError);
-        
-        const users = usersRaw || [];
-        if (users.length === 0) return [];
-        
-        const userIds = users.map(u => u.id);
-        if (userIds.length === 0) return [];
-        
+        if (!usersRaw || usersRaw.length === 0) return [];
+
+        const userIds = usersRaw.map(u => u.id);
+
+        // Fetch stats and crew memberships in parallel
         const [statsRes, membersRes] = await Promise.all([
-          supabase.from('user_stats').select('user_id, xp, streak_days, duel_wins, current_avatar, current_frame, current_title').in('user_id', userIds),
-          supabase.from('crew_members').select('user_id, crew_id, status, crews(name, tag, badge_url)').in('user_id', userIds)
+          supabase.from('user_stats').select('user_id, xp, streak_days, duel_wins').in('user_id', userIds),
+          supabase.from('crew_members').select('user_id, status, crews(name, tag, badge_url)').in('user_id', userIds)
         ]);
-        
+
         const stats = statsRes.data || [];
         const memberships = membersRes.data || [];
-
-        return users.map(u => {
+        
+        return usersRaw.map(u => {
           const uStats = stats.find(s => s.user_id === u.id);
           const membership = memberships.find(m => m.user_id === u.id && m.status === 'accepted');
           
@@ -1369,9 +1375,9 @@ export const supabaseService = {
             username: u.username, 
             display_name: u.display_name || u.username, 
             email: '',
-            current_avatar: u.current_avatar || (uStats as any)?.current_avatar || '🦁',
-            current_frame: u.current_frame || (uStats as any)?.current_frame || 'Bronze Ring',
-            current_title: u.current_title || (uStats as any)?.current_title || '',
+            current_avatar: u.current_avatar || uStats?.current_avatar || '🦁',
+            current_frame: u.current_frame || uStats?.current_frame || 'Bronze Ring',
+            current_title: u.current_title || uStats?.current_title || '',
             streak_days: uStats?.streak_days || 0,
             duel_wins: uStats?.duel_wins || 0,
             xp: uStats?.xp || 0,
@@ -1390,10 +1396,9 @@ export const supabaseService = {
         const user = session?.user;
         if (!user) return [];
 
-        // Fetch raw friend requests
         const { data: rawFriends, error: frError } = await supabase
           .from('friend_requests')
-          .select('*')
+          .select('sender_id, receiver_id')
           .eq('status', 'accepted')
           .or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`);
         
@@ -1402,28 +1407,22 @@ export const supabaseService = {
         const friendIds = [...new Set((rawFriends || []).map(f => f.sender_id === user.id ? f.receiver_id : f.sender_id))];
         if (friendIds.length === 0) return [];
 
-        // 1. Fetch users with embedded profile info
         const { data: userData, error: userError } = await supabase
           .from('users')
           .select('id, username, display_name, current_avatar, current_frame, current_title')
           .in('id', friendIds);
         
         if (userError) handleSupabaseError(userError);
+        if (!userData || userData.length === 0) return [];
 
-        // 2. Fetch crew memberships
-        const { data: crewMembersData } = await supabase
-          .from('crew_members')
-          .select('user_id, crew_id, status, crews(name, tag, badge_url)')
-          .in('user_id', friendIds);
+        // Fetch stats and crew memberships for friends separately
+        const [statsRes, membersRes] = await Promise.all([
+          supabase.from('user_stats').select('user_id, xp, streak_days, duel_wins').in('user_id', friendIds),
+          supabase.from('crew_members').select('user_id, status, crews(name, tag, badge_url)').in('user_id', friendIds)
+        ]);
 
-        // 3. Fetch user stats (limited to gameplay stats now)
-        const { data: statsData } = await supabase
-          .from('user_stats')
-          .select('user_id, streak_days, duel_wins, xp, current_avatar, current_frame, current_title')
-          .in('user_id', friendIds);
-        
-        const stats = statsData || [];
-        const memberships = crewMembersData || [];
+        const stats = statsRes.data || [];
+        const memberships = membersRes.data || [];
 
         return (userData || []).map(u => {
           const uStats = stats.find(s => s.user_id === u.id);
@@ -1434,16 +1433,16 @@ export const supabaseService = {
             username: u.username,
             display_name: u.display_name || u.username,
             email: '',
-            current_avatar: u.current_avatar || (uStats as any)?.current_avatar || '🦁',
-            current_frame: u.current_frame || (uStats as any)?.current_frame || 'Bronze Ring',
-            current_title: u.current_title || (uStats as any)?.current_title || '',
+            current_avatar: u.current_avatar || uStats?.current_avatar || '🦁',
+            current_frame: u.current_frame || uStats?.current_frame || 'Bronze Ring',
+            current_title: u.current_title || uStats?.current_title || '',
             streak_days: uStats?.streak_days || 0,
             duel_wins: uStats?.duel_wins || 0,
             xp: uStats?.xp || 0,
             crew: membership?.crews ? {
-              name: membership.crews.name,
-              tag: membership.crews.tag,
-              badge_url: membership.crews.badge_url
+              name: (membership.crews as any).name,
+              tag: (membership.crews as any).tag,
+              badge_url: (membership.crews as any).badge_url
             } : null
           };
         });
@@ -1460,19 +1459,20 @@ export const supabaseService = {
           .select('*')
           .eq('receiver_id', user.id)
           .eq('status', 'pending');
-        
-        if (reqError) handleSupabaseError(reqError);
 
-        const senderIds = [...new Set((rawRequests || []).map(r => r.sender_id))];
-        let senders: any[] = [];
-        let stats: any[] = [];
-        if (senderIds.length > 0) {
-          const { data: userData } = await supabase.from('users').select('id, username, display_name, current_avatar, current_frame').in('id', senderIds);
-          senders = userData || [];
-        }
+        if (reqError) handleSupabaseError(reqError);
+        if (!rawRequests || rawRequests.length === 0) return [];
+
+        const senderIds = [...new Set(rawRequests.map(r => r.sender_id))];
+        const { data: userData, error: userError } = await supabase
+          .from('users')
+          .select('id, username, display_name, current_avatar, current_frame')
+          .in('id', senderIds);
+        
+        if (userError) handleSupabaseError(userError);
 
         return (rawRequests || []).map(r => {
-          const sender = senders.find(u => u.id === r.sender_id);
+          const sender = (userData || []).find(u => u.id === r.sender_id);
           return {
             ...r,
             sender: sender ? { 
@@ -1498,19 +1498,20 @@ export const supabaseService = {
           .select('*')
           .eq('sender_id', user.id)
           .eq('status', 'pending');
-        
-        if (reqError) handleSupabaseError(reqError);
 
-        const receiverIds = [...new Set((rawRequests || []).map(r => r.receiver_id))];
-        let receivers: any[] = [];
-        let stats: any[] = [];
-        if (receiverIds.length > 0) {
-          const { data: userData } = await supabase.from('users').select('id, username, display_name, current_avatar, current_frame').in('id', receiverIds);
-          receivers = userData || [];
-        }
+        if (reqError) handleSupabaseError(reqError);
+        if (!rawRequests || rawRequests.length === 0) return [];
+
+        const receiverIds = [...new Set(rawRequests.map(r => r.receiver_id))];
+        const { data: userData, error: userError } = await supabase
+          .from('users')
+          .select('id, username, display_name, current_avatar, current_frame')
+          .in('id', receiverIds);
+        
+        if (userError) handleSupabaseError(userError);
 
         return (rawRequests || []).map(r => {
-          const receiver = receivers.find(u => u.id === r.receiver_id);
+          const receiver = (userData || []).find(u => u.id === r.receiver_id);
           return {
             ...r,
             receiver: receiver ? { 
@@ -1594,6 +1595,39 @@ export const supabaseService = {
         return user.id.substring(0, 8).toUpperCase();
       });
     },
+    getDashboardData: async (): Promise<any> => {
+      return withRetry(async () => {
+        const { data: { session } } = await supabase.auth.getSession();
+        const user = session?.user;
+        if (!user) return null;
+
+        const [friendsRes, requestsRes, sentRequestsRes, challengesRes, weeklyCompletionsRes, myCrewRes, statsRes, recapRes, inventoryRes, suggestedRes] = await Promise.allSettled([
+          supabaseService.social.getFriends(),
+          supabaseService.social.getRequests(),
+          supabaseService.social.getSentRequests(),
+          supabaseService.challenges.list(),
+          supabaseService.social.getWeeklyChallengeCompletions(),
+          supabaseService.social.getMyCrew(),
+          supabaseService.userStats.get(),
+          supabaseService.social.getWeeklyRecap(new Date().toISOString()),
+          supabaseService.shop.getInventory(),
+          supabaseService.social.getSuggestedUsers()
+        ]);
+
+        return {
+          friends: friendsRes.status === 'fulfilled' ? friendsRes.value : [],
+          requests: requestsRes.status === 'fulfilled' ? requestsRes.value : [],
+          sentRequests: sentRequestsRes.status === 'fulfilled' ? sentRequestsRes.value : [],
+          challenges: challengesRes.status === 'fulfilled' ? challengesRes.value : [],
+          weeklyCompletions: weeklyCompletionsRes.status === 'fulfilled' ? weeklyCompletionsRes.value : [],
+          myCrew: myCrewRes.status === 'fulfilled' ? myCrewRes.value : null,
+          userStats: statsRes.status === 'fulfilled' ? statsRes.value : null,
+          weeklyRecap: recapRes.status === 'fulfilled' ? recapRes.value : null,
+          inventory: inventoryRes.status === 'fulfilled' ? inventoryRes.value : [],
+          suggestedUsers: suggestedRes.status === 'fulfilled' ? suggestedRes.value : []
+        };
+      });
+    },
     getWeeklyChallengeCompletions: async (): Promise<any[]> => {
       return withRetry(async () => {
         const { data: { user } } = await supabase.auth.getUser();
@@ -1617,30 +1651,25 @@ export const supabaseService = {
     },
     getGlobalLeaderboard: async (): Promise<any[]> => {
       return withRetry(async () => {
-        // Fetch stats first
-        const { data: statsData, error: statsError } = await supabase
+        const { data: statsRaw, error: statsError } = await supabase
           .from('user_stats')
           .select('user_id, duel_wins, xp')
           .order('duel_wins', { ascending: false })
           .limit(100);
         
         if (statsError) handleSupabaseError(statsError);
-        if (!statsData || statsData.length === 0) return [];
+        if (!statsRaw || statsRaw.length === 0) return [];
 
-        // Fetch user profiles separately to avoid relation errors
-        const userIds = statsData.map(s => s.user_id);
-        const { data: usersData } = await supabase
+        const userIds = statsRaw.map(s => s.user_id);
+        const { data: usersRaw, error: userError } = await supabase
           .from('users')
           .select('id, username, display_name, current_title, current_avatar, current_frame')
           .in('id', userIds);
         
-        const usersMap = (usersData || []).reduce((acc: any, user: any) => {
-          acc[user.id] = user;
-          return acc;
-        }, {});
+        if (userError) handleSupabaseError(userError);
 
-        return statsData.map((item: any) => {
-          const user = usersMap[item.user_id];
+        return statsRaw.map((item: any) => {
+          const user = usersRaw?.find(u => u.id === item.user_id);
           return {
             id: item.user_id,
             username: user?.username || 'user',
@@ -2053,14 +2082,7 @@ export const supabaseService = {
           .or(`crew_id_1.eq.${crew_id},crew_id_2.eq.${crew_id}`);
         if (rivalryError && rivalryError.code !== '42P01') handleSupabaseError(rivalryError);
 
-        // 5. Delete invitations (if table exists)
-        const { error: inviteError } = await supabase
-          .from('crew_invitations')
-          .delete()
-          .eq('crew_id', crew_id);
-        if (inviteError && inviteError.code !== '42P01') handleSupabaseError(inviteError);
-
-        // 6. Finally delete the crew
+        // 5. Finally delete the crew
         const { error } = await supabase
           .from('crews')
           .delete()
@@ -2446,7 +2468,7 @@ export const supabaseService = {
         }
 
         // 3. Delete all other dependencies with broad error catching
-        const tables = ['crew_chat', 'crew_feed', 'crew_rivalries', 'crew_invitations'];
+        const tables = ['crew_chat', 'crew_feed', 'crew_rivalries'];
         for (const table of tables) {
           try {
             await supabase.from(table).delete().eq('crew_id', crew.id);
@@ -2482,131 +2504,6 @@ export const supabaseService = {
         }
 
         console.log(`Crew ${tag} (ID: ${crew.id}) permanently removed from database.`);
-      });
-    },
-    getCrewInvites: async (): Promise<any[]> => {
-      return withRetry(async () => {
-        const { data: { session } } = await supabase.auth.getSession();
-        const user = session?.user;
-        if (!user) return [];
-        const { data, error } = await supabase
-          .from('crew_invitations')
-          .select('*, crew:crews!crew_id(*), inviter:users!inviter_id(username)')
-          .eq('user_id', user.id)
-          .eq('status', 'pending');
-        if (error) {
-          if (error.code === 'PGRST204' || error.code === '42P01') return [];
-          handleSupabaseError(error);
-        }
-        return (data || []).map(i => ({
-          ...i,
-          crew_name: i.crew?.name || 'Unknown Crew',
-          inviter_username: (i.inviter as any)?.username || 'A Crew Leader'
-        }));
-      });
-    },
-    respondToCrewInvite: async (id: string | number, status: 'accepted' | 'rejected'): Promise<void> => {
-      return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired");
-
-        // Get invite details
-        const { data: invite, error: fetchError } = await supabase
-          .from('crew_invitations')
-          .select('*, crew:crews(id, founder_id, name)')
-          .eq('id', id)
-          .single();
-        
-        if (fetchError || !invite) {
-          throw new Error("Invitation not found or already processed.");
-        }
-
-        if (status === 'rejected') {
-          const { error } = await supabase
-            .from('crew_invitations')
-            .delete()
-            .eq('id', id);
-          if (error) handleSupabaseError(error);
-        } else {
-          // If accepted, first delete the invite
-          const { error: delError } = await supabase
-            .from('crew_invitations')
-            .delete()
-            .eq('id', id);
-          
-          if (delError) handleSupabaseError(delError);
-
-          // Then add to crew_members
-          const { error: memberError } = await supabase
-            .from('crew_members')
-            .insert([{ 
-              crew_id: invite.crew_id, 
-              user_id: user.id, 
-              status: 'accepted', 
-              role: 'Member' 
-            }]);
-          
-          if (memberError) handleSupabaseError(memberError);
-
-          // Notify founder
-          const { data: userData } = await supabase.from('users').select('username').eq('id', user.id).single();
-          if (userData && invite.crew?.founder_id) {
-            await supabaseService.notifications.sendNotification(
-              invite.crew.founder_id,
-              'Crew Join',
-              `${userData.username} has accepted your invitation to join ${invite.crew.name}!`,
-              'social'
-            );
-          }
-        }
-      });
-    },
-    inviteToCrew: async (crew_id: string | number, user_id: string | number): Promise<void> => {
-      return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired");
-
-        // 1. Check if invited user is already in a club (accepted status)
-        const { data: existingMember } = await supabase
-          .from('crew_members')
-          .select('id')
-          .eq('user_id', user_id)
-          .eq('status', 'accepted')
-          .maybeSingle();
-        
-        if (existingMember) {
-          throw new Error("This user is already part of another club.");
-        }
-
-        // 2. Insert into crew_invitations instead of crew_members
-        const { data: invite, error } = await supabase
-          .from('crew_invitations')
-          .insert([{ crew_id, user_id, inviter_id: user.id }])
-          .select()
-          .single();
-        
-        if (error) {
-          if (error.code === '42P01') throw new Error("Missing database table: crew_invitations. Please run the SQL fix script.");
-          handleSupabaseError(error);
-        }
-        if (!invite) throw new Error("Failed to create invitation record.");
-
-        // Automatically send notification
-        try {
-          const { data: crew } = await supabase.from('crews').select('name').eq('id', crew_id).single();
-          await supabase.from('notifications').insert([{
-            user_id: user_id,
-            type: 'crew_invite',
-            category: 'crew',
-            title: 'Crew Invitation',
-            message: `You've been invited to join ${crew?.name || 'a crew'}.`,
-            data: { id: invite.id, crew_id },
-            is_read: false,
-            created_at: new Date().toISOString()
-          }]);
-        } catch (err) {
-          console.warn('Failed to send crew invitation notification:', err);
-        }
       });
     },
     acceptJoinRequest: async (crewId: string, userId: string): Promise<void> => {
@@ -2699,16 +2596,7 @@ export const supabaseService = {
           handleSupabaseError(rivalriesError);
         }
 
-        // 5. Delete invitations
-        const { error: invitesError } = await supabase
-          .from('crew_invitations')
-          .delete()
-          .eq('crew_id', crew.id);
-        if (invitesError && invitesError.code !== '42P01' && invitesError.code !== 'PGRST204' && !invitesError.message?.includes('schema cache')) {
-          handleSupabaseError(invitesError);
-        }
-
-        // 6. Finally delete the crew itself
+        // 5. Finally delete the crew itself
         const { error: deleteError } = await supabase
           .from('crews')
           .delete()
@@ -2721,160 +2609,6 @@ export const supabaseService = {
           // Crew deleted
         }
       });
-    },
-    crewDuels: {
-      sendChallenge: async (receiverCrewId: string | number): Promise<void> => {
-        return withRetry(async () => {
-          const { data: { user } } = await supabase.auth.getUser();
-          if (!user) throw new Error("Session expired");
-
-          // Get my crew
-          const myCrew = await supabaseService.social.getMyCrew();
-          if (!myCrew) throw new Error("You must be in a crew to send a crew duel challenge.");
-          if (String(myCrew.id) === String(receiverCrewId)) throw new Error("You cannot challenge your own crew.");
-          if (myCrew.userRole !== 'President' && myCrew.userRole !== 'Vice President') {
-            throw new Error("Only the President or Vice President can issue a crew duel challenge.");
-          }
-
-          // Check if receiver crew exists
-          const { data: receiverCrew } = await supabase.from('crews').select('name, founder_id').eq('id', receiverCrewId).single();
-          if (!receiverCrew) throw new Error("Target crew not found.");
-
-          const endsAt = new Date();
-          endsAt.setHours(endsAt.getHours() + 24); // Duels last 24 hours
-
-          const { data: challenge, error } = await supabase
-            .from('crew_duels')
-            .insert([{
-              sender_crew_id: myCrew.id,
-              receiver_crew_id: receiverCrewId,
-              status: 'pending',
-              type: 'collective_xp',
-              ends_at: endsAt.toISOString(),
-              sender_total_score: 0,
-              receiver_total_score: 0
-            }])
-            .select()
-            .single();
-          
-          if (error) handleSupabaseError(error);
-          if (!challenge) throw new Error("Failed to create crew duel challenge.");
-
-          // Notify receiver crew founder/president
-          try {
-            await supabase.from('notifications').insert([{
-              user_id: receiverCrew.founder_id,
-              type: 'crew_duel_challenge',
-              category: 'crew',
-              title: 'Crew Duel Challenge!',
-              message: `The crew "${myCrew.name}" has challenged your crew "${receiverCrew.name}" to a duel!`,
-              data: { challenge_id: challenge.id, crew_id: myCrew.id },
-              is_read: false,
-              created_at: new Date().toISOString()
-            }]);
-          } catch (err) {
-            console.warn('Failed to send crew duel notification:', err);
-          }
-        });
-      },
-      respond: async (challengeId: string | number, status: 'active' | 'rejected'): Promise<void> => {
-        return withRetry(async () => {
-          const { data: { user } } = await supabase.auth.getUser();
-          if (!user) throw new Error("Session expired");
-
-          const { data: challenge } = await supabase.from('crew_duels').select('*').eq('id', challengeId).single();
-          if (!challenge) throw new Error("Challenge not found.");
-
-          const { error } = await supabase
-            .from('crew_duels')
-            .update({ status })
-            .eq('id', challengeId);
-          
-          if (error) handleSupabaseError(error);
-
-          if (status === 'active') {
-            // Notify both crews
-            try {
-              const crews = [challenge.sender_crew_id, challenge.receiver_crew_id];
-              for (const cId of crews) {
-                const { data: members } = await supabase.from('crew_members').select('user_id').eq('crew_id', cId).eq('status', 'accepted');
-                if (members) {
-                  const notifications = members.map(m => ({
-                    user_id: m.user_id,
-                    type: 'update',
-                    category: 'crew',
-                    title: 'Crew Duel Started!',
-                    message: `Your crew is now in an active duel! Every point counts!`,
-                    data: { duel_id: challengeId },
-                    is_read: false,
-                    created_at: new Date().toISOString()
-                  }));
-                  await supabase.from('notifications').insert(notifications);
-                }
-              }
-            } catch (err) {}
-          }
-        });
-      },
-      getActive: async (crewId: string | number): Promise<CrewDuel | null> => {
-        return withRetry(async () => {
-          const { data, error } = await supabase
-            .from('crew_duels')
-            .select('*, sender_crew:crews!sender_crew_id(*), receiver_crew:crews!receiver_crew_id(*)')
-            .or(`sender_crew_id.eq.${crewId},receiver_crew_id.eq.${crewId}`)
-            .eq('status', 'active')
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .maybeSingle();
-          
-          if (error) return null;
-          return data;
-        });
-      },
-      getHistory: async (crewId: string | number): Promise<CrewDuel[]> => {
-        return withRetry(async () => {
-          const { data, error } = await supabase
-            .from('crew_duels')
-            .select('*, sender_crew:crews!sender_crew_id(*), receiver_crew:crews!receiver_crew_id(*)')
-            .or(`sender_crew_id.eq.${crewId},receiver_crew_id.eq.${crewId}`)
-            .eq('status', 'completed')
-            .order('completed_at', { ascending: false })
-            .limit(10);
-          
-          if (error) return [];
-          return data || [];
-        });
-      },
-      getInvitations: async (crewId: string | number): Promise<CrewDuel[]> => {
-        return withRetry(async () => {
-          const { data, error } = await supabase
-            .from('crew_duels')
-            .select('*, sender_crew:crews!sender_crew_id(*)')
-            .eq('receiver_crew_id', crewId)
-            .eq('status', 'pending');
-          
-          if (error) {
-            if (isMissingTableError(error)) return [];
-            handleSupabaseError(error);
-          }
-          return data || [];
-        });
-      },
-      addScore: async (duelId: string | number, crewId: string | number, points: number): Promise<void> => {
-        return withRetry(async () => {
-          const { data: duel } = await supabase.from('crew_duels').select('*').eq('id', duelId).single();
-          if (!duel || duel.status !== 'active') return;
-
-          const isSender = String(duel.sender_crew_id) === String(crewId);
-          const updateField = isSender ? 'sender_total_score' : 'receiver_total_score';
-          const currentScore = isSender ? (duel.sender_total_score || 0) : (duel.receiver_total_score || 0);
-
-          await supabase
-            .from('crew_duels')
-            .update({ [updateField]: currentScore + points })
-            .eq('id', duelId);
-        });
-      }
     },
   },
   storage: {
@@ -2922,24 +2656,24 @@ export const supabaseService = {
           .order('created_at', { ascending: false });
         
         if (chError) handleSupabaseError(chError);
+        if (!rawChallenges || rawChallenges.length === 0) return [];
 
+        // Collect all unique user IDs (senders and receivers)
         const userIds = [...new Set([
-          ...(rawChallenges || []).map(c => c.sender_id),
-          ...(rawChallenges || []).map(c => c.receiver_id)
+          ...rawChallenges.map(c => c.sender_id),
+          ...rawChallenges.map(c => c.receiver_id)
         ])];
 
-        let users: any[] = [];
-        if (userIds.length > 0) {
-          const { data: userData } = await supabase
-            .from('users')
-            .select('id, username, display_name, current_avatar, current_frame')
-            .in('id', userIds);
-          users = userData || [];
-        }
+        const { data: userData, error: userError } = await supabase
+          .from('users')
+          .select('id, username, display_name, current_avatar, current_frame')
+          .in('id', userIds);
+        
+        if (userError) handleSupabaseError(userError);
 
         return (rawChallenges || []).map(c => {
-          const sender = users.find(u => u.id === c.sender_id);
-          const receiver = users.find(u => u.id === c.receiver_id);
+          const sender = (userData || []).find(u => u.id === c.sender_id);
+          const receiver = (userData || []).find(u => u.id === c.receiver_id);
           
           return {
             ...c,
@@ -3134,48 +2868,6 @@ export const supabaseService = {
             
             // Update user XP atomically
             await supabaseService.userStats.incrementXP(xpReward);
-
-            // Update crew XP if it's a crew duel
-            const quizData = typeof finalChallenge?.quiz_data === 'string'
-              ? JSON.parse(finalChallenge?.quiz_data || '{}')
-              : (finalChallenge?.quiz_data || {});
-            
-            if (quizData.is_crew_duel) {
-              // Find the winner's crew
-              const { data: membership } = await supabase
-                .from('crew_members')
-                .select('crew_id')
-                .eq('user_id', winnerId)
-                .eq('status', 'accepted')
-                .maybeSingle();
-
-              if (membership) {
-                // Update crew XP atomically using RPC
-                try {
-                  await supabase.rpc('increment_crew_xp', { 
-                    crew_id: membership.crew_id, 
-                    amount: xpReward 
-                  });
-                } catch (rpcErr) {
-                  console.warn('Failed to increment crew XP via RPC, falling back to manual update:', rpcErr);
-                  // Fallback to manual if RPC doesn't exist
-                  const { data: crewData } = await supabase
-                    .from('crews')
-                    .select('xp, total_xp')
-                    .eq('id', membership.crew_id)
-                    .single();
-                  
-                  if (crewData) {
-                    await supabase.from('crews')
-                      .update({ 
-                        xp: (crewData.xp || 0) + xpReward,
-                        total_xp: (crewData.total_xp || 0) + xpReward
-                      })
-                      .eq('id', membership.crew_id);
-                  }
-                }
-              }
-            }
           }
         }
 

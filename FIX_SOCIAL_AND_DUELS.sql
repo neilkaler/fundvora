@@ -32,14 +32,14 @@ END $$;
 -- 3. CREATE OR FIX CHALLENGES TABLE
 CREATE TABLE IF NOT EXISTS public.challenges (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  sender_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
-  receiver_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  sender_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
+  receiver_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
   type TEXT NOT NULL,
   status TEXT DEFAULT 'pending',
   sender_score INTEGER DEFAULT 0,
   receiver_score INTEGER DEFAULT 0,
   quiz_data JSONB,
-  winner_id UUID REFERENCES auth.users(id),
+  winner_id UUID REFERENCES public.users(id),
   bet_amount INTEGER DEFAULT 0,
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now(),
@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS public.challenges (
 DO $$ 
 BEGIN 
     IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='challenges' AND column_name='winner_id') THEN
-        ALTER TABLE public.challenges ADD COLUMN winner_id UUID REFERENCES auth.users(id);
+        ALTER TABLE public.challenges ADD COLUMN winner_id UUID REFERENCES public.users(id);
     END IF;
 END $$;
 

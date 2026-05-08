@@ -454,59 +454,6 @@ async function startServer() {
     }
   };
 
-  // Crew Feature Routes (Missing fallbacks)
-  app.get("/api/social/crews/:id/duels/active", authenticateToken, async (req: any, res) => {
-    try {
-      const { data, error } = await supabase.from('crew_duels').select('*').eq('sender_crew_id', req.params.id).eq('status', 'active').maybeSingle();
-      if (error) throw error;
-      res.json(data);
-    } catch (err) { handleSupabaseError(res, err); }
-  });
-
-  app.get("/api/social/crews/:id/duels/invitations", authenticateToken, async (req: any, res) => {
-    try {
-      const { data, error } = await supabase.from('crew_duels').select('*').eq('receiver_crew_id', req.params.id).eq('status', 'pending');
-      if (error) throw error;
-      res.json(data || []);
-    } catch (err) { handleSupabaseError(res, err); }
-  });
-
-  app.get("/api/social/crews/:id/duels/history", authenticateToken, async (req: any, res) => {
-    try {
-      const { data, error } = await supabase.from('crew_duels').select('*')
-        .or(`sender_crew_id.eq.${req.params.id},receiver_crew_id.eq.${req.params.id}`)
-        .eq('status', 'completed')
-        .order('completed_at', { ascending: false });
-      if (error) throw error;
-      res.json(data || []);
-    } catch (err) { handleSupabaseError(res, err); }
-  });
-
-  app.post("/api/social/crews/duels/challenge", authenticateToken, async (req: any, res) => {
-    try {
-      const { receiver_crew_id } = req.body;
-      const { data: myCrew } = await supabase.from('crew_members').select('crew_id').eq('user_id', req.user.id).eq('status', 'accepted').maybeSingle();
-      if (!myCrew) return res.status(403).json({ error: "You must be in a crew to send a challenge" });
-
-      const { data, error } = await supabase.from('crew_duels').insert({
-        sender_crew_id: myCrew.crew_id,
-        receiver_crew_id,
-        status: 'pending',
-        ends_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
-      }).select().single();
-      if (error) throw error;
-      res.json(data);
-    } catch (err) { handleSupabaseError(res, err); }
-  });
-
-  app.post("/api/social/crews/duels/respond", authenticateToken, async (req: any, res) => {
-    try {
-      const { id, status } = req.body;
-      const { error } = await supabase.from('crew_duels').update({ status }).eq('id', id);
-      if (error) throw error;
-      res.json({ success: true });
-    } catch (err) { handleSupabaseError(res, err); }
-  });
 
   const processSubscriptions = async (userId: string) => {
     try {
@@ -2671,7 +2618,7 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     app.use(express.static(path.join(__dirname, "dist")));
-    app.get("*", (req, res) => {
+    app.get("*all", (req, res) => {
       res.sendFile(path.join(__dirname, "dist", "index.html"));
     });
   }

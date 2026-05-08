@@ -80,9 +80,9 @@ export default function App() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const lastFetchedRef = useRef<number>(0);
 
-  const isSupabaseConfigured = !!(import.meta as any).env?.VITE_SUPABASE_URL && 
-                                 !!(import.meta as any).env?.VITE_SUPABASE_ANON_KEY &&
-                                 (import.meta as any).env?.VITE_SUPABASE_URL.startsWith('http');
+  const isSupabaseConfigured = !!import.meta.env?.VITE_SUPABASE_URL && 
+                                 !!import.meta.env?.VITE_SUPABASE_ANON_KEY &&
+                                 import.meta.env?.VITE_SUPABASE_URL.startsWith('http');
 
   const fetchData = useCallback(async (retryCount = 0, force = false) => {
     if (isDeleting) return;

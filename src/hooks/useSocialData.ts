@@ -10,7 +10,6 @@ export function useSocialData(user: User, userStats: UserStats | null, transacti
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [crews, setCrews] = useState<any[]>([]);
   const [myCrew, setMyCrew] = useState<any>(null);
-  const [crewInvites, setCrewInvites] = useState<any[]>([]);
   const [weeklyRecap, setWeeklyRecap] = useState<any>({
     savings: 0,
     duelsWon: 0,
@@ -33,19 +32,17 @@ export function useSocialData(user: User, userStats: UserStats | null, transacti
     if (!user) return;
     if (!silent) setRefreshing(true);
     try {
-      const [fResult, rResult, sResult, cResult, ciResult] = await Promise.allSettled([
+      const [fResult, rResult, sResult, cResult] = await Promise.allSettled([
         api.social.getFriends(),
         api.social.getRequests(),
         api.social.getSentRequests(),
-        api.challenges.list(),
-        api.social.getCrewInvites()
+        api.challenges.list()
       ]);
       
       if (fResult.status === 'fulfilled') setFriends(fResult.value);
       if (rResult.status === 'fulfilled') setRequests(rResult.value);
       if (sResult.status === 'fulfilled') setSentRequests(sResult.value);
       if (cResult.status === 'fulfilled') setChallenges(cResult.value);
-      if (ciResult.status === 'fulfilled') setCrewInvites(ciResult.value);
     } catch (err) {
       console.error('Error fetching core social data:', err);
     } finally {
@@ -259,27 +256,6 @@ export function useSocialData(user: User, userStats: UserStats | null, transacti
     }
   };
 
-  const respondToCrewInvite = async (inviteId: string | number, status: 'accepted' | 'rejected') => {
-    try {
-      await api.social.respondToCrewInvite(inviteId, status);
-      toast.success(`Invite ${status}`);
-      fetchEssentialSocialData();
-      fetchCoreSocialData(true);
-    } catch (err) {
-      toast.error('Failed to respond to invite');
-    }
-  };
-
-  const inviteToCrew = async (userId: string | number) => {
-    if (!myCrew) return;
-    try {
-      await api.social.inviteToCrew(myCrew.id, userId);
-      toast.success('Invite sent!');
-    } catch (err) {
-      toast.error('Failed to send invite');
-    }
-  };
-
   const sendCrewChat = async (message: string) => {
     if (!myCrew || !message.trim()) return;
     try {
@@ -344,7 +320,6 @@ export function useSocialData(user: User, userStats: UserStats | null, transacti
     challenges,
     crews,
     myCrew,
-    crewInvites,
     weeklyRecap,
     loading,
     refreshing,
@@ -372,8 +347,6 @@ export function useSocialData(user: User, userStats: UserStats | null, transacti
     createCrew,
     leaveCrew,
     updateCrew,
-    respondToCrewInvite,
-    inviteToCrew,
     sendCrewChat,
     memberAction,
     deleteChallenge

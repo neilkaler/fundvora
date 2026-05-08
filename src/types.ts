@@ -194,26 +194,3 @@ export interface CrewFeed {
   created_at: string;
 }
 
-export interface CrewDuel {
-  id: string | number;
-  sender_crew_id: string | number;
-  receiver_crew_id: string | number;
-  status: 'pending' | 'active' | 'completed';
-  type: 'collective_xp' | 'quiz_battle';
-  sender_total_score: number;
-  receiver_total_score: number;
-  winner_crew_id?: string | number;
-  created_at: string;
-  ends_at: string;
-  completed_at?: string;
-  sender_crew?: Crew;
-  receiver_crew?: Crew;
-}
-
-export interface CrewRivalry {
-  id: string | number;
-  crew_id_1: string | number;
-  crew_id_2: string | number;
-  status: 'active' | 'ended';
-  created_at: string;
-}

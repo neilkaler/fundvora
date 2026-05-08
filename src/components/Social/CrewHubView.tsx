@@ -2,11 +2,12 @@ import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Shield, Users, Trophy, MessageSquare, Settings, 
   Plus, Search, Send, MoreVertical, LogOut, 
-  UserPlus, Crown, Star, Zap, Swords, Target
+  UserPlus, Crown, Star, Zap, Swords, Target, Info, X
 } from 'lucide-react';
 import { User, UserStats } from '../../types';
 import UserAvatar from './UserAvatar';
 import { CrewItem, COLOR_MAP } from './CrewItem';
+import { getCrewRank } from '../../utils/crewProgression';
 import { clsx } from 'clsx';
 import { toast } from 'sonner';
 
@@ -15,7 +16,6 @@ interface CrewHubViewProps {
   userStats: UserStats | null;
   myCrew: any;
   crews: any[];
-  crewInvites: any[];
   crewChat: any[];
   crewFeed: any[];
   loadingCrews: boolean;
@@ -23,12 +23,10 @@ interface CrewHubViewProps {
   onJoinCrew: (crewId: string) => void;
   onCreateCrew: () => void;
   onEditCrew: () => void;
-  onInviteToCrew: () => void;
   onLeaveCrew: () => void;
   onSendMessage: (message: string) => void;
   onMemberAction: (userId: string, action: 'promote' | 'demote' | 'kick') => void;
-  onRespondToInvite: (inviteId: string, status: 'accepted' | 'rejected') => void;
-  onShowDuel: () => void;
+  onShowCrewDetails: (crew: any) => void;
   onShowQuests: () => void;
 }
 
@@ -37,7 +35,6 @@ export const CrewHubView = React.memo(({
   userStats,
   myCrew,
   crews,
-  crewInvites,
   crewChat,
   crewFeed,
   loadingCrews,
@@ -45,24 +42,70 @@ export const CrewHubView = React.memo(({
   onJoinCrew,
   onCreateCrew,
   onEditCrew,
-  onInviteToCrew,
   onLeaveCrew,
   onSendMessage,
   onMemberAction,
-  onRespondToInvite,
-  onShowDuel,
+  onShowCrewDetails,
   onShowQuests
 }: CrewHubViewProps) => {
-  const [activeTab, setActiveTab] = useState<'chat' | 'members' | 'feed' | 'browse'>('chat');
+  const chatContainerRef = useRef<HTMLDivElement>(null);
+  const [shouldScrollToBottom, setShouldScrollToBottom] = useState(true);
+  const [activeTab, setActiveTab] = useState<'chat' | 'members' | 'browse'>(myCrew ? 'chat' : 'members');
   const [chatMessage, setChatMessage] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const chatEndRef = useRef<HTMLDivElement>(null);
+  const [showXPInfo, setShowXPInfo] = useState(false);
+
+  // Stabilize floaties to prevent they jumping when typing
+  const floaties = React.useMemo(() => {
+    return [...Array(4)].map((_, i) => ({
+      id: i,
+      x: [Math.random() * 50 - 25, Math.random() * 50 - 25],
+      y: [Math.random() * 50 - 25, Math.random() * 50 - 25],
+      left: `${Math.random() * 100}%`,
+      top: `${Math.random() * 100}%`,
+      duration: 15 + Math.random() * 10,
+    }));
+  }, []);
+
+  const currentXP = myCrew?.xp || 0;
+  const currentRank = getCrewRank(currentXP);
+  const nextRankXP = currentRank.next;
+  
+  // Adjusted progress calculation to be relative to current rank level
+  const progress = Math.min(100, Math.max(0, (currentXP - currentRank.min) / (currentRank.next - currentRank.min) * 100));
+
+  const ranks = [
+    { name: 'Penny', range: '0 - 1,000 XP', color: 'text-slate-400', fontColor: '#94a3b8' },
+    { name: 'Coin', range: '1,000 - 2,000 XP', color: 'text-orange-600', fontColor: '#ea580c' },
+    { name: 'Bronze', range: '2,000 - 4,000 XP', color: 'text-amber-700', fontColor: '#a4520a' },
+    { name: 'Bill', range: '4,000 - 6,000 XP', color: 'text-green-600', fontColor: '#16a34a' },
+    { name: 'Stacker', range: '6,000 - 8,000 XP', color: 'text-teal-500', fontColor: '#14b8a6' },
+    { name: 'Vaulted', range: '8,000 - 10,000 XP', color: 'text-slate-300', fontColor: '#cbd5e1' },
+    { name: 'Elite', range: '10,000 - 15,000 XP', color: 'text-purple-400', fontColor: '#c084fc' },
+    { name: 'Ghost', range: '15,000 - 20,000 XP', color: 'text-slate-200', fontColor: '#e2e8f0' },
+    { name: 'Wired', range: '20,000 - 30,000 XP', color: 'text-cyan-400', fontColor: '#22d3ee' },
+    { name: 'Mythic 1', range: '30,000 - 40,000 XP', color: 'text-gold', fontColor: '#FFD700' },
+    { name: 'Mythic 2', range: '40,000 - 50,000 XP', color: 'text-gold', fontColor: '#FFD700' },
+    { name: 'Mythic 3', range: '50,000 - 60,000 XP', color: 'text-gold', fontColor: '#FFD700' },
+    { name: 'Ascended', range: '60,000+ XP', color: 'text-white', fontColor: '#ffffff' }
+  ];
+
+  const handleScroll = () => {
+    if (chatContainerRef.current) {
+      const { scrollTop, scrollHeight, clientHeight } = chatContainerRef.current;
+      const isAtBottom = scrollHeight - scrollTop - clientHeight < 50;
+      setShouldScrollToBottom(isAtBottom);
+    }
+  };
 
   useEffect(() => {
-    if (activeTab === 'chat' && chatEndRef.current) {
-      chatEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    if (activeTab === 'chat' && chatContainerRef.current && shouldScrollToBottom) {
+      chatContainerRef.current.scrollTo({
+        top: chatContainerRef.current.scrollHeight,
+        behavior: 'smooth'
+      });
     }
-  }, [activeTab, crewChat]);
+  }, [activeTab, crewChat, shouldScrollToBottom]);
 
   const filteredCrews = crews.filter(c => 
     c.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
@@ -80,78 +123,52 @@ export const CrewHubView = React.memo(({
 
   return (
     <div className="space-y-6 pb-32">
-      {/* Header Section */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-3xl font-display font-bold text-main-text">Crew Hub</h2>
-          <p className="text-muted-text">Collaborate and compete with your squad</p>
-        </div>
-        {!myCrew && (
-          <button 
-            onClick={onCreateCrew}
-            className="px-6 py-3 bg-gold text-navy-900 font-bold rounded-xl hover:scale-105 transition-all flex items-center gap-2"
-          >
-            <Plus size={18} />
-            Create Crew
-          </button>
-        )}
-      </div>
-
-      {/* Invites Section */}
-      {crewInvites.length > 0 && (
-        <div className="p-4 bg-purple-500/10 border border-purple-500/20 rounded-2xl">
-          <h4 className="text-sm font-bold text-purple-400 mb-3 flex items-center gap-2">
-            <UserPlus size={16} />
-            Pending Crew Invites ({crewInvites.length})
-          </h4>
-          <div className="space-y-2">
-            {crewInvites.map(invite => (
-              <div key={invite.id} className="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-white/10">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-purple-500/20 flex items-center justify-center text-xl overflow-hidden">
-                    {(invite.crew?.badge_url || invite.crew?.badge) ? (
-                      (invite.crew?.badge_url?.startsWith('http') || invite.crew?.badge?.startsWith('http') || invite.crew?.badge_url?.startsWith('/') || invite.crew?.badge?.startsWith('/')) ? (
-                        <img 
-                          src={invite.crew?.badge_url || invite.crew?.badge} 
-                          alt={invite.crew?.name} 
-                          className="w-full h-full object-cover"
-                          referrerPolicy="no-referrer"
-                        />
-                      ) : (
-                        <span>{invite.crew?.badge_url || invite.crew?.badge}</span>
-                      )
-                    ) : '🛡️'}
-                  </div>
-                  <div>
-                    <p className="text-sm font-bold text-main-text">{invite.crew?.name}</p>
-                    <p className="text-[10px] text-muted-text">Invited by {invite.inviter?.username}</p>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <button 
-                    onClick={() => onRespondToInvite(invite.id, 'accepted')}
-                    className="px-3 py-1.5 bg-purple-500 text-white text-[10px] font-bold rounded-lg hover:bg-purple-600 transition-all"
-                  >
-                    Join
-                  </button>
-                  <button 
-                    onClick={() => onRespondToInvite(invite.id, 'rejected')}
-                    className="px-3 py-1.5 bg-white/5 text-muted-text text-[10px] font-bold rounded-lg hover:bg-white/10 transition-all"
-                  >
-                    Decline
-                  </button>
-                </div>
-              </div>
+      {/* Immersive Background Glow - Now scoped to section */}
+      {myCrew && (
+        <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl z-0">
+          <div className={clsx(
+            "absolute inset-0 opacity-20 transition-all duration-1000",
+            COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-500'
+          )} />
+          {/* Animated Floaties in Crew Color */}
+          <div className="absolute inset-0">
+            {floaties.map((floaty) => (
+              <motion.div
+                key={floaty.id}
+                initial={{ opacity: 0, scale: 0 }}
+                animate={{ 
+                  opacity: [0.05, 0.15, 0.05],
+                  scale: [1, 1.2, 1],
+                  x: floaty.x,
+                  y: floaty.y
+                }}
+                transition={{ 
+                  duration: floaty.duration, 
+                  repeat: Infinity,
+                  ease: "linear"
+                }}
+                className={clsx(
+                  "absolute w-64 h-64 rounded-full blur-[80px]",
+                  COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-500'
+                )}
+                style={{
+                  left: floaty.left,
+                  top: floaty.top,
+                }}
+              />
             ))}
           </div>
         </div>
       )}
 
       {myCrew ? (
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 relative z-10">
           {/* Sidebar Info */}
           <div className="lg:col-span-1 space-y-6">
-            <div className="p-6 rounded-3xl bg-navy-900/40 border border-white/5 space-y-6">
+            <div className={clsx(
+              "p-6 rounded-3xl bg-navy-900/40 border space-y-6 shadow-2xl transition-all duration-500",
+              COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.border || 'border-white/5'
+            )}>
               <div className="text-center">
                 <div className={clsx(
                   "w-24 h-24 mx-auto rounded-2xl flex items-center justify-center text-5xl border mb-4 shadow-lg overflow-hidden",
@@ -185,14 +202,116 @@ export const CrewHubView = React.memo(({
                 <p className="text-xs text-muted-text mt-4 italic">"{myCrew.motto || 'No motto set'}"</p>
               </div>
 
-              <div className="space-y-3">
-                <div className="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-white/10">
-                  <div className="flex items-center gap-2 text-xs text-muted-text">
-                    <Trophy size={14} className="text-amber-400" />
-                    XP
+              <div className="space-y-4">
+                <div 
+                  className="flex flex-col p-4 bg-white/5 rounded-2xl border border-white/10 cursor-pointer group hover:bg-white/10 transition-all"
+                  onClick={() => setShowXPInfo(true)}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <Trophy size={16} className="text-amber-400" />
+                      <span className={clsx("text-lg font-black", COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.text || 'text-purple-400')}>
+                        {myCrew.xp || 0} XP
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[10px] font-bold text-muted-text">
+                      <Info size={12} className="text-gold" />
+                      <span>Details</span>
+                    </div>
                   </div>
-                  <span className="text-sm font-bold text-main-text">{myCrew.xp?.toLocaleString()}</span>
+
+                  {/* Level Bar */}
+                  <div className="h-3 bg-white/5 rounded-full border border-white/10 overflow-hidden relative shadow-inner mb-2">
+                    <motion.div 
+                      initial={{ width: 0 }}
+                      animate={{ width: `${progress}%` }}
+                      className={clsx("h-full rounded-full relative", COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-500')}
+                    >
+                      <div className="absolute inset-0 bg-[linear-gradient(90deg,transparent_0%,rgba(255,255,255,0.2)_50%,transparent_100%)] animate-shimmer" />
+                    </motion.div>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-[10px] font-bold text-muted-text uppercase tracking-wider">{currentRank.name}</span>
+                    <span className="text-[10px] font-bold text-muted-text uppercase tracking-wider">Next: {nextRankXP} XP</span>
+                  </div>
                 </div>
+
+                {/* XP Ranks Popup */}
+                <AnimatePresence>
+                  {showXPInfo && (
+                    <div className="fixed inset-0 z-[200] flex items-center justify-center px-4">
+                      <motion.div 
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={() => setShowXPInfo(false)}
+                        className="absolute inset-0 bg-black/80 backdrop-blur-sm"
+                      />
+                      <motion.div 
+                        initial={{ opacity: 0, scale: 0.95, y: 20 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.95, y: 20 }}
+                        className="bg-navy-950 border border-white/10 rounded-[2.5rem] w-full max-w-sm p-8 relative z-10 shadow-3xl overflow-hidden"
+                      >
+                         {/* Background Accent */}
+                        <div className={clsx("absolute -top-24 -right-24 w-48 h-48 blur-[100px] opacity-30", COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-500')} />
+
+                        <div className="flex justify-between items-center mb-6 relative z-10">
+                          <div>
+                            <h3 className="text-2xl font-display font-bold text-main-text">Crew Ranks</h3>
+                            <p className="text-xs text-muted-text">XP Milestones</p>
+                          </div>
+                          <button 
+                            onClick={() => setShowXPInfo(false)}
+                            className="p-3 bg-white/5 text-muted-text hover:text-white rounded-2xl transition-all border border-white/10"
+                          >
+                            <X size={20} />
+                          </button>
+                        </div>
+
+                        <div className="space-y-3 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar relative z-10">
+                          {ranks.map((rank, i) => {
+                            const isCurrent = currentRank.name === rank.name;
+                            return (
+                              <div 
+                                key={rank.name}
+                                className={clsx(
+                                  "p-4 rounded-2xl border transition-all flex items-center justify-between gap-4",
+                                  isCurrent 
+                                    ? "bg-white/10 border-gold/50 shadow-lg shadow-gold/5" 
+                                    : "bg-white/5 border-white/5 hover:border-white/20"
+                                )}
+                              >
+                                <div className="flex items-center gap-4">
+                                  <div className={clsx(
+                                    "w-10 h-10 rounded-xl flex items-center justify-center font-black text-xs border",
+                                    isCurrent ? "bg-gold text-navy-900 border-white/20 shadow-lg shadow-gold/20" : "bg-white/10 text-main-text border-white/10"
+                                  )}>
+                                    {i + 1}
+                                  </div>
+                                  <div>
+                                    <h4 className={clsx("font-bold text-sm", rank.color)}>
+                                      {rank.name}
+                                      {isCurrent && <span className="ml-2 text-[8px] bg-gold/20 text-gold px-1.5 py-0.5 rounded uppercase font-black">Current</span>}
+                                    </h4>
+                                    <p className="text-[10px] text-muted-text uppercase tracking-widest">{rank.range}</p>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                        
+                        <button 
+                          onClick={() => setShowXPInfo(false)}
+                          className="w-full mt-8 py-4 bg-gold text-navy-900 rounded-2xl text-xs font-black transition-all hover:scale-[1.02] active:scale-95 uppercase tracking-widest shadow-lg shadow-gold/20"
+                        >
+                          AWESOME
+                        </button>
+                      </motion.div>
+                    </div>
+                  )}
+                </AnimatePresence>
                 <div className="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-white/10">
                   <div className="flex items-center gap-2 text-xs text-muted-text">
                     <Users size={14} className="text-blue-400" />
@@ -202,52 +321,37 @@ export const CrewHubView = React.memo(({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <button 
-                  onClick={onShowDuel}
-                  className="p-3 bg-red-400/10 border border-red-400/20 rounded-xl text-red-400 hover:bg-red-400/20 transition-all flex flex-col items-center gap-1"
-                >
-                  <Swords size={18} />
-                  <span className="text-[10px] font-bold uppercase">Duel</span>
-                </button>
-                <button 
-                  onClick={onShowQuests}
-                  className="p-3 bg-emerald-400/10 border border-emerald-400/20 rounded-xl text-emerald-400 hover:bg-emerald-400/20 transition-all flex flex-col items-center gap-1"
-                >
-                  <Target size={18} />
-                  <span className="text-[10px] font-bold uppercase">Quests</span>
-                </button>
-              </div>
-
-              <div className="pt-4 border-t border-white/5 space-y-2">
-                {canManage && (
+                <div className="pt-4 border-t border-white/5 space-y-2">
+                  {canManage && (
+                    <button 
+                      onClick={onEditCrew}
+                      className="w-full p-3 bg-white/5 text-muted-text rounded-xl hover:bg-white/10 transition-all flex items-center justify-center gap-2 text-xs font-bold"
+                    >
+                      <Settings size={14} />
+                      Crew Settings
+                    </button>
+                  )}
                   <button 
-                    onClick={onEditCrew}
-                    className="w-full p-3 bg-white/5 text-muted-text rounded-xl hover:bg-white/10 transition-all flex items-center justify-center gap-2 text-xs font-bold"
+                    onClick={onLeaveCrew}
+                    className="w-full p-3 text-red-400/60 hover:text-red-400 transition-all flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-widest"
                   >
-                    <Settings size={14} />
-                    Crew Settings
+                    <LogOut size={12} />
+                    Leave Crew
                   </button>
-                )}
-                <button 
-                  onClick={onLeaveCrew}
-                  className="w-full p-3 text-red-400/60 hover:text-red-400 transition-all flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-widest"
-                >
-                  <LogOut size={12} />
-                  Leave Crew
-                </button>
+                </div>
               </div>
             </div>
-          </div>
 
           {/* Main Content Area */}
-          <div className="lg:col-span-3 flex flex-col h-[600px] bg-navy-900/40 border border-white/5 rounded-3xl overflow-hidden">
+          <div className={clsx(
+            "lg:col-span-3 flex flex-col h-[600px] bg-navy-900/40 border rounded-3xl overflow-hidden shadow-2xl transition-all duration-500",
+            COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.border || 'border-white/5'
+          )}>
             {/* Tabs */}
-            <div className="flex border-b border-white/5 p-2 gap-2">
+            <div className="flex border-b border-white/5 p-2 gap-2 bg-white/5">
               {[
-                { id: 'chat', label: 'Crew Chat', icon: MessageSquare },
                 { id: 'members', label: 'Members', icon: Users },
-                { id: 'feed', label: 'Activity', icon: Zap },
+                { id: 'chat', label: 'Crew Chat', icon: MessageSquare },
                 { id: 'browse', label: 'Browse Crews', icon: Search }
               ].map(tab => (
                 <button
@@ -256,7 +360,7 @@ export const CrewHubView = React.memo(({
                   className={clsx(
                     "flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-xs font-bold transition-all",
                     activeTab === tab.id 
-                      ? "bg-purple-500 text-white shadow-lg shadow-purple-500/20" 
+                      ? clsx("text-white shadow-lg", COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-500') 
                       : "text-muted-text hover:bg-white/5"
                   )}
                 >
@@ -267,7 +371,11 @@ export const CrewHubView = React.memo(({
             </div>
 
             {/* Tab Content */}
-            <div className="flex-1 overflow-y-auto p-6">
+            <div 
+              ref={chatContainerRef}
+              onScroll={handleScroll}
+              className="flex-1 overflow-y-auto p-6"
+            >
               <AnimatePresence mode="wait">
                 {activeTab === 'chat' && (
                   <motion.div
@@ -297,9 +405,9 @@ export const CrewHubView = React.memo(({
                               />
                               <div className={clsx(
                                 "max-w-[70%] p-3 rounded-2xl text-sm",
-                                isMe ? "bg-purple-500 text-white rounded-br-none" : "bg-white/5 text-main-text rounded-bl-none border border-white/10"
+                                isMe ? clsx("text-white rounded-br-none shadow-md", COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-500') : "bg-white/5 text-main-text rounded-bl-none border border-white/10"
                               )}>
-                                {!isMe && <p className="text-[10px] font-bold text-purple-400 mb-1">{msg.display_name || msg.username || 'user'}</p>}
+                                {!isMe && <p className={clsx("text-[10px] font-bold mb-1", COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.text || 'text-purple-400')}>{msg.display_name || msg.username || 'user'}</p>}
                                 <p>{msg.message}</p>
                                 <p className={clsx(
                                   "text-[8px] mt-1 opacity-50",
@@ -317,7 +425,6 @@ export const CrewHubView = React.memo(({
                           <p className="text-sm font-bold">No messages yet. Say hello!</p>
                         </div>
                       )}
-                      <div ref={chatEndRef} />
                     </div>
                     <div className="flex gap-2 p-2 bg-white/5 rounded-2xl border border-white/10">
                       <input 
@@ -330,7 +437,10 @@ export const CrewHubView = React.memo(({
                       />
                       <button 
                         onClick={handleSend}
-                        className="p-3 bg-purple-500 text-white rounded-xl hover:bg-purple-600 transition-all"
+                        className={clsx(
+                          "p-3 text-white rounded-xl hover:opacity-90 transition-all",
+                          COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-500'
+                        )}
                       >
                         <Send size={18} />
                       </button>
@@ -366,15 +476,17 @@ export const CrewHubView = React.memo(({
                         </div>
                         {canManage && member.user_id !== user.id && (
                           <div className="flex gap-2">
-                            {member.role !== 'President' && (
-                              <button 
-                                onClick={() => onMemberAction(member.user_id, 'promote')}
-                                className="p-2 bg-emerald-400/10 text-emerald-400 rounded-lg hover:bg-emerald-400/20 transition-all"
-                                title="Promote"
-                              >
-                                <Zap size={14} />
-                              </button>
-                            )}
+                            <button 
+                              onClick={() => {
+                                // We will use a state in SocialPage to show the menu, but for now
+                                // we'll pass the member info back
+                                onMemberAction(member.user_id, 'promote');
+                              }}
+                              className="p-2 bg-white/5 text-muted-text rounded-lg hover:bg-white/10 hover:text-white transition-all"
+                              title="Member Settings"
+                            >
+                              <Settings size={14} />
+                            </button>
                             <button 
                               onClick={() => onMemberAction(member.user_id, 'kick')}
                               className="p-2 bg-red-400/10 text-red-400 rounded-lg hover:bg-red-400/20 transition-all"
@@ -389,36 +501,6 @@ export const CrewHubView = React.memo(({
                   </motion.div>
                 )}
 
-                {activeTab === 'feed' && (
-                  <motion.div
-                    key="feed"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="space-y-4"
-                  >
-                    {crewFeed.length > 0 ? (
-                      crewFeed.map((event, idx) => (
-                        <div key={event.id || idx} className="flex gap-4 p-4 bg-white/5 rounded-2xl border border-white/10">
-                          <div className="w-10 h-10 rounded-full bg-purple-500/10 flex items-center justify-center text-purple-400 shrink-0">
-                            <Zap size={18} />
-                          </div>
-                          <div>
-                            <p className="text-sm text-main-text">{event.message}</p>
-                            <p className="text-[10px] text-muted-text mt-1">
-                              {new Date(event.created_at).toLocaleDateString()} at {new Date(event.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                            </p>
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="text-center py-12 opacity-20">
-                        <Zap size={48} className="mx-auto mb-4" />
-                        <p className="text-sm font-bold">No recent activity</p>
-                      </div>
-                    )}
-                  </motion.div>
-                )}
-
                 {activeTab === 'browse' && (
                   <motion.div
                     key="browse"
@@ -427,25 +509,32 @@ export const CrewHubView = React.memo(({
                     className="space-y-6"
                   >
                     <div className="relative">
-                      <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={18} />
+                      <Search className={clsx("absolute left-4 top-1/2 -translate-y-1/2", COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.text || 'text-purple-400')} size={18} />
                       <input 
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search crews by name or tag..."
-                        className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-sm text-main-text focus:ring-purple-500 focus:border-purple-500 transition-all"
+                        placeholder="Search for other legends..."
+                        className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-sm text-main-text focus:ring-current transition-all"
                       />
                     </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {filteredCrews.map(crew => (
-                        <CrewItem 
-                          key={crew.id} 
-                          crew={crew} 
-                          userId={user.id} 
-                          onSelect={() => onJoinCrew(crew.id)} 
-                        />
-                      ))}
-                    </div>
+                    {filteredCrews.length > 0 ? (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {filteredCrews.filter(c => c.id !== myCrew.id).map(crew => (
+                          <CrewItem 
+                            key={crew.id} 
+                            crew={crew} 
+                            userId={user.id} 
+                            onSelect={() => onShowCrewDetails(crew)} 
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-center py-12 opacity-20">
+                        <Search size={48} className="mx-auto mb-4" />
+                        <p className="text-sm font-bold">No other crews found matching that</p>
+                      </div>
+                    )}
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -494,7 +583,7 @@ export const CrewHubView = React.memo(({
                   key={crew.id} 
                   crew={crew} 
                   userId={user.id} 
-                  onSelect={() => onJoinCrew(crew.id)} 
+                  onSelect={() => onShowCrewDetails(crew)} 
                 />
               ))
             ) : (

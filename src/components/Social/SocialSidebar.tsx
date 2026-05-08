@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Star, Check, Loader2, Coins, Clock, FileText, Swords, X, UserPlus, Sparkles, Trophy, Image as ImageIcon } from 'lucide-react';
+import { Star, Check, Loader2, Coins, Clock, FileText, Swords, X, UserPlus, Sparkles, Trophy, Image as ImageIcon, ChevronRight } from 'lucide-react';
 import { User, Challenge, FriendRequest } from '../../types';
 import { SocialChallenge } from '../../constants/socialChallenges';
 import UserAvatar from './UserAvatar';
@@ -17,12 +17,16 @@ interface SocialSidebarProps {
   requests: FriendRequest[];
   sentRequests: FriendRequest[];
   actionLoading: Record<string, boolean>;
-  onRespondToRequest: (id: string, status: 'accepted' | 'rejected') => void;
-  onCancelRequest: (id: string) => void;
-  onStartDuel: (id: string) => void;
-  onCancelChallenge: (id: string) => void;
+  onRespondToRequest: (id: string | number, status: 'accepted' | 'rejected') => void;
+  onCancelRequest: (id: string | number) => void;
+  onStartDuel: (id: string | number) => void;
+  onCancelChallenge: (id: string | number) => void;
   onViewDuelResult: (challenge: Challenge) => void;
   onRefresh: () => void;
+  
+  weeklyRecap: any;
+  onShowRecap: () => void;
+  onInviteFriends: () => void;
 }
 
 export const SocialSidebar: React.FC<SocialSidebarProps> = ({
@@ -41,7 +45,10 @@ export const SocialSidebar: React.FC<SocialSidebarProps> = ({
   onStartDuel,
   onCancelChallenge,
   onViewDuelResult,
-  onRefresh
+  onRefresh,
+  weeklyRecap,
+  onShowRecap,
+  onInviteFriends
 }) => {
   const pendingRequests = requests.filter(r => r.status === 'pending');
   const activeAndPendingChallenges = challenges.filter(c => c.status === 'pending' || c.status === 'active');
@@ -50,6 +57,89 @@ export const SocialSidebar: React.FC<SocialSidebarProps> = ({
 
   return (
     <div className="lg:w-[400px] w-full space-y-6 shrink-0 lg:sticky lg:top-8 pb-20 lg:pb-0">
+      {/* Active Duels Card */}
+      {activeAndPendingChallenges.length > 0 && (
+        <motion.section 
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="glass rounded-[2rem] p-6 border-b-4 border-gold shadow-xl"
+        >
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-sm font-bold text-main-text uppercase tracking-[0.2em] flex items-center gap-2">
+              <Swords size={16} className="text-gold" />
+              Active Duels
+            </h3>
+            <span className="px-2 py-0.5 bg-gold/20 text-gold rounded-full text-[9px] font-black uppercase">
+              {activeAndPendingChallenges.length}
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {activeAndPendingChallenges.map(challenge => {
+              const isSender = String(challenge.sender_id) === String(user.id);
+              const isIncoming = !isSender && challenge.status === 'pending';
+              const opponent = isSender ? challenge.receiver : challenge.sender;
+              const myScore = isSender ? challenge.sender_score : challenge.receiver_score;
+              const hasFinishedPart = myScore !== null && myScore !== undefined;
+
+              return (
+                <div 
+                  key={challenge.id}
+                  className="p-4 bg-white/5 rounded-2xl border border-white/5 flex flex-col gap-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <UserAvatar user={opponent || {}} size="sm" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-main-text truncate">
+                          {opponent?.display_name || opponent?.username || 'Opponent'}
+                        </p>
+                        <p className="text-[8px] text-muted-text uppercase tracking-widest font-black">
+                          {challenge.type?.replace('_', ' ') || 'Quiz'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2">
+                    {challenge.status === 'active' || (challenge.status === 'pending' && !isIncoming) ? (
+                      <div className="flex-1">
+                        {hasFinishedPart ? (
+                          <div className="w-full py-2 bg-white/5 border border-white/10 rounded-xl text-[9px] font-black text-center text-gold uppercase tracking-wider">
+                            Waiting...
+                          </div>
+                        ) : (
+                          <button 
+                            onClick={() => onStartDuel(String(challenge.id))}
+                            className="w-full py-2 bg-gold text-navy-900 text-[10px] font-black rounded-xl hover:scale-[1.02] active:scale-95 transition-all uppercase tracking-widest"
+                          >
+                            Resume
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <button 
+                        onClick={() => onStartDuel(String(challenge.id))}
+                        className="flex-1 py-2 rounded-xl bg-gold text-navy-900 text-[10px] font-black uppercase tracking-widest hover:scale-[1.02] active:scale-95 transition-all shadow-lg shadow-gold/20"
+                      >
+                        Accept
+                      </button>
+                    )}
+                    
+                    <button 
+                      onClick={() => isIncoming ? onRespondToRequest(challenge.id, 'rejected') : onCancelChallenge(challenge.id)}
+                      className="p-2 rounded-xl bg-white/5 text-muted-text hover:text-red-400 hover:bg-red-400/10 transition-all border border-white/10"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </motion.section>
+      )}
+
       {/* Weekly Social Challenge */}
       {currentWeeklyChallenge && (
         <motion.section 
@@ -85,104 +175,6 @@ export const SocialSidebar: React.FC<SocialSidebarProps> = ({
                 {isClaimingXP ? <Loader2 className="animate-spin" size={16} /> : <Coins size={16} />} Claim {currentWeeklyChallenge.xpReward} XP
               </button>
             )}
-          </div>
-        </motion.section>
-      )}
-
-      {/* Active & Pending Duels */}
-      <motion.section 
-        initial={{ opacity: 0, x: 20 }}
-        animate={{ opacity: 1, x: 0 }}
-        className="glass rounded-[2rem] p-6 border-2 border-gold/30 relative overflow-hidden"
-      >
-        <div className="absolute top-0 right-0 w-32 h-32 bg-gold/5 blur-3xl -mr-16 -mt-16" />
-        <h2 className="text-xl font-bold text-main-text mb-4 flex items-center gap-2 relative z-10">
-          <Swords size={20} className="text-gold" />
-          Active Duels
-          <span className="ml-auto bg-gold text-navy-900 text-[10px] px-2 py-0.5 rounded-full font-black">
-            {activeAndPendingChallenges.length}
-          </span>
-        </h2>
-        <div className="space-y-4 relative z-10">
-          {activeAndPendingChallenges.length > 0 ? (
-            activeAndPendingChallenges.map(challenge => {
-              const isSender = String(challenge.sender_id) === String(user?.id);
-              const isIncoming = !isSender && challenge.status === 'pending';
-              const opponent = isSender ? challenge.receiver : challenge.sender;
-              const myScore = isSender ? challenge.sender_score : challenge.receiver_score;
-              const hasFinishedPart = myScore !== null && myScore !== undefined;
-
-              return (
-                <div key={challenge.id} className="p-4 bg-white/5 rounded-2xl border border-white/10 group hover:border-gold/30 transition-all">
-                  <div className="flex items-center gap-3 mb-3">
-                    <UserAvatar user={opponent} size="sm" />
-                    <div className="min-w-0">
-                      <p className="text-main-text font-bold truncate">
-                        {opponent?.display_name || opponent?.username || 'A Friend'}
-                      </p>
-                      <p className="text-[10px] text-muted-text uppercase tracking-widest">
-                        {challenge.type?.replace('_', ' ') || 'Quiz'} • {challenge.status}
-                      </p>
-                    </div>
-                  </div>
-                  
-                  <div className="flex items-center gap-2">
-                    {challenge.status === 'active' || (challenge.status === 'pending' && !isIncoming) ? (
-                      <div className="flex-1 space-y-2">
-                        <div className="py-2 text-center bg-white/5 border border-white/10 rounded-xl text-[10px] font-bold text-gold uppercase tracking-wider">
-                          {hasFinishedPart ? 'Waiting for opponent' : 'In Progress'}
-                        </div>
-                        {!hasFinishedPart && (
-                          <button onClick={() => onStartDuel(String(challenge.id))} className="w-full py-2 bg-gold text-navy-900 text-[10px] font-bold rounded-lg hover:scale-105 active:scale-95 transition-all">RESUME DUEL</button>
-                        )}
-                      </div>
-                    ) : (
-                      <button onClick={() => onStartDuel(String(challenge.id))} className="flex-1 py-3 rounded-xl bg-gold text-navy-900 text-xs font-black uppercase tracking-widest hover:scale-[1.02] active:scale-95 transition-all">ACCEPT DUEL</button>
-                    )}
-                    {challenge.status === 'pending' && (
-                       <button 
-                         onClick={() => isIncoming ? onRespondToRequest(String(challenge.id), 'rejected' as any) : onCancelChallenge(String(challenge.id))} 
-                         className="p-3 rounded-xl bg-white/5 text-muted-text hover:text-red-400 hover:bg-red-400/10 transition-all border border-white/5"
-                       >
-                         <X size={18} />
-                       </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })
-          ) : (
-            <div className="py-6 px-4 text-center border border-dashed border-white/10 rounded-2xl bg-white/5">
-              <p className="text-xs text-muted-text">No active duels at the moment.</p>
-            </div>
-          )}
-        </div>
-      </motion.section>
-
-      {/* New Requests */}
-      {pendingRequests.length > 0 && (
-        <motion.section 
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          className="glass rounded-[2rem] p-6 border-b-4 border-emerald-500/20"
-        >
-          <h2 className="text-lg font-bold text-main-text mb-4 flex items-center gap-2">
-            <UserPlus size={18} className="text-emerald-400" />
-            New Requests
-          </h2>
-          <div className="space-y-3">
-            {pendingRequests.map(req => (
-              <div key={req.id} className="p-3 bg-white/5 rounded-xl border border-white/5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 min-w-0">
-                  <UserAvatar user={req.sender || { username: req.sender_username }} size="sm" />
-                  <span className="text-main-text text-sm font-medium truncate">{req.sender?.display_name || req.sender_username}</span>
-                </div>
-                <div className="flex gap-1 shrink-0">
-                  <button onClick={() => onRespondToRequest(String(req.id), 'accepted')} disabled={actionLoading[req.id]} className="p-2 text-emerald-400 hover:bg-emerald-400/20 rounded-lg transition-all"><Check size={16} /></button>
-                  <button onClick={() => onRespondToRequest(String(req.id), 'rejected')} disabled={actionLoading[req.id]} className="p-2 text-muted-text hover:text-red-400 hover:bg-red-400/20 rounded-lg transition-all"><X size={16} /></button>
-                </div>
-              </div>
-            ))}
           </div>
         </motion.section>
       )}

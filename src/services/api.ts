@@ -13,9 +13,9 @@ export const handleApiError = (error: any) => {
 
 const API_BASE = "/api";
 
-const isSupabaseConfigured = !!(import.meta as any).env?.VITE_SUPABASE_URL && 
-                           !!(import.meta as any).env?.VITE_SUPABASE_ANON_KEY &&
-                           (import.meta as any).env?.VITE_SUPABASE_URL.startsWith('http');
+export const isSupabaseConfigured = !!import.meta.env?.VITE_SUPABASE_URL && 
+                           !!import.meta.env?.VITE_SUPABASE_ANON_KEY &&
+                           import.meta.env?.VITE_SUPABASE_URL.startsWith('http');
 
 const getHeaders = (isPost = false) => {
   const token = localStorage.getItem("fundvora_token");
@@ -384,6 +384,10 @@ export const api = {
       const data = await handleResponse(res);
       return data.code;
     },
+    getDashboardData: async (): Promise<any> => {
+      if (isSupabaseConfigured) return supabaseService.social.getDashboardData();
+      return null; // Fallback not implemented for legacy
+    },
     getWeeklyChallengeCompletions: async (): Promise<any[]> => {
       // Prefer Supabase if configured
       if (isSupabaseConfigured) {
@@ -448,20 +452,6 @@ export const api = {
       const res = await safeFetch(`${API_BASE}/social/crews/my`, { headers: getHeaders() });
       return handleResponse(res);
     },
-    getCrewInvites: async (): Promise<any[]> => {
-      if (isSupabaseConfigured) return supabaseService.social.getCrewInvites();
-      const res = await safeFetch(`${API_BASE}/social/crews/invites`, { headers: getHeaders() });
-      return handleResponse(res);
-    },
-    respondToCrewInvite: async (id: string | number, status: 'accepted' | 'rejected'): Promise<void> => {
-      if (isSupabaseConfigured) return supabaseService.social.respondToCrewInvite(id, status);
-      const res = await safeFetch(`${API_BASE}/social/crews/invites/${id}`, {
-        method: "PATCH",
-        headers: getHeaders(true),
-        body: JSON.stringify({ status }),
-      });
-      return handleResponse(res);
-    },
     updateCrew: async (crewId: string | number, updates: { motto?: string; badge_url?: string; banner_url?: string }): Promise<void> => {
       if (isSupabaseConfigured) return supabaseService.social.updateCrew(crewId, updates);
       const res = await safeFetch(`${API_BASE}/social/crews/${crewId}`, {
@@ -517,15 +507,6 @@ export const api = {
       });
       return handleResponse(res);
     },
-    inviteToCrew: async (crewId: string | number, userId: string | number): Promise<void> => {
-      if (isSupabaseConfigured) return supabaseService.social.inviteToCrew(crewId, userId);
-      const res = await safeFetch(`${API_BASE}/social/crews/invite`, {
-        method: "POST",
-        headers: getHeaders(true),
-        body: JSON.stringify({ crew_id: crewId, user_id: userId }),
-      });
-      return handleResponse(res);
-    },
     acceptJoinRequest: async (crewId: string | number, userId: string | number): Promise<void> => {
       if (isSupabaseConfigured) return supabaseService.social.acceptJoinRequest(crewId as string, userId as string);
       const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/accept`, {
@@ -559,41 +540,6 @@ export const api = {
         headers: getHeaders(),
       });
       return handleResponse(res);
-    },
-    crewDuels: {
-      getActive: async (crewId: string | number): Promise<any> => {
-        if (isSupabaseConfigured) return supabaseService.social.crewDuels.getActive(crewId);
-        const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/duels/active`, { headers: getHeaders() });
-        return handleResponse(res);
-      },
-      getInvitations: async (crewId: string | number): Promise<any[]> => {
-        if (isSupabaseConfigured) return supabaseService.social.crewDuels.getInvitations(crewId);
-        const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/duels/invitations`, { headers: getHeaders() });
-        return handleResponse(res);
-      },
-      getHistory: async (crewId: string | number): Promise<any[]> => {
-        if (isSupabaseConfigured) return supabaseService.social.crewDuels.getHistory(crewId);
-        const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/duels/history`, { headers: getHeaders() });
-        return handleResponse(res);
-      },
-      sendChallenge: async (receiverCrewId: string | number): Promise<void> => {
-        if (isSupabaseConfigured) return supabaseService.social.crewDuels.sendChallenge(receiverCrewId);
-        const res = await safeFetch(`${API_BASE}/social/crews/duels/challenge`, {
-          method: "POST",
-          headers: getHeaders(true),
-          body: JSON.stringify({ receiver_crew_id: receiverCrewId }),
-        });
-        return handleResponse(res);
-      },
-      respond: async (id: string | number, status: 'active' | 'rejected'): Promise<void> => {
-        if (isSupabaseConfigured) return supabaseService.social.crewDuels.respond(id, status);
-        const res = await safeFetch(`${API_BASE}/social/crews/duels/respond`, {
-          method: "POST",
-          headers: getHeaders(true),
-          body: JSON.stringify({ id, status }),
-        });
-        return handleResponse(res);
-      }
     },
     getCrewChat: async (crewId: string | number): Promise<any[]> => {
       if (isSupabaseConfigured) return supabaseService.social.getCrewChat(crewId);

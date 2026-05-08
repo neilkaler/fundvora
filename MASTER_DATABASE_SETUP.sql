@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS public.users (
 
 -- 2. USER_STATS TABLE
 CREATE TABLE IF NOT EXISTS public.user_stats (
-  user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id UUID PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
   streak_days INTEGER DEFAULT 0,
   xp INTEGER DEFAULT 0,
   current_avatar TEXT DEFAULT '🦁',
@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS public.user_stats (
 -- 3. TRANSACTIONS TABLE
 CREATE TABLE IF NOT EXISTS public.transactions (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
   type TEXT NOT NULL, -- income, expense
   amount DECIMAL(12,2) NOT NULL,
   category TEXT NOT NULL,
@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS public.transactions (
 -- 4. GOALS TABLE
 CREATE TABLE IF NOT EXISTS public.goals (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   target_amount DECIMAL(12,2) NOT NULL,
   current_amount DECIMAL(12,2) DEFAULT 0,
@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS public.goals (
 -- 5. BADGES TABLE (CRITICAL FIX)
 CREATE TABLE IF NOT EXISTS public.badges (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
   item_id TEXT NOT NULL,
   title TEXT NOT NULL,
   description TEXT,
@@ -84,7 +84,7 @@ CREATE TABLE IF NOT EXISTS public.badges (
 -- 6. ALERTS TABLE
 CREATE TABLE IF NOT EXISTS public.alerts (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
   type TEXT NOT NULL,
   threshold DECIMAL(12,2),
   category TEXT,
@@ -101,7 +101,7 @@ CREATE TABLE IF NOT EXISTS public.crews (
   motto TEXT,
   banner_url TEXT,
   badge_url TEXT,
-  founder_id UUID REFERENCES auth.users(id),
+  founder_id UUID REFERENCES public.users(id),
   rank TEXT DEFAULT 'Bronze',
   xp INTEGER DEFAULT 0,
   streak INTEGER DEFAULT 0,
@@ -113,7 +113,7 @@ CREATE TABLE IF NOT EXISTS public.crews (
 CREATE TABLE IF NOT EXISTS public.crew_members (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   crew_id BIGINT REFERENCES public.crews(id) ON DELETE CASCADE,
-  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
   role TEXT DEFAULT 'Member', -- President, Vice President, Executive, Member
   status TEXT DEFAULT 'pending', -- pending, accepted
   joined_at TIMESTAMPTZ DEFAULT now(),
@@ -151,8 +151,8 @@ CREATE TABLE IF NOT EXISTS public.crew_duels (
 CREATE TABLE IF NOT EXISTS public.crew_invitations (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     crew_id BIGINT REFERENCES public.crews(id) ON DELETE CASCADE,
-    user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
-    inviter_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
+    inviter_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
     status TEXT DEFAULT 'pending',
     created_at TIMESTAMPTZ DEFAULT now(),
     UNIQUE(crew_id, user_id)
@@ -161,8 +161,8 @@ CREATE TABLE IF NOT EXISTS public.crew_invitations (
 -- 12. USER_RELATIONSHIPS TABLE
 CREATE TABLE IF NOT EXISTS public.user_relationships (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
-    friend_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
+    friend_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
     status TEXT DEFAULT 'accepted',
     created_at TIMESTAMPTZ DEFAULT now(),
     UNIQUE(user_id, friend_id)
@@ -332,8 +332,8 @@ CREATE POLICY "Users can manage their own relationships" ON public.user_relation
 -- 11. REFERRALS TABLE
 CREATE TABLE IF NOT EXISTS public.referrals (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  referrer_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
-  invitee_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  referrer_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
+  invitee_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
   rewarded BOOLEAN DEFAULT false,
   reward_amount INTEGER DEFAULT 200,
   created_at TIMESTAMPTZ DEFAULT now()
@@ -342,7 +342,7 @@ CREATE TABLE IF NOT EXISTS public.referrals (
 -- 12. SAVINGS_VAULTS TABLE
 CREATE TABLE IF NOT EXISTS public.savings_vaults (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  creator_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  creator_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   description TEXT,
   target_amount DECIMAL(12,2) NOT NULL,
@@ -353,7 +353,7 @@ CREATE TABLE IF NOT EXISTS public.savings_vaults (
 -- 13. USER_INVENTORY TABLE
 CREATE TABLE IF NOT EXISTS public.user_inventory (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
   item_id UUID, -- References shop_items.id if using uuid, or TEXT if using names
   item_name TEXT NOT NULL,
   item_type TEXT NOT NULL,
@@ -378,7 +378,7 @@ CREATE TABLE IF NOT EXISTS public.shop_items (
 CREATE TABLE IF NOT EXISTS public.crew_feed (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   crew_id BIGINT REFERENCES public.crews(id) ON DELETE CASCADE,
-  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
   action TEXT NOT NULL,
   created_at TIMESTAMPTZ DEFAULT now()
 );
@@ -387,7 +387,7 @@ CREATE TABLE IF NOT EXISTS public.crew_feed (
 CREATE TABLE IF NOT EXISTS public.crew_chat (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   crew_id BIGINT REFERENCES public.crews(id) ON DELETE CASCADE,
-  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
   username TEXT NOT NULL,
   message TEXT NOT NULL,
   created_at TIMESTAMPTZ DEFAULT now()

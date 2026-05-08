@@ -36,7 +36,7 @@ interface ProfileProps {
 export default function Profile({ user, userStats, onRefresh, onLogout, onNavigate }: ProfileProps) {
   const [activeModal, setActiveModal] = useState<string | null>(null);
 
-  const isSupabaseConfigured = !!(import.meta as any).env?.VITE_SUPABASE_URL && !!(import.meta as any).env?.VITE_SUPABASE_ANON_KEY;
+  const isSupabaseConfigured = !!import.meta.env?.VITE_SUPABASE_URL && !!import.meta.env?.VITE_SUPABASE_ANON_KEY;
 
   const settingsItems = [
     { id: 'personal', icon: User, label: "Personal Information", value: "Manage your details", group: 'Account' },

@@ -5,8 +5,8 @@
 CREATE TABLE IF NOT EXISTS public.crew_invitations (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     crew_id BIGINT REFERENCES public.crews(id) ON DELETE CASCADE,
-    user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
-    inviter_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
+    inviter_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
     status TEXT DEFAULT 'pending', -- 'pending', 'accepted', 'rejected'
     created_at TIMESTAMPTZ DEFAULT now(),
     UNIQUE(crew_id, user_id)
@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS public.crew_invitations (
 -- 2. WEEKLY_CHALLENGE_COMPLETIONS TABLE
 CREATE TABLE IF NOT EXISTS public.weekly_challenge_completions (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
     challenge_id INTEGER NOT NULL,
     week_number INTEGER NOT NULL,
     year INTEGER NOT NULL,

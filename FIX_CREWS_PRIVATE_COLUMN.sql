@@ -60,8 +60,8 @@ END $$;
 -- 3. Fix user_relationships if it doesn't exist (referenced in some logic)
 CREATE TABLE IF NOT EXISTS public.user_relationships (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
-    friend_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
+    friend_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
     status TEXT DEFAULT 'accepted',
     created_at TIMESTAMPTZ DEFAULT now(),
     UNIQUE(user_id, friend_id)
@@ -71,8 +71,8 @@ CREATE TABLE IF NOT EXISTS public.user_relationships (
 CREATE TABLE IF NOT EXISTS public.crew_invitations (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     crew_id BIGINT REFERENCES public.crews(id) ON DELETE CASCADE,
-    user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
-    inviter_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
+    inviter_id UUID REFERENCES public.users(id) ON DELETE CASCADE,
     status TEXT DEFAULT 'pending',
     created_at TIMESTAMPTZ DEFAULT now(),
     UNIQUE(crew_id, user_id)

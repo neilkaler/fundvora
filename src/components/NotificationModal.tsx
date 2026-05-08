@@ -24,8 +24,8 @@ import { toast } from 'sonner';
 
 interface NotificationItem {
   id: string | number;
-  type: 'friend_request' | 'challenge' | 'crew_invite' | 'alert' | 'update';
-  category: 'social' | 'duels' | 'crew' | 'system';
+  type: 'friend_request' | 'challenge' | 'alert' | 'update';
+  category: 'social' | 'duels' | 'system';
   title: string;
   message: string;
   timestamp: string;
@@ -50,7 +50,7 @@ export default function NotificationModal({ isOpen, onClose, userEmail }: Notifi
   });
   const [loading, setLoading] = useState(notifications.length === 0);
   const [refreshing, setRefreshing] = useState(false);
-  const [activeCategory, setActiveCategory] = useState<'all' | 'social' | 'duels' | 'crew' | 'system'>('all');
+  const [activeCategory, setActiveCategory] = useState<'all' | 'social' | 'duels' | 'system'>('all');
   const [showAdminForm, setShowAdminForm] = useState(false);
   const [adminData, setAdminData] = useState({
     title: '',
@@ -97,10 +97,9 @@ export default function NotificationModal({ isOpen, onClose, userEmail }: Notifi
     else setRefreshing(true);
 
     try {
-      const [requests, challenges, invites, alerts, customNotifications] = await Promise.all([
+      const [requests, challenges, alerts, customNotifications] = await Promise.all([
         api.social.getRequests(),
         api.challenges.list(),
-        api.social.getCrewInvites(),
         api.alerts.list(),
         api.notifications.list()
       ]);
@@ -124,7 +123,6 @@ export default function NotificationModal({ isOpen, onClose, userEmail }: Notifi
       // Deduplication sets
       const existingRequestIds = new Set(customNotifications.filter((n: any) => n.type === 'friend_request').map((n: any) => n.data?.id));
       const existingChallengeIds = new Set(customNotifications.filter((n: any) => n.type === 'challenge').map((n: any) => n.data?.challenge_id));
-      const existingInviteIds = new Set(customNotifications.filter((n: any) => n.type === 'crew_invite').map((n: any) => n.data?.id));
 
       // Friend Requests (Backfill for old requests without notifications)
       requests.forEach((req: FriendRequest) => {
@@ -153,22 +151,6 @@ export default function NotificationModal({ isOpen, onClose, userEmail }: Notifi
             message: `${challenge.sender?.username || 'A friend'} challenged you to a ${challenge.type.replace('_', ' ')}!`,
             timestamp: challenge.created_at,
             data: challenge,
-            isRead: false
-          });
-        }
-      });
-
-      // Crew Invites (Backfill)
-      invites.forEach((invite: any) => {
-        if (invite.status === 'pending' && !existingInviteIds.has(invite.id)) {
-          formatted.push({
-            id: `invite-${invite.id}`,
-            type: 'crew_invite',
-            category: 'crew',
-            title: 'Crew Invitation',
-            message: `You've been invited to join ${invite.crews?.name || 'a crew'}.`,
-            timestamp: invite.created_at,
-            data: invite,
             isRead: false
           });
         }
@@ -252,10 +234,6 @@ export default function NotificationModal({ isOpen, onClose, userEmail }: Notifi
       if (notification.type === 'friend_request') {
         await api.social.respondToRequest(dataId, action === 'accept' ? 'accepted' : 'rejected');
         toast.success(action === 'accept' ? 'Friend request accepted!' : 'Friend request rejected');
-      } else if (notification.type === 'crew_invite') {
-        // For crew invites, we need the membership record ID (data.id)
-        await api.social.respondToCrewInvite(dataId, action === 'accept' ? 'accepted' : 'rejected');
-        toast.success(action === 'accept' ? 'Joined crew!' : 'Invitation declined');
       } else if (notification.type === 'alert') {
         if (action === 'delete') await api.alerts.delete(dataId);
         toast.success('Notification cleared');
@@ -272,7 +250,6 @@ export default function NotificationModal({ isOpen, onClose, userEmail }: Notifi
       const isPersistent = typeof notification.id === 'string' && 
                           !notification.id.startsWith('req-') && 
                           !notification.id.startsWith('challenge-') && 
-                          !notification.id.startsWith('invite-') && 
                           !notification.id.startsWith('alert-') &&
                           !notification.id.startsWith('system-');
 
@@ -296,7 +273,6 @@ export default function NotificationModal({ isOpen, onClose, userEmail }: Notifi
     switch (type) {
       case 'friend_request': return <UserPlus size={20} className="text-blue-400" />;
       case 'challenge': return <Swords size={20} className="text-gold" />;
-      case 'crew_invite': return <Users size={20} className="text-purple-400" />;
       case 'alert': return <AlertCircle size={20} className="text-red-400" />;
       case 'update': return <Megaphone size={20} className="text-emerald-400" />;
       default: return <Bell size={20} className="text-gold" />;
@@ -542,25 +518,6 @@ export default function NotificationModal({ isOpen, onClose, userEmail }: Notifi
                             </>
                           )}
                           
-                          {notif.type === 'crew_invite' && (
-                            <>
-                              <button 
-                                onClick={() => handleAction(notif, 'accept')}
-                                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-500 text-white text-xs font-bold hover:opacity-90 transition-all"
-                              >
-                                <Check size={14} />
-                                Join Crew
-                              </button>
-                              <button 
-                                onClick={() => handleAction(notif, 'reject')}
-                                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 text-muted-text text-xs font-bold hover:bg-red-500/10 hover:text-red-400 transition-all"
-                              >
-                                <X size={14} />
-                                Decline
-                              </button>
-                            </>
-                          )}
-
                           {notif.type === 'challenge' && (
                             <button 
                               onClick={() => toast.info('Go to Social page to respond to challenges')}
@@ -618,16 +575,6 @@ export default function NotificationModal({ isOpen, onClose, userEmail }: Notifi
                   <Swords size={14} className="text-gold" />
                 </div>
                 <p className="text-[10px] font-bold text-muted-text uppercase tracking-wider">Duels</p>
-              </button>
-
-              <button 
-                onClick={() => setActiveCategory('crew')}
-                className={`flex items-center gap-3 p-3 rounded-2xl transition-all ${activeCategory === 'crew' ? 'bg-purple-400/10 ring-1 ring-purple-400/20' : 'hover:bg-white/5'}`}
-              >
-                <div className="w-8 h-8 rounded-xl bg-purple-400/10 flex items-center justify-center">
-                  <Users size={14} className="text-purple-400" />
-                </div>
-                <p className="text-[10px] font-bold text-muted-text uppercase tracking-wider">Crew</p>
               </button>
             </div>
           </motion.div>

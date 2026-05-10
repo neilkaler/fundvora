@@ -1,7 +1,8 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Trophy, Users, Target, ArrowRight, Share2, Swords, UserPlus, Gift, Check, X, Shield, History, TrendingUp, Flame, Zap, Layout, Sparkles, Loader2, Search } from 'lucide-react';
+import { Trophy, Users, Target, ArrowRight, Share2, Swords, UserPlus, Gift, Check, X, Shield, History, TrendingUp, Flame, Zap, Layout, Sparkles, Loader2, Search, Star, Coins } from 'lucide-react';
 import { User, UserStats, FriendRequest, Challenge } from '../../types';
+import { SocialChallenge } from '../../constants/socialChallenges';
 import UserAvatar from './UserAvatar';
 import { FriendItem } from './FriendItem';
 import { WeeklyRecapCard } from './WeeklyRecapCard';
@@ -30,7 +31,16 @@ interface SocialOverviewProps {
   onStartDuel: (id: string | number) => void;
   onCancelChallenge: (id: string | number) => void;
   onSwitchView: (view: 'overview' | 'crews' | 'crew_hub' | 'leaderboard') => void;
+  onViewDuelResult?: (challenge: Challenge) => void;
   actionLoading: Record<string, boolean>;
+  
+  // Weekly Challenge Props
+  currentWeeklyChallenge: SocialChallenge | null;
+  isWeeklyChallengeCompleted: boolean;
+  isClaimingXP: boolean;
+  onClaimXP: () => void;
+  checkChallengeCondition: () => boolean;
+
   // New Search Props
   searchQuery: string;
   onSearchQueryChange: (query: string) => void;
@@ -59,7 +69,13 @@ export const SocialOverview = React.memo(({
   onStartDuel,
   onCancelChallenge,
   onSwitchView,
+  onViewDuelResult,
   actionLoading,
+  currentWeeklyChallenge,
+  isWeeklyChallengeCompleted,
+  isClaimingXP,
+  onClaimXP,
+  checkChallengeCondition,
   searchQuery,
   onSearchQueryChange,
   onSearch,
@@ -178,14 +194,210 @@ export const SocialOverview = React.memo(({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Main Content Area */}
-        <div className="lg:col-span-8 space-y-8">
-          {/* Find Friends (Discovery Included) - MOVED HERE */}
+        <div className="lg:col-span-8 space-y-10">
+          {/* Active Duels & Weekly Challenge Row */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            {/* Active Duels */}
+            <section className="glass rounded-[2rem] p-8 border border-white/10 shadow-xl flex flex-col relative group overflow-hidden">
+               <div className="absolute inset-0 bg-gradient-to-br from-gold/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
+               <div className="flex items-center justify-between mb-6 relative z-10">
+                 <h3 className="text-xl font-display font-bold text-main-text flex items-center gap-3">
+                   <Swords size={20} className="text-gold" />
+                   Active Duels
+                 </h3>
+                 <span className="px-3 py-1 bg-gold/10 text-gold rounded-xl text-[10px] font-black uppercase tracking-widest border border-gold/20">
+                   {activeAndPendingChallenges.length}
+                 </span>
+               </div>
+
+               <div className="space-y-4 relative z-10 flex-1">
+                 {activeAndPendingChallenges.length > 0 ? (
+                   activeAndPendingChallenges.map((challenge, idx) => {
+                     const isSender = String(challenge.sender_id) === String(user.id);
+                     const isIncoming = !isSender && challenge.status === 'pending';
+                     const opponent = isSender ? challenge.receiver : challenge.sender;
+                     const myScore = isSender ? challenge.sender_score : challenge.receiver_score;
+                     const hasFinishedPart = myScore !== null && myScore !== undefined;
+
+                     return (
+                       <motion.div 
+                         key={challenge.id}
+                         initial={{ opacity: 0, x: -10 }}
+                         animate={{ opacity: 1, x: 0 }}
+                         transition={{ delay: idx * 0.1 }}
+                         className="p-4 bg-white/5 rounded-2xl border border-white/5 flex flex-col gap-4 group/duel hover:border-gold/30 transition-all"
+                       >
+                         <div className="flex items-center justify-between">
+                           <div className="flex items-center gap-3">
+                             <UserAvatar user={opponent || {}} size="sm" />
+                             <div className="min-w-0">
+                               <p className="text-sm font-bold text-main-text truncate">
+                                 {opponent?.display_name || opponent?.username || 'Opponent'}
+                               </p>
+                               <p className="text-[10px] text-muted-text uppercase tracking-widest font-black opacity-60">
+                                 {challenge.type?.replace('_', ' ') || 'Quiz'}
+                               </p>
+                             </div>
+                           </div>
+                         </div>
+
+                         <div className="flex gap-2">
+                           {challenge.status === 'active' || (challenge.status === 'pending' && !isIncoming) ? (
+                             <div className="flex-1">
+                               {hasFinishedPart ? (
+                                 <div className="w-full py-2.5 bg-white/5 border border-white/10 rounded-xl text-[10px] font-black text-center text-gold uppercase tracking-widest">
+                                   Waiting...
+                                 </div>
+                               ) : (
+                                 <button 
+                                   onClick={() => onStartDuel(String(challenge.id))}
+                                   className="w-full py-2.5 bg-gold text-navy-900 text-[10px] font-black rounded-xl hover:scale-[1.02] active:scale-95 transition-all uppercase tracking-widest shadow-lg shadow-gold/20"
+                                 >
+                                   Resume Duel
+                                 </button>
+                               )}
+                             </div>
+                           ) : (
+                             <button 
+                               onClick={() => onStartDuel(String(challenge.id))}
+                               className="flex-1 py-2.5 rounded-xl bg-gold text-navy-900 text-[10px] font-black uppercase tracking-widest hover:scale-[1.02] active:scale-95 transition-all shadow-lg shadow-gold/20"
+                             >
+                               Accept Duel
+                             </button>
+                           )}
+                           
+                           <button 
+                             onClick={() => isIncoming ? onRespondToRequest(challenge.id, 'rejected') : onCancelChallenge(challenge.id)}
+                             disabled={actionLoading[challenge.id]}
+                             className="p-2.5 rounded-xl bg-white/5 text-muted-text hover:text-red-400 hover:bg-red-400/10 transition-all border border-white/10 disabled:opacity-50"
+                           >
+                             <X size={16} />
+                           </button>
+                         </div>
+                       </motion.div>
+                     );
+                   })
+                 ) : (
+                   <div className="h-full flex flex-col items-center justify-center p-8 border border-dashed border-white/10 rounded-3xl bg-white/5 opacity-60">
+                     <p className="text-xs font-bold text-muted-text italic">No active duels found.</p>
+                   </div>
+                 )}
+               </div>
+            </section>
+
+            {/* Weekly Social Challenge */}
+            <section className="glass-gold rounded-[2rem] p-8 relative overflow-hidden border-2 border-gold/30 shadow-2xl group flex flex-col">
+              <div className="absolute -top-10 -right-10 w-48 h-48 bg-gold/10 rounded-full blur-3xl group-hover:bg-gold/20 transition-all" />
+              <div className="flex items-center gap-4 mb-8">
+                <div className="p-3 bg-gold/20 rounded-2xl text-gold shadow-inner">
+                  <Star size={24} className="fill-gold" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-black text-gold uppercase tracking-[0.3em] mb-1">Weekly Challenge</h3>
+                  <div className="h-0.5 w-12 bg-gold/30" />
+                </div>
+              </div>
+
+              {currentWeeklyChallenge ? (
+                <div className="space-y-6 relative z-10 flex-1 flex flex-col justify-between">
+                  <div>
+                    <h4 className="text-2xl font-display font-bold text-main-text mb-2">{currentWeeklyChallenge.title}</h4>
+                    <p className="text-sm text-muted-text leading-relaxed font-medium opacity-80">{currentWeeklyChallenge.description}</p>
+                  </div>
+                  
+                  <div className="pt-6">
+                    {isWeeklyChallengeCompleted ? (
+                      <div className="w-full py-4 rounded-2xl bg-emerald-500/20 text-emerald-400 font-bold text-sm flex items-center justify-center gap-3 border border-emerald-500/30 shadow-inner">
+                        <div className="w-6 h-6 rounded-full bg-emerald-500 text-navy-900 flex items-center justify-center">
+                          <Check size={14} strokeWidth={4} />
+                        </div>
+                        <span className="uppercase tracking-widest text-xs font-black">Reward Claimed</span>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={onClaimXP}
+                        disabled={isClaimingXP}
+                        className={cn(
+                          "w-full py-4 rounded-2xl font-bold text-sm transition-all shadow-xl flex items-center justify-center gap-3 disabled:opacity-50 active:scale-95",
+                          checkChallengeCondition() ? "bg-emerald-500 text-white shadow-emerald-500/20" : "bg-gold text-navy-900 shadow-gold/20"
+                        )}
+                      >
+                        {isClaimingXP ? <Loader2 className="animate-spin" size={20} /> : <Coins size={20} />}
+                        <span className="uppercase tracking-widest text-xs font-black">
+                          Claim {currentWeeklyChallenge.xpReward} XP
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="h-full flex flex-col items-center justify-center p-8 text-center opacity-60">
+                   <Sparkles size={32} className="text-gold/30 mb-4" />
+                   <p className="text-xs font-bold text-muted-text">Coming soon...</p>
+                </div>
+              )}
+            </section>
+          </div>
+
+          {/* Recent Duel Activity */}
           <section className="glass rounded-[2rem] p-8 border border-white/10 shadow-xl overflow-hidden relative group">
             <div className="absolute inset-0 bg-gradient-to-br from-gold/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
+            <div className="flex items-center justify-between mb-8 relative z-10">
+              <h3 className="text-2xl font-display font-bold text-main-text flex items-center gap-3">
+                <History size={24} className="text-gold" />
+                Recent Duel Activity
+              </h3>
+              <button 
+                onClick={() => onSwitchView('leaderboard')}
+                className="text-[10px] font-bold text-muted-text hover:text-gold transition-colors flex items-center gap-1 uppercase tracking-widest"
+              >
+                View Leaderboard <ArrowRight size={10} />
+              </button>
+            </div>
+            
+            <div className="relative z-10">
+              {completedChallenges.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {completedChallenges.map(challenge => {
+                    const isWinner = String(challenge.winner_id) === String(user.id);
+                    const opponent = String(challenge.sender_id) === String(user.id) ? challenge.receiver : challenge.sender;
+                    return (
+                      <div key={challenge.id} className="p-4 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-between group/item hover:bg-white/10 transition-all">
+                        <div className="flex items-center gap-3">
+                          <UserAvatar user={opponent || {}} size="sm" />
+                          <div>
+                            <p className="text-xs font-bold text-main-text truncate max-w-[100px]">{opponent?.display_name || opponent?.username || 'Legend'}</p>
+                            <div className="flex items-center gap-1.5">
+                              <div className={cn("w-1 h-1 rounded-full", isWinner ? "bg-emerald-400" : "bg-red-400")} />
+                              <p className={`text-[8px] font-black uppercase tracking-widest ${isWinner ? 'text-emerald-400' : 'text-red-400'}`}>
+                                {isWinner ? 'Victory' : 'Defeat'}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-sm font-display font-black text-main-text">{challenge.sender_score} - {challenge.receiver_score}</p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="p-12 border border-dashed border-white/10 rounded-[2rem] bg-white/5 text-center">
+                  <Swords size={32} className="mx-auto text-muted-text/20 mb-4" />
+                  <p className="text-xs font-medium text-muted-text italic">No duel history yet. Challenges friends to start your journey!</p>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Find Friends & Discovery */}
+          <section className="glass rounded-[2rem] p-8 border border-white/10 shadow-xl overflow-hidden relative group">
+            <div className="absolute inset-0 bg-gradient-to-br from-blue-500/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
             <div className="flex items-center justify-between gap-4 mb-8 relative z-10">
               <h3 className="text-2xl font-display font-bold text-main-text flex items-center gap-3">
                 <Search size={24} className="text-blue-400" />
-                Find Friends
+                Community Search
               </h3>
               <div className="relative max-w-sm flex-1">
                 <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={16} />
@@ -194,8 +406,8 @@ export const SocialOverview = React.memo(({
                   value={searchQuery}
                   onChange={(e) => onSearchQueryChange(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && onSearch()}
-                  placeholder="Search by username..."
-                  className="w-full bg-white/5 border border-white/10 rounded-2xl py-3 pl-12 pr-4 text-sm text-main-text focus:ring-2 focus:ring-gold/30 focus:border-gold/30 transition-all outline-none"
+                  placeholder="Find players..."
+                  className="w-full bg-white/10 border border-white/10 rounded-2xl py-3 pl-12 pr-4 text-sm text-main-text focus:ring-2 focus:ring-gold/30 focus:border-gold/30 transition-all outline-none"
                 />
                 {searching && (
                   <div className="absolute right-4 top-1/2 -translate-y-1/2">
@@ -206,7 +418,6 @@ export const SocialOverview = React.memo(({
             </div>
             
             <div className="space-y-8 relative z-10">
-              {/* Search Results */}
               <AnimatePresence>
                 {searchQuery && (
                   <motion.div 
@@ -215,9 +426,13 @@ export const SocialOverview = React.memo(({
                     exit={{ opacity: 0, y: -10 }}
                     className="space-y-4"
                   >
-                    <p className="text-[10px] font-black text-muted-text uppercase tracking-widest opacity-60">Search Results</p>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {searchResults.length > 0 ? searchResults.slice(0, 6).map(sUser => (
+                    <div className="flex items-center gap-2 mb-2">
+                       <div className="flex-1 h-px bg-white/5" />
+                       <p className="text-[10px] font-black text-muted-text uppercase tracking-widest opacity-60">Results</p>
+                       <div className="flex-1 h-px bg-white/5" />
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                      {searchResults.length > 0 ? searchResults.slice(0, 12).map(sUser => (
                         <div key={sUser.id} className="flex items-center justify-between p-4 bg-white/10 rounded-2xl border border-white/20 transition-all hover:bg-white/15">
                           <div className="flex items-center gap-3">
                             <UserAvatar user={sUser} size="sm" />
@@ -238,72 +453,8 @@ export const SocialOverview = React.memo(({
                   </motion.div>
                 )}
               </AnimatePresence>
-
-              {/* Suggested Users */}
-              {suggestedUsers.length > 0 && (
-                <div className="space-y-4">
-                  <p className="text-[10px] font-black text-muted-text uppercase tracking-widest opacity-60">Suggested for you</p>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {suggestedUsers.slice(0, 6).map(sUser => (
-                      <div key={sUser.id} className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/10 group/item hover:border-gold/30 hover:bg-white/10 transition-all">
-                        <div className="flex items-center gap-3 overflow-hidden">
-                          <UserAvatar user={sUser} size="sm" />
-                          <div className="min-w-0">
-                            <p className="text-sm font-bold text-main-text leading-tight truncate">{sUser.display_name || sUser.username}</p>
-                          </div>
-                        </div>
-                        <button 
-                          onClick={() => onAddFriend(sUser.id)}
-                          disabled={actionLoading[sUser.id]}
-                          className="p-2.5 bg-gold/10 text-gold hover:bg-gold hover:text-navy-900 rounded-xl transition-all flex-shrink-0 disabled:opacity-50"
-                        >
-                          {actionLoading[sUser.id] ? <Loader2 size={14} className="animate-spin" /> : <UserPlus size={16} />}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           </section>
-
-          {/* Recently Completed Section */}
-          {completedChallenges.length > 0 && (
-            <section>
-              <h3 className="text-2xl font-display font-bold text-main-text mb-6 flex items-center gap-3">
-                <History className="text-blue-400" size={24} />
-                Recent History
-              </h3>
-              <div className="space-y-3">
-                {completedChallenges.map(challenge => {
-                  const isWinner = String(challenge.winner_id) === String(user.id);
-                  const opponent = String(challenge.sender_id) === String(user.id) ? challenge.receiver : challenge.sender;
-                  return (
-                    <div key={challenge.id} className="p-4 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-between group hover:border-white/20 transition-all">
-                      <div className="flex items-center gap-4">
-                        <UserAvatar user={opponent || {}} size="sm" />
-                        <div>
-                          <p className="text-main-text font-bold">{opponent?.display_name || opponent?.username || 'Friend'}</p>
-                          <p className={`text-[10px] font-black uppercase tracking-widest ${isWinner ? 'text-emerald-400' : 'text-red-400'}`}>
-                            {isWinner ? 'Victory' : 'Defeat'}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="text-right flex items-center gap-6">
-                        <div className="text-right">
-                          <p className="text-xl font-display font-black text-main-text leading-none">{challenge.sender_score} - {challenge.receiver_score}</p>
-                          <p className="text-[8px] text-muted-text uppercase font-black tracking-widest mt-1">
-                            {new Date(challenge.completed_at || '').toLocaleDateString()}
-                          </p>
-                        </div>
-                        <ArrowRight size={16} className="text-muted-text group-hover:translate-x-1 transition-transform" />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
         </div>
 
         {/* Sidebar Space */}
@@ -356,6 +507,8 @@ export const SocialOverview = React.memo(({
           </section>
         </div>
       </div>
+
+      {/* Duel History Section has been moved up to replaceSuggested Users */}
     </div>
   );
 });

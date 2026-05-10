@@ -24,13 +24,7 @@ import { CrewHubView } from '../components/Social/CrewHubView';
 import { LeaderboardView } from '../components/Social/LeaderboardView';
 import { SocialSidebar } from '../components/Social/SocialSidebar';
 import { supabaseService } from '../services/supabaseService';
-import { SocialModals } from '../components/Social/SocialModals';
-
-const CREW_ICONS = ['🛡️', '⚔️', '💰', '⚡', '🧠', '👑', '🪙', '🌕', '🔥', '🔒', '💎', '🧱', '🌐', '♾️'];
-const CREW_COLORS = [
-  "bg-blue-500", "bg-red-500", "bg-green-500", "bg-purple-500",
-  "bg-indigo-500", "bg-slate-500", "bg-black", "bg-white"
-];
+import { SocialModals, CREW_ICONS, CREW_COLORS } from '../components/Social/SocialModals';
 
 export default function SocialPage({ user, userStats, onRefresh, transactions = [] }: { user: User, userStats: UserStats | null, onRefresh: () => void, transactions?: Transaction[] }) {
   const [friends, setFriends] = useState<User[]>([]);
@@ -357,7 +351,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       setShowEditCrewModal(false);
       await fetchStaticSocialData();
     } catch (err: any) {
-      toast.error(err.message);
+      toastFriendlyError(err);
     } finally {
       setCreatingCrew(false);
     }
@@ -499,7 +493,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       // Also fetch static data to update the XP balance in the UI immediately
       fetchStaticSocialData();
     } catch (err: any) {
-      toast.error(err.message);
+      toastFriendlyError(err);
     } finally {
       setIsClaimingXP(false);
     }
@@ -918,7 +912,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         setSearchResults(prev => [targetUser, ...prev]);
         setSentRequests(prev => prev.filter(r => r.receiver_id !== userId));
       }
-      toast.error(err.message);
+      toastFriendlyError(err);
     } finally {
       setActionLoading(prev => ({ ...prev, [userId]: false }));
     }
@@ -948,7 +942,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
           setFriends(prev => prev.filter(f => f.id !== requestToRespond.sender_id));
         }
       }
-      toast.error(err.message);
+      toastFriendlyError(err);
     } finally {
       setActionLoading(prev => ({ ...prev, [requestId]: false }));
     }
@@ -971,7 +965,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       if (requestToCancel) {
         setSentRequests(prev => [requestToCancel, ...prev]);
       }
-      toast.error(err.message);
+      toastFriendlyError(err);
     } finally {
       setActionLoading(prev => ({ ...prev, [requestId]: false }));
     }
@@ -982,7 +976,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       await api.challenges.delete(challengeId);
       fetchSocialData();
     } catch (err: any) {
-      toast.error(err.message);
+      toastFriendlyError(err);
     }
   };
 
@@ -1025,7 +1019,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       toast.success('Challenge sent!');
       fetchSocialData();
     } catch (err: any) {
-      toast.error('Failed to send challenge: ' + err.message);
+      toastFriendlyError(err, 'Failed to send challenge');
     } finally {
       setSearching(false);
     }
@@ -1112,9 +1106,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       fetchSocialData();
       onRefresh();
     } catch (err: any) {
-      toast.error('Failed to complete duel', {
-        description: err.message
-      });
+      toastFriendlyError(err, 'Failed to complete duel');
     } finally {
       setTauntSelector(null);
     }
@@ -1158,7 +1150,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       setCurrentView('crew_hub');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: any) {
-      toast.error(err.message);
+      toastFriendlyError(err);
     } finally {
       setJoinLoading(false);
     }
@@ -1188,7 +1180,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       await fetchStaticSocialData();
       onRefresh(); // Refresh user stats to show deducted XP
     } catch (err: any) {
-      toast.error(err.message, { id: 'crew-create' });
+      toastFriendlyError(err, 'Failed to form crew');
     } finally {
       setCreatingCrew(false);
     }
@@ -1307,7 +1299,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         }
       }, 100);
     } catch (err: any) {
-      toast.error(err.message);
+      toastFriendlyError(err);
     } finally {
       setSendingChat(false);
     }
@@ -1320,7 +1312,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       toast.success('Member accepted!');
       fetchCrewDetails(myCrew.id);
     } catch (err: any) {
-      toast.error(err.message);
+      toastFriendlyError(err);
     }
   };
 
@@ -1331,7 +1323,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       toast.success('Request declined.');
       fetchCrewDetails(myCrew.id);
     } catch (err: any) {
-      toast.error(err.message);
+      toastFriendlyError(err);
     }
   };
 
@@ -1391,130 +1383,145 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         </div>
       </div>
 
-      <div className="flex flex-col lg:flex-row gap-8 items-start px-4">
-        <div className="flex-1 w-full min-w-0 space-y-8">
-          {pendingChallenges.length > 0 && currentView !== 'overview' && (
-            <motion.div 
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              className="lg:hidden animate-in fade-in slide-in-from-top-4 mb-6"
+      <div className="px-4 space-y-8">
+        {pendingChallenges.length > 0 && currentView !== 'overview' && (
+          <motion.div 
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            className="lg:hidden animate-in fade-in slide-in-from-top-4 mb-6"
+          >
+            <button 
+              onClick={() => setCurrentView('overview')}
+              className="w-full flex items-center justify-between p-4 bg-gold rounded-2xl text-navy-900 font-bold border border-gold/20"
             >
-              <button 
-                onClick={() => setCurrentView('overview')}
-                className="w-full flex items-center justify-between p-4 bg-gold rounded-2xl text-navy-900 font-bold border border-gold/20"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="bg-navy-900/10 p-2 rounded-xl">
-                    <Swords size={20} />
-                  </div>
-                  <span className="text-sm">You have {pendingChallenges.length} pending duel {pendingChallenges.length === 1 ? 'request' : 'requests'}!</span>
+              <div className="flex items-center gap-3">
+                <div className="bg-navy-900/10 p-2 rounded-xl">
+                  <Swords size={20} />
                 </div>
-                <div className="bg-navy-900 text-white rounded-full w-6 h-6 flex items-center justify-center text-[10px]">
-                  {pendingChallenges.length}
-                </div>
-              </button>
-            </motion.div>
-          )}
+                <span className="text-sm">You have {pendingChallenges.length} pending duel {pendingChallenges.length === 1 ? 'request' : 'requests'}!</span>
+              </div>
+              <div className="bg-navy-900 text-white rounded-full w-6 h-6 flex items-center justify-center text-[10px]">
+                {pendingChallenges.length}
+              </div>
+            </button>
+          </motion.div>
+        )}
 
+        {/* Global Leaderboard - Full Width View */}
+        {currentView === 'leaderboard' && (
+          <div className="animate-in fade-in slide-in-from-bottom-4 w-full">
+            <LeaderboardView 
+              leaderboardData={leaderboardData}
+              loadingLeaderboard={loadingLeaderboard}
+              onRefresh={fetchGlobalLeaderboard}
+              onSelectUser={(u) => setSelectedUserProfile(u)}
+            />
+          </div>
+        )}
 
-      {currentView === 'crew_hub' && (
-        <CrewHubView 
-          user={user}
-          userStats={userStats}
-          myCrew={myCrew}
-          crews={crews}
-          crewChat={crewChat}
-          crewFeed={crewFeed}
-          loadingCrews={loadingCrews}
-          onRefresh={fetchSocialData}
-          onJoinCrew={handleJoinCrew}
-          onCreateCrew={() => setShowCrewModal(true)}
-          onEditCrew={() => setShowEditCrewModal(true)}
-          onLeaveCrew={() => setShowLeaveConfirm(true)}
-          onSendMessage={handleSendChat}
-          onMemberAction={(userId, action) => {
-            const member = myCrew?.members?.find((m: any) => m.user_id === userId);
-            if (member) {
-              setSelectedMemberForAction(member);
-              setShowMemberActionModal(true);
-            }
-          }}
-          onShowCrewDetails={(crew) => {
-            setSelectedCrewForDetails(crew);
-            setShowCrewDetailModal(true);
-          }}
-          onShowQuests={() => {}} 
-        />
-      )}
+        {/* Crew Hub - Full Width View */}
+        {currentView === 'crew_hub' && (
+          <div className="animate-in fade-in slide-in-from-bottom-4 w-full">
+            <CrewHubView 
+              user={user}
+              userStats={userStats}
+              myCrew={myCrew}
+              crews={crews}
+              crewChat={crewChat}
+              crewFeed={crewFeed}
+              loadingCrews={loadingCrews}
+              onRefresh={fetchSocialData}
+              onJoinCrew={handleJoinCrew}
+              onCreateCrew={() => setShowCrewModal(true)}
+              onEditCrew={() => setShowEditCrewModal(true)}
+              onLeaveCrew={() => setShowLeaveConfirm(true)}
+              onSendMessage={handleSendChat}
+              onMemberAction={(userId, action) => {
+                const member = myCrew?.members?.find((m: any) => m.user_id === userId);
+                if (member) {
+                  setSelectedMemberForAction(member);
+                  setShowMemberActionModal(true);
+                }
+              }}
+              onShowCrewDetails={(crew) => {
+                setSelectedCrewForDetails(crew);
+                setShowCrewDetailModal(true);
+              }}
+              onShowQuests={() => {}} 
+            />
+          </div>
+        )}
 
-      {currentView === 'leaderboard' && (
-        <LeaderboardView 
-          leaderboardData={leaderboardData}
-          loadingLeaderboard={loadingLeaderboard}
-          onRefresh={fetchGlobalLeaderboard}
-          onSelectUser={(u) => setSelectedUserProfile(u)}
-        />
-      )}
-        </div>
+        {/* Layout for views that use a Sidebar */}
+        {(currentView !== 'leaderboard' && currentView !== 'crew_hub' && currentView !== 'overview') && (
+          <div className="flex flex-col lg:flex-row gap-8 items-start">
+            <div className="flex-1 w-full min-w-0 space-y-8">
+              {/* Content for these views would go here if any */}
+            </div>
+            
+            <SocialSidebar 
+              user={user}
+              currentWeeklyChallenge={currentWeeklyChallenge}
+              isWeeklyChallengeCompleted={isWeeklyChallengeCompleted}
+              isClaimingXP={isClaimingXP}
+              onClaimXP={handleClaimWeeklyChallengeXP}
+              checkChallengeCondition={checkWeeklyChallengeCondition}
+              challenges={challenges}
+              requests={requests}
+              sentRequests={sentRequests}
+              actionLoading={actionLoading}
+              onRespondToRequest={respondToRequest}
+              onCancelRequest={cancelRequest}
+              onStartDuel={startDuel}
+              onCancelChallenge={cancelChallenge}
+              onViewDuelResult={setDuelResult}
+              onRefresh={fetchSocialData}
+              weeklyRecap={weeklyRecap}
+              onShowRecap={handleViewRecap}
+              onInviteFriends={() => setShowReferralModal(true)}
+            />
+          </div>
+        )}
 
-        {/* Persistent Social Sidebar */}
-        {currentView !== 'crew_hub' && currentView !== 'overview' && (
-          <SocialSidebar 
+        {/* Overview specific view remains separate for better control */}
+        {currentView === 'overview' && (
+          <SocialOverview 
             user={user}
+            userStats={userStats}
+            friends={friends}
+            requests={requests}
+            challenges={challenges}
+            myCrew={myCrew}
+            weeklyRecap={weeklyRecap}
+            suggestedUsers={suggestedUsers}
+            currency={currency}
+            referralCode={referralCode}
+            hasViewedRecap={hasViewedRecap}
+            onViewRecap={handleViewRecap}
+            onInvite={() => setShowReferralModal(true)}
+            onChallenge={(id, name) => setChallengeSelector({ friendId: id, friendName: name })}
+            onAddFriend={sendFriendRequest}
+            onRespondToRequest={respondToRequest}
+            onStartDuel={startDuel}
+            onCancelChallenge={cancelChallenge}
+            onSwitchView={(view) => setCurrentView(view)}
+            onViewDuelResult={setDuelResult}
+            actionLoading={actionLoading}
+            
             currentWeeklyChallenge={currentWeeklyChallenge}
             isWeeklyChallengeCompleted={isWeeklyChallengeCompleted}
             isClaimingXP={isClaimingXP}
             onClaimXP={handleClaimWeeklyChallengeXP}
             checkChallengeCondition={checkWeeklyChallengeCondition}
-            challenges={challenges}
-            requests={requests}
-            sentRequests={sentRequests}
-            actionLoading={actionLoading}
-            onRespondToRequest={respondToRequest}
-            onCancelRequest={cancelRequest}
-            onStartDuel={startDuel}
-            onCancelChallenge={cancelChallenge}
-            onViewDuelResult={setDuelResult}
-            onRefresh={fetchSocialData}
-            weeklyRecap={weeklyRecap}
-            onShowRecap={handleViewRecap}
-            onInviteFriends={() => setShowReferralModal(true)}
+
+            searchQuery={searchQuery}
+            onSearchQueryChange={(query) => setSearchQuery(query)}
+            onSearch={() => fetchSearchResults(searchQuery)}
+            searching={searching}
+            searchResults={searchResults}
           />
         )}
       </div>
-
-
-
-      {/* Social Hub Main Views */}
-      {currentView === 'overview' && (
-        <SocialOverview 
-          user={user}
-          userStats={userStats}
-          friends={friends}
-          requests={requests}
-          challenges={challenges}
-          myCrew={myCrew}
-          weeklyRecap={weeklyRecap}
-          suggestedUsers={suggestedUsers}
-          currency={currency}
-          referralCode={referralCode}
-          hasViewedRecap={hasViewedRecap}
-          onViewRecap={handleViewRecap}
-          onInvite={() => setShowReferralModal(true)}
-          onChallenge={(id, name) => setChallengeSelector({ friendId: id, friendName: name })}
-          onAddFriend={sendFriendRequest}
-          onRespondToRequest={respondToRequest}
-          onStartDuel={startDuel}
-          onCancelChallenge={cancelChallenge}
-          onSwitchView={(view) => setCurrentView(view)}
-          actionLoading={actionLoading}
-          searchQuery={searchQuery}
-          onSearchQueryChange={(query) => setSearchQuery(query)}
-          onSearch={() => fetchSearchResults(searchQuery)}
-          searching={searching}
-          searchResults={searchResults}
-        />
-      )}
 
       <SocialModals
         user={user}

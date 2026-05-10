@@ -345,7 +345,10 @@ export default function Layout({ children, user, userStats, onLogout, isPremium 
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.3, ease: "easeOut" }}
-            className="max-w-7xl mx-auto"
+            className={cn(
+              "mx-auto transition-all duration-500",
+              location.pathname.startsWith('/social') ? "max-w-[1800px]" : "max-w-7xl"
+            )}
           >
             {children}
           </motion.div>

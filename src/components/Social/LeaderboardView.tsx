@@ -21,9 +21,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div className="glass rounded-[3rem] overflow-hidden border border-white/10 shadow-2xl">
-        <div className="p-8 lg:p-12 border-b border-white/5 bg-gradient-to-r from-purple-500/10 via-transparent to-blue-500/10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="p-8 lg:p-12 border-b border-white/5 bg-gradient-to-r from-blue-500/10 via-transparent to-indigo-500/10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-center gap-6">
-            <div className="w-16 h-16 rounded-[1.5rem] bg-purple-500/20 flex items-center justify-center text-purple-400 rotate-12 shadow-lg shadow-purple-500/20">
+            <div className="w-16 h-16 rounded-[1.5rem] bg-blue-500/20 flex items-center justify-center text-blue-400 rotate-12 shadow-lg shadow-blue-500/20">
               <Medal size={32} />
             </div>
             <div>
@@ -48,7 +48,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         <div className="p-4 lg:p-8 bg-black/20">
           {loadingLeaderboard ? (
             <div className="flex flex-col items-center justify-center py-24 gap-4">
-              <Loader2 size={48} className="text-purple-500 animate-spin" />
+              <Loader2 size={48} className="text-blue-500 animate-spin" />
               <p className="text-muted-text font-bold">Summoning the Greats...</p>
             </div>
           ) : leaderboardData.length > 0 ? (

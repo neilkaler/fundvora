@@ -15,6 +15,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { toastFriendlyError } from '../utils/errorHandling';
 import { Goal, Transaction, UserStats } from '../types';
 import { format, differenceInDays } from 'date-fns';
 import { api } from '../services/api';
@@ -81,7 +82,7 @@ export default function Goals({ goals, transactions, userStats, onRefresh }: Goa
       await onRefresh();
     } catch (err: any) {
       console.error('Allocation error:', err);
-      toast.error('Failed to allocate funds: ' + err.message);
+      toastFriendlyError(err, 'Failed to allocate funds');
     } finally {
       setAllocatingId(null);
     }
@@ -122,7 +123,7 @@ export default function Goals({ goals, transactions, userStats, onRefresh }: Goa
       await onRefresh();
     } catch (err: any) {
       console.error('Withdrawal error:', err);
-      toast.error('Failed to withdraw funds: ' + err.message);
+      toastFriendlyError(err, 'Failed to withdraw funds');
     } finally {
       setWithdrawingId(null);
     }
@@ -151,7 +152,7 @@ export default function Goals({ goals, transactions, userStats, onRefresh }: Goa
       await onRefresh();
     } catch (err: any) {
       console.error('Delete error:', err);
-      toast.error('Failed to delete goal: ' + (err.message || 'Unknown error occurred.'));
+      toastFriendlyError(err, 'Failed to delete goal');
     } finally {
       setDeletingId(null);
     }

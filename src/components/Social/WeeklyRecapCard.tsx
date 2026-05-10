@@ -21,17 +21,15 @@ export const WeeklyRecapCard = ({ recap, onClose, currency }: WeeklyRecapCardPro
   const y = useMotionValue(0);
   const mouseOpacity = useMotionValue(0);
 
-  // High tension springs for "consistent" solid feel
-  const springConfig = { stiffness: 150, damping: 25, mass: 0.5 };
-  const rotateX = useSpring(useTransform(y, [-0.5, 0.5], [20, -20]), springConfig);
-  const rotateY = useSpring(useTransform(x, [-0.5, 0.5], [-20, 20]), springConfig);
+  const mouseXSpring = useSpring(x);
+  const mouseYSpring = useSpring(y);
 
-  const shadowX = useTransform(x, [-0.5, 0.5], [15, -15]);
-  const shadowY = useTransform(y, [-0.5, 0.5], [15, -15]);
+  const rotateX = useTransform(mouseYSpring, [-0.5, 0.5], ["15deg", "-15deg"]);
+  const rotateY = useTransform(mouseXSpring, [-0.5, 0.5], ["-15deg", "15deg"]);
 
   const glareX = useTransform(x, [-0.5, 0.5], ["0%", "100%"]);
   const glareY = useTransform(y, [-0.5, 0.5], ["0%", "100%"]);
-  const glareOpacity = useSpring(mouseOpacity, springConfig);
+  const glareOpacity = useSpring(mouseOpacity, { stiffness: 150, damping: 25, mass: 0.5 });
 
   // Use a spring that reacts to isFlipped state
   const flipRotation = useSpring(0, { stiffness: 200, damping: 30 });
@@ -96,7 +94,7 @@ export const WeeklyRecapCard = ({ recap, onClose, currency }: WeeklyRecapCardPro
   return (
     <div 
       className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-navy-950/95 backdrop-blur-2xl transition-all duration-500" 
-      style={{ perspective: '1500px' }}
+      style={{ perspective: '1000px' }}
     >
       {/* Background decoration */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
@@ -197,31 +195,31 @@ export const WeeklyRecapCard = ({ recap, onClose, currency }: WeeklyRecapCardPro
                 transformStyle: 'preserve-3d'
               }}
             >
-              <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,#1a1b2e, #0a0b14)]" />
-              <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'radial-gradient(#d4af37 1px, transparent 1px)', backgroundSize: '24px 24px' }} />
+              {/* Back side should have same decorative background as front for consistency */}
+              <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(212,175,55,0.15),transparent_70%)] opacity-50" />
+              <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/dark-matter.png')] opacity-10" />
               
-              <div className="relative z-10 h-full flex flex-col items-center justify-center p-10 text-center">
-                <div style={{ transform: 'translateZ(80px)' }} className="mb-10 group-hover:scale-110 transition-transform duration-700">
-                  <div className="w-48 h-48 rounded-full border border-gold/20 flex flex-col items-center justify-center relative bg-navy-900/50 backdrop-blur-xl shadow-[0_0_80px_rgba(212,175,55,0.2)]">
+              <div className="relative z-10 h-full flex flex-col items-center justify-between p-10 text-center">
+                <div className="flex-1 flex flex-col items-center justify-center">
+                  <div style={{ transform: 'translateZ(80px)' }} className="mb-6">
                     <img 
                       src={fundvoraLogo} 
                       alt="Logo" 
-                      className="w-24 h-24 object-contain mb-2 drop-shadow-[0_0_20px_rgba(212,175,55,0.5)] opacity-80" 
+                      className="w-32 h-32 object-contain drop-shadow-[0_0_20px_rgba(212,175,55,0.4)]" 
                       referrerPolicy="no-referrer" 
                     />
-                    <div className="h-px w-20 bg-gold/30 my-2" />
+                  </div>
+                  
+                  <div style={{ transform: 'translateZ(60px)' }}>
+                    <div className="h-1 w-16 bg-gold mx-auto rounded-full mb-4 opacity-50" />
                   </div>
                 </div>
                 
-                <div style={{ transform: 'translateZ(60px)' }}>
-                  <div className="h-1 w-16 bg-gold mx-auto rounded-full mb-4" />
-                </div>
-                
-                <div className="mt-12 w-full pt-6 border-t border-white/5 space-y-4" style={{ transform: 'translateZ(40px)' }}>
+                <div className="w-full pt-6 border-t border-white/5" style={{ transform: 'translateZ(40px)' }}>
                   <div className="flex justify-center items-center px-2">
-                    <div className="text-center font-mono">
-                      <p className="text-[9px] text-muted-text uppercase tracking-widest font-black opacity-40">Issue Date</p>
-                      <p className="text-xs text-main-text font-bold uppercase">{new Date().toLocaleDateString()}</p>
+                    <div className="text-center">
+                      <p className="text-[9px] text-muted-text uppercase tracking-[0.3em] font-black opacity-40 mb-1">Issue Date</p>
+                      <p className="text-xs text-main-text font-display font-bold uppercase tracking-widest">{new Date().toLocaleDateString()}</p>
                     </div>
                   </div>
                 </div>
@@ -231,22 +229,24 @@ export const WeeklyRecapCard = ({ recap, onClose, currency }: WeeklyRecapCardPro
         </motion.div>
 
         <div className="flex flex-col gap-3 mt-8 w-full px-4" style={{ transform: 'translateZ(100px)' }}>
-          <button 
-            onClick={handleDownload}
-            disabled={shareStatus !== 'idle'}
-            className="w-full py-4 rounded-2xl bg-gold text-navy-900 font-bold hover:opacity-90 active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-50 shadow-xl shadow-gold/10"
-          >
-            {shareStatus === 'downloading' ? <Loader2 className="animate-spin" size={18} /> : <Download size={18} />}
-            Download PNG
-          </button>
-          <button 
-            onClick={handleCopyImage}
-            disabled={shareStatus !== 'idle'}
-            className="w-full py-4 rounded-2xl bg-emerald-500 text-white font-bold hover:opacity-90 active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-50 shadow-xl shadow-emerald-500/10"
-          >
-            {shareStatus === 'copying' ? <Loader2 className="animate-spin" size={18} /> : <ImageIcon size={18} />}
-            Copy Image Result
-          </button>
+          <div className="grid grid-cols-2 gap-3 w-full">
+            <button 
+              onClick={handleDownload}
+              disabled={shareStatus !== 'idle'}
+              className="py-4 rounded-2xl bg-gold text-navy-900 font-bold hover:opacity-90 active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-50 shadow-xl shadow-gold/10"
+            >
+              {shareStatus === 'downloading' ? <Loader2 className="animate-spin" size={18} /> : <Download size={18} />}
+              Download
+            </button>
+            <button 
+              onClick={handleCopyImage}
+              disabled={shareStatus !== 'idle'}
+              className="py-4 rounded-2xl bg-emerald-500 text-white font-bold hover:opacity-90 active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-50 shadow-xl shadow-emerald-500/10"
+            >
+              {shareStatus === 'copying' ? <Loader2 className="animate-spin" size={18} /> : <ImageIcon size={18} />}
+              Copy Image
+            </button>
+          </div>
           <button 
             onClick={onClose}
             className="w-full py-4 rounded-2xl bg-white/5 text-muted-text font-bold hover:bg-white/10 active:scale-[0.98] transition-all border border-white/10"

@@ -116,6 +116,12 @@ interface SocialModalsProps {
   onDownloadResult?: () => void;
 }
 
+export const CREW_ICONS = ['🛡️', '⚔️', '💰', '⚡', '🔥', '👑', '💎', '🌟', '🚀', '🎮', '🎯', '🍕', '🍔', '🍦', '🧠', '🪙', '🌕', '🔒', '🧱', '🌐'];
+export const CREW_COLORS = [
+  "bg-blue-500", "bg-red-600", "bg-emerald-500", "bg-purple-600",
+  "bg-indigo-600", "bg-slate-600", "bg-black", "bg-white"
+];
+
 export const SocialModals = React.memo(({
   user,
   userStats,
@@ -362,7 +368,7 @@ export const SocialModals = React.memo(({
               <div className="flex flex-col items-center text-center relative z-10">
                 <div className={cn(
                   "w-24 h-24 rounded-3xl flex items-center justify-center text-5xl border mb-6 shadow-xl overflow-hidden bg-main-text/5",
-                  COLOR_MAP[selectedCrew.banner_url || 'bg-blue-500']?.border || 'border-white/10'
+                  COLOR_MAP[selectedCrew.banner_url || 'bg-blue-500']?.border || 'border-blue-400/20'
                 )}>
                   {(selectedCrew.badge_url || selectedCrew.badge) ? (
                     (selectedCrew.badge_url?.startsWith('http') || selectedCrew.badge?.startsWith('http') || selectedCrew.badge_url?.startsWith('/') || selectedCrew.badge?.startsWith('/')) ? (
@@ -384,7 +390,7 @@ export const SocialModals = React.memo(({
                 <div className="mb-4">
                   <span className={cn(
                     "text-[10px] font-black uppercase tracking-[0.2em] px-3 py-1 rounded bg-white/5 border border-white/10",
-                    COLOR_MAP[selectedCrew.banner_url || 'bg-blue-500']?.text || 'text-purple-400'
+                    COLOR_MAP[selectedCrew.banner_url || 'bg-blue-500']?.text || 'text-blue-400'
                   )}>
                     {selectedCrew.tag}
                   </span>
@@ -416,7 +422,7 @@ export const SocialModals = React.memo(({
                 <button
                   onClick={() => onJoinCrew(selectedCrew.id)}
                   disabled={joinLoading}
-                  className="w-full py-4 bg-purple-500 text-white rounded-2xl font-bold hover:bg-purple-600 transition-all flex items-center justify-center gap-2 shadow-lg shadow-purple-500/20 disabled:opacity-50"
+                  className="w-full py-4 bg-gold text-navy-900 rounded-2xl font-bold hover:opacity-90 transition-all flex items-center justify-center gap-2 shadow-lg shadow-gold/20 disabled:opacity-50"
                 >
                   {joinLoading ? <Loader2 className="animate-spin" size={18} /> : <Plus size={18} />}
                   Join Crew
@@ -573,7 +579,7 @@ export const SocialModals = React.memo(({
                     value={newCrewName}
                     onChange={(e) => onNewCrewNameChange(e.target.value)}
                     placeholder="The Money Makers"
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-6 text-sm text-main-text focus:ring-purple-500 focus:border-purple-500 transition-all"
+                    className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-6 text-sm text-main-text focus:ring-gold focus:border-gold transition-all"
                   />
                 </div>
                 <div>
@@ -584,7 +590,7 @@ export const SocialModals = React.memo(({
                     onChange={(e) => onNewCrewTagChange(e.target.value.toUpperCase())}
                     placeholder="RICH"
                     maxLength={4}
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-6 text-sm text-main-text focus:ring-purple-500 focus:border-purple-500 transition-all font-mono"
+                    className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-6 text-sm text-main-text focus:ring-gold focus:border-gold transition-all font-mono"
                   />
                 </div>
                 <div>
@@ -594,20 +600,20 @@ export const SocialModals = React.memo(({
                     value={newCrewMotto}
                     onChange={(e) => onNewCrewMottoChange(e.target.value)}
                     placeholder="Saving together, winning together."
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-6 text-sm text-main-text focus:ring-purple-500 focus:border-purple-500 transition-all"
+                    className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-6 text-sm text-main-text focus:ring-gold focus:border-gold transition-all"
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-6">
                   <div>
                     <label className="block text-xs font-bold text-muted-text uppercase tracking-widest mb-2">Icon</label>
-                    <div className="flex gap-2 flex-wrap">
-                      {['🛡️', '💰', '🚀', '🦁', '💎', '🔥'].map(icon => (
+                    <div className="flex gap-2 flex-wrap max-h-32 overflow-y-auto p-1 custom-scrollbar">
+                      {CREW_ICONS.map(icon => (
                         <button
                           key={icon}
                           onClick={() => onNewCrewIconChange(icon)}
                           className={clsx(
-                            "w-10 h-10 rounded-lg flex items-center justify-center text-xl transition-all",
-                            newCrewIcon === icon ? "bg-purple-500 text-white" : "bg-white/5 hover:bg-white/10"
+                            "w-10 h-10 rounded-lg flex items-center justify-center text-xl transition-all border border-white/10",
+                            newCrewIcon === icon ? "bg-gold text-navy-900 border-gold" : "bg-white/5 hover:bg-white/10"
                           )}
                         >
                           {icon}
@@ -618,13 +624,13 @@ export const SocialModals = React.memo(({
                   <div>
                     <label className="block text-xs font-bold text-muted-text uppercase tracking-widest mb-2">Color</label>
                     <div className="flex gap-2 flex-wrap">
-                      {['bg-blue-500', 'bg-emerald-500', 'bg-purple-500', 'bg-amber-500', 'bg-red-500'].map(color => (
+                      {CREW_COLORS.map(color => (
                         <button
                           key={color}
                           onClick={() => onNewCrewColorChange(color)}
                           className={clsx(
                             "w-8 h-8 rounded-full transition-all border-2",
-                            newCrewColor === color ? "border-white scale-110" : "border-transparent",
+                            newCrewColor === color ? "border-gold scale-110 shadow-[0_0_10px_rgba(212,175,55,0.5)]" : "border-white/20",
                             color
                           )}
                         />
@@ -635,7 +641,7 @@ export const SocialModals = React.memo(({
                 <button
                   onClick={onCreateCrew}
                   disabled={!newCrewName || !newCrewTag}
-                  className="w-full py-4 bg-purple-500 text-white font-bold rounded-2xl hover:bg-purple-600 transition-all shadow-lg shadow-purple-500/20 disabled:opacity-50"
+                  className="w-full py-4 bg-gold text-navy-900 font-bold rounded-2xl hover:opacity-90 transition-all shadow-lg shadow-gold/20 disabled:opacity-50"
                 >
                   Create Crew
                 </button>
@@ -667,20 +673,20 @@ export const SocialModals = React.memo(({
                     value={editCrewMotto}
                     onChange={(e) => onEditCrewMottoChange(e.target.value)}
                     placeholder="Saving together, winning together."
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-6 text-sm text-main-text focus:ring-purple-500 focus:border-purple-500 transition-all"
+                    className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-6 text-sm text-main-text focus:ring-gold focus:border-gold transition-all"
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-6">
                   <div>
                     <label className="block text-xs font-bold text-muted-text uppercase tracking-widest mb-2">Icon</label>
-                    <div className="flex gap-2 flex-wrap">
-                      {['🛡️', '💰', '🚀', '🦁', '💎', '🔥'].map(icon => (
+                    <div className="flex gap-2 flex-wrap max-h-32 overflow-y-auto p-1 custom-scrollbar">
+                      {CREW_ICONS.map(icon => (
                         <button
                           key={icon}
                           onClick={() => onEditCrewIconChange(icon)}
                           className={clsx(
-                            "w-10 h-10 rounded-lg flex items-center justify-center text-xl transition-all",
-                            editCrewIcon === icon ? "bg-purple-500 text-white" : "bg-white/5 hover:bg-white/10"
+                            "w-12 h-12 rounded-xl flex items-center justify-center text-2xl transition-all border",
+                            editCrewIcon === icon ? "bg-white/10 text-white border-gold shadow-lg ring-2 ring-gold/50" : "bg-white/5 hover:bg-white/10 border-white/5"
                           )}
                         >
                           {icon}
@@ -691,13 +697,13 @@ export const SocialModals = React.memo(({
                   <div>
                     <label className="block text-xs font-bold text-muted-text uppercase tracking-widest mb-2">Color</label>
                     <div className="flex gap-2 flex-wrap">
-                      {['bg-blue-500', 'bg-emerald-500', 'bg-purple-500', 'bg-amber-500', 'bg-red-500'].map(color => (
+                      {CREW_COLORS.map(color => (
                         <button
                           key={color}
                           onClick={() => onEditCrewColorChange(color)}
                           className={clsx(
                             "w-8 h-8 rounded-full transition-all border-2",
-                            editCrewColor === color ? "border-white scale-110" : "border-transparent",
+                            editCrewColor === color ? "border-gold scale-110 shadow-[0_0_10px_rgba(212,175,55,0.5)]" : "border-white/20",
                             color
                           )}
                         />
@@ -707,7 +713,7 @@ export const SocialModals = React.memo(({
                 </div>
                 <button
                   onClick={onUpdateCrew}
-                  className="w-full py-4 bg-purple-500 text-white font-bold rounded-2xl hover:bg-purple-600 transition-all shadow-lg shadow-purple-500/20"
+                  className="w-full py-4 bg-gold text-navy-900 font-bold rounded-2xl hover:opacity-90 transition-all shadow-lg shadow-gold/20"
                 >
                   Save Changes
                 </button>

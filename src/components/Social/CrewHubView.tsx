@@ -59,11 +59,10 @@ export const CrewHubView = React.memo(({
   const floaties = React.useMemo(() => {
     return [...Array(4)].map((_, i) => ({
       id: i,
-      x: [Math.random() * 50 - 25, Math.random() * 50 - 25],
-      y: [Math.random() * 50 - 25, Math.random() * 50 - 25],
+      x: 0,
+      y: 0,
       left: `${Math.random() * 100}%`,
       top: `${Math.random() * 100}%`,
-      duration: 15 + Math.random() * 10,
     }));
   }, []);
 
@@ -127,29 +126,17 @@ export const CrewHubView = React.memo(({
       {myCrew && (
         <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl z-0">
           <div className={clsx(
-            "absolute inset-0 opacity-20 transition-all duration-1000",
+            "absolute inset-0 opacity-20",
             COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-500'
           )} />
-          {/* Animated Floaties in Crew Color */}
+          {/* Static Glows in Crew Color - Removed motion to prevent typing glitch */}
           <div className="absolute inset-0">
             {floaties.map((floaty) => (
-              <motion.div
+              <div
                 key={floaty.id}
-                initial={{ opacity: 0, scale: 0 }}
-                animate={{ 
-                  opacity: [0.05, 0.15, 0.05],
-                  scale: [1, 1.2, 1],
-                  x: floaty.x,
-                  y: floaty.y
-                }}
-                transition={{ 
-                  duration: floaty.duration, 
-                  repeat: Infinity,
-                  ease: "linear"
-                }}
                 className={clsx(
-                  "absolute w-64 h-64 rounded-full blur-[80px]",
-                  COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-500'
+                  "absolute w-64 h-64 rounded-full blur-[80px] opacity-10",
+                  COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-blue-500/20'
                 )}
                 style={{
                   left: floaty.left,
@@ -231,7 +218,12 @@ export const CrewHubView = React.memo(({
                     </motion.div>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-[10px] font-bold text-muted-text uppercase tracking-wider">{currentRank.name}</span>
+                    <span 
+                      className="text-[10px] font-bold uppercase tracking-wider"
+                      style={{ color: ranks.find(r => r.name === currentRank.name)?.fontColor }}
+                    >
+                      {currentRank.name}
+                    </span>
                     <span className="text-[10px] font-bold text-muted-text uppercase tracking-wider">Next: {nextRankXP} XP</span>
                   </div>
                 </div>

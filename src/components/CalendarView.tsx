@@ -100,10 +100,11 @@ export default function CalendarView({ transactions, userStats, date, isFullScre
           const spending = getDaySpending(day);
           const income = getDayIncome(day);
           const isCurrentMonth = format(day, 'M') === format(monthStart, 'M');
+          const dayKey = format(day, 'yyyy-MM-dd');
           
           return (
             <div 
-              key={i}
+              key={dayKey}
               className={clsx(
                 "rounded-xl p-2 flex flex-col justify-between transition-all relative group",
                 isFullScreen ? "min-h-[100px] md:min-h-[120px]" : "aspect-square",

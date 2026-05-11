@@ -122,32 +122,6 @@ export const CrewHubView = React.memo(({
 
   return (
     <div className="space-y-6 pb-32">
-      {/* Immersive Background Glow - Now scoped to section */}
-      {myCrew && (
-        <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl z-0">
-          <div className={clsx(
-            "absolute inset-0 opacity-20",
-            COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-500'
-          )} />
-          {/* Static Glows in Crew Color - Removed motion to prevent typing glitch */}
-          <div className="absolute inset-0">
-            {floaties.map((floaty) => (
-              <div
-                key={floaty.id}
-                className={clsx(
-                  "absolute w-64 h-64 rounded-full blur-[80px] opacity-10",
-                  COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-blue-500/20'
-                )}
-                style={{
-                  left: floaty.left,
-                  top: floaty.top,
-                }}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-
       {myCrew ? (
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 relative z-10">
           {/* Sidebar Info */}

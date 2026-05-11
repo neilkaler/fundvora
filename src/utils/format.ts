@@ -3,6 +3,11 @@ import { UserStats } from '../types';
 export const formatCurrency = (amount: number, userStats: UserStats | null, includeSymbol: boolean = true) => {
   const currency = userStats?.currency || '$';
   
+  // Robustness check for non-numeric amounts
+  if (amount === undefined || amount === null || isNaN(amount)) {
+    return includeSymbol ? `${currency}0.00` : '0.00';
+  }
+  
   // Currencies with 0 decimal places
   const noDecimalCurrencies = ['¥', '₩', '₫'];
   // Currencies with 3 decimal places

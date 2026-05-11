@@ -58,6 +58,15 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     rank: '-',
     weekRange: '-'
   });
+
+  const floaties = React.useMemo(() => {
+    return [...Array(6)].map((_, i) => ({
+      id: i,
+      left: `${Math.random() * 100}%`,
+      top: `${Math.random() * 100}%`,
+      size: Math.random() * 300 + 200,
+    }));
+  }, []);
   const [hasViewedRecap, setHasViewedRecap] = useState(() => {
     const saved = localStorage.getItem('fundvora_recap_viewed');
     const savedDate = localStorage.getItem('fundvora_recap_viewed_date');
@@ -1349,8 +1358,8 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   }
 
   return (
-    <div className="space-y-12">
-      <div className="flex flex-col gap-6 px-4 relative">
+    <div className="space-y-12 relative">
+      <div className="flex flex-col gap-6 px-4 relative z-10">
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6">
           <div>
             <h1 className="text-4xl md:text-6xl font-display font-bold text-main-text mb-6">Social Hub</h1>
@@ -1383,7 +1392,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         </div>
       </div>
 
-      <div className="px-4 space-y-8">
+      <div className="px-4 space-y-8 relative z-10">
         {pendingChallenges.length > 0 && currentView !== 'overview' && (
           <motion.div 
             initial={{ height: 0, opacity: 0 }}
@@ -1421,7 +1430,34 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
 
         {/* Crew Hub - Full Width View */}
         {currentView === 'crew_hub' && (
-          <div className="animate-in fade-in slide-in-from-bottom-4 w-full">
+          <div className="animate-in fade-in slide-in-from-bottom-4 w-full relative">
+            {/* Dynamic Crew Background for Hub Only */}
+            {myCrew && (
+              <div className="absolute inset-x-0 top-0 bottom-0 pointer-events-none overflow-hidden z-0 rounded-[2.5rem]">
+                <div 
+                  className={cn(
+                    "absolute inset-0 opacity-[0.08] transition-colors duration-1000",
+                    COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-500'
+                  )} 
+                />
+                {/* Immersive Floating Glows */}
+                {floaties.map((floaty) => (
+                  <div
+                    key={floaty.id}
+                    className={cn(
+                      "absolute rounded-full blur-[120px] opacity-[0.18] transition-colors duration-1000",
+                      COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-blue-500/20'
+                    )}
+                    style={{
+                      left: floaty.left,
+                      top: floaty.top,
+                      width: floaty.size,
+                      height: floaty.size,
+                    }}
+                  />
+                ))}
+              </div>
+            )}
             <CrewHubView 
               user={user}
               userStats={userStats}

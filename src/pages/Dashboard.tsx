@@ -468,8 +468,9 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
               </div>
             </div>
             <p className="mt-6 text-muted-text text-sm">
-              {healthIndex > 80 ? "You're a financial rockstar! Keep it up." : 
-               healthIndex > 50 ? "Good progress. Focus on increasing your savings rate." : 
+              {healthIndex >= 90 ? "You're a financial rockstar! Keep it up." : 
+               healthIndex >= 80 ? "Excellence achieved! Your discipline is paying off." :
+               healthIndex >= 50 ? "Stable performance. Add more goals to reach Excellence." : 
                "Time to review your spending habits."}
             </p>
 
@@ -481,8 +482,9 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
                 <div>
                   <h4 className="text-xs font-bold uppercase tracking-wider text-gold mb-1">How it's calculated</h4>
                   <p className="text-[11px] text-muted-text leading-relaxed">
-                    Based on your <strong>savings rate</strong>, <strong>consistency</strong>, 
-                    <strong>goal progress</strong>, and <strong>emergency buffer</strong>.
+                    Based on your <strong>discipline</strong> (40%), <strong>cash flow</strong> (30%), 
+                    <strong>awareness</strong> (15%), and <strong>impulse score</strong> (15%). 
+                    <br/><i className="opacity-60 text-[9px]">*Note: "Excellent" requires active goal progress.</i>
                   </p>
                 </div>
               </div>
@@ -503,11 +505,11 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
           </button>
         </div>
         <div className="space-y-4">
-          {transactions.slice(0, 5).map((t) => {
+          {transactions.slice(0, 5).map((t, idx) => {
             const date = new Date(t.date);
             const formattedDate = isValid(date) ? format(date, 'MMM dd, yyyy') : 'Invalid Date';
             return (
-              <div key={`${t.id}-${t.date}`} className="flex items-center justify-between p-4 rounded-2xl bg-main-text/5 hover:bg-main-text/10 transition-all">
+              <div key={t.id || `tx-${idx}-${t.date}`} className="flex items-center justify-between p-4 rounded-2xl bg-main-text/5 hover:bg-main-text/10 transition-all">
                 <div className="flex items-center space-x-4">
                   <div className={cn(
                     "w-10 h-10 rounded-xl flex items-center justify-center",

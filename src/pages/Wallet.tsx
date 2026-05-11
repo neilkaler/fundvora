@@ -197,11 +197,11 @@ export default function Wallet({ transactions, userStats, onRefresh }: WalletPro
                 </tr>
               </thead>
               <tbody>
-                {filteredTransactions.map((t) => {
+                {filteredTransactions.map((t, idx) => {
                   const date = new Date(t.date);
                   const formattedDate = isValid(date) ? format(date, 'MMM dd, yyyy') : 'Invalid Date';
                   return (
-                    <tr key={`${t.id}-${t.date}`} className="hover:bg-main-text/5 transition-colors group">
+                    <tr key={t.id || `wallet-tx-${idx}-${t.date}`} className="hover:bg-main-text/5 transition-colors group">
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-main-text/80">
                         {formattedDate}
                       </td>

@@ -192,6 +192,71 @@ export const SocialOverview = React.memo(({
         )}
       </section>
 
+      {/* Find Friends & Discovery - Repositioned below crew preview */}
+      <section className="glass rounded-[2rem] p-8 border border-white/10 shadow-xl overflow-hidden relative group">
+        <div className="absolute inset-0 bg-gradient-to-br from-blue-500/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8 relative z-10">
+          <h3 className="text-2xl font-display font-bold text-main-text flex items-center gap-3">
+            <Search size={24} className="text-blue-400" />
+            Find Friends
+          </h3>
+          <div className="relative w-full md:max-w-md">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={16} />
+            <input 
+              type="text"
+              value={searchQuery}
+              onChange={(e) => onSearchQueryChange(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && onSearch()}
+              placeholder="Find players..."
+              className="w-full bg-white/10 border border-white/10 rounded-2xl py-3 pl-12 pr-4 text-sm text-main-text focus:ring-2 focus:ring-gold/30 focus:border-gold/30 transition-all outline-none"
+            />
+            {searching && (
+              <div className="absolute right-4 top-1/2 -translate-y-1/2">
+                <Loader2 size={16} className="animate-spin text-gold" />
+              </div>
+            )}
+          </div>
+        </div>
+        
+        <div className="space-y-8 relative z-10">
+          <AnimatePresence>
+            {searchQuery && (
+              <motion.div 
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                className="space-y-4"
+              >
+                <div className="flex items-center gap-2 mb-2">
+                   <div className="flex-1 h-px bg-white/5" />
+                   <p className="text-[10px] font-black text-muted-text uppercase tracking-widest opacity-60">Results</p>
+                   <div className="flex-1 h-px bg-white/5" />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                  {searchResults.length > 0 ? searchResults.slice(0, 12).map(sUser => (
+                    <div key={sUser.id} className="flex items-center justify-between p-4 bg-white/10 rounded-2xl border border-white/20 transition-all hover:bg-white/15 gap-4">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <UserAvatar user={sUser} size="sm" />
+                        <p className="font-bold text-main-text truncate">{sUser.display_name || sUser.username}</p>
+                      </div>
+                      <button 
+                        onClick={() => onAddFriend(sUser.id)}
+                        disabled={actionLoading[sUser.id]}
+                        className="flex-shrink-0 p-3 bg-gold text-navy-900 rounded-xl shadow-lg shadow-gold/20 hover:scale-105 active:scale-95 transition-all disabled:opacity-50"
+                      >
+                        <UserPlus size={16} />
+                      </button>
+                    </div>
+                  )) : (
+                    <p className="col-span-full py-8 text-center text-muted-text italic">No users found.</p>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </section>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Main Content Area */}
         <div className="lg:col-span-8 space-y-10">
@@ -388,71 +453,6 @@ export const SocialOverview = React.memo(({
                   <p className="text-xs font-medium text-muted-text italic">No duel history yet. Challenges friends to start your journey!</p>
                 </div>
               )}
-            </div>
-          </section>
-
-          {/* Find Friends & Discovery */}
-          <section className="glass rounded-[2rem] p-8 border border-white/10 shadow-xl overflow-hidden relative group">
-            <div className="absolute inset-0 bg-gradient-to-br from-blue-500/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
-            <div className="flex items-center justify-between gap-4 mb-8 relative z-10">
-              <h3 className="text-2xl font-display font-bold text-main-text flex items-center gap-3">
-                <Search size={24} className="text-blue-400" />
-                Community Search
-              </h3>
-              <div className="relative max-w-sm flex-1">
-                <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={16} />
-                <input 
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => onSearchQueryChange(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && onSearch()}
-                  placeholder="Find players..."
-                  className="w-full bg-white/10 border border-white/10 rounded-2xl py-3 pl-12 pr-4 text-sm text-main-text focus:ring-2 focus:ring-gold/30 focus:border-gold/30 transition-all outline-none"
-                />
-                {searching && (
-                  <div className="absolute right-4 top-1/2 -translate-y-1/2">
-                    <Loader2 size={16} className="animate-spin text-gold" />
-                  </div>
-                )}
-              </div>
-            </div>
-            
-            <div className="space-y-8 relative z-10">
-              <AnimatePresence>
-                {searchQuery && (
-                  <motion.div 
-                    initial={{ opacity: 0, y: -10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    className="space-y-4"
-                  >
-                    <div className="flex items-center gap-2 mb-2">
-                       <div className="flex-1 h-px bg-white/5" />
-                       <p className="text-[10px] font-black text-muted-text uppercase tracking-widest opacity-60">Results</p>
-                       <div className="flex-1 h-px bg-white/5" />
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                      {searchResults.length > 0 ? searchResults.slice(0, 12).map(sUser => (
-                        <div key={sUser.id} className="flex items-center justify-between p-4 bg-white/10 rounded-2xl border border-white/20 transition-all hover:bg-white/15">
-                          <div className="flex items-center gap-3">
-                            <UserAvatar user={sUser} size="sm" />
-                            <p className="font-bold text-main-text truncate">{sUser.display_name || sUser.username}</p>
-                          </div>
-                          <button 
-                            onClick={() => onAddFriend(sUser.id)}
-                            disabled={actionLoading[sUser.id]}
-                            className="p-3 bg-gold text-navy-900 rounded-xl shadow-lg shadow-gold/20 hover:scale-105 active:scale-95 transition-all disabled:opacity-50"
-                          >
-                            <UserPlus size={16} />
-                          </button>
-                        </div>
-                      )) : (
-                        <p className="col-span-full py-8 text-center text-muted-text italic">No users found.</p>
-                      )}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
             </div>
           </section>
         </div>

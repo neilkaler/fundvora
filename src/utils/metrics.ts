@@ -220,6 +220,8 @@ export function calculateFinancialMetrics(transactions: Transaction[], goals: Go
         ((100 - impulseScore) * 0.15)
       )
     },
-    savingsRate: Math.round(savingsRate * 10) / 10
+    savingsRate: Math.round(savingsRate * 10) / 10,
+    lifetimeSavingsRate: Math.round((totalIncome > 0 ? ((totalIncome - totalExpense) / totalIncome) * 100 : 0) * 10) / 10,
+    monthlySavingsRate: Math.round((currentMonthData.income > 0 ? ((currentMonthData.income - currentMonthData.expense) / currentMonthData.income) * 100 : 0) * 10) / 10
   };
 }

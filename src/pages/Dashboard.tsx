@@ -56,6 +56,7 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
   const [fullScreenMode, setFullScreenMode] = useState<'none' | 'chart' | 'calendar'>('none');
   const [chartTimeframe, setChartTimeframe] = useState<'1D' | '5D' | '1M' | '6M' | '1Y' | '5Y' | 'Max'>('1M');
   const [calendarDate, setCalendarDate] = useState(new Date());
+  const [isLifetimeSavings, setIsLifetimeSavings] = useState(false);
 
   // Time periods
   const now = new Date();
@@ -112,7 +113,7 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
 
   const metrics = calculateFinancialMetrics(transactions, goals, userStats);
   let healthIndex = metrics.financialHealthIndex.score;
-  const displaySavingsRate = metrics.savingsRate;
+  const displaySavingsRate = isLifetimeSavings ? metrics.lifetimeSavingsRate : metrics.monthlySavingsRate;
 
   // Calculate Trends
   const calculateTrend = (current: number, previous: number) => {
@@ -277,7 +278,29 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
             trend="20% Target"
             isPositive={displaySavingsRate >= 20}
             color="teal"
-            subtitle={monthlyIncome > 0 ? "Current vs recommended" : "Previous month's rate (Pending new income)"}
+            subtitle={isLifetimeSavings ? "Total lifetime savings rate" : (monthlyIncome > 0 ? "Current month vs recommended" : "No income yet this month")}
+            action={
+              <div className="flex bg-main-text/5 p-1 rounded-xl">
+                <button 
+                  onClick={(e) => { e.stopPropagation(); setIsLifetimeSavings(false); }}
+                  className={cn(
+                    "px-2 py-1 rounded-lg text-[10px] font-bold transition-all",
+                    !isLifetimeSavings ? "bg-teal-accent text-navy-900" : "text-muted-text hover:text-main-text"
+                  )}
+                >
+                  Month
+                </button>
+                <button 
+                  onClick={(e) => { e.stopPropagation(); setIsLifetimeSavings(true); }}
+                  className={cn(
+                    "px-2 py-1 rounded-lg text-[10px] font-bold transition-all",
+                    isLifetimeSavings ? "bg-teal-accent text-navy-900" : "text-muted-text hover:text-main-text"
+                  )}
+                >
+                  All
+                </button>
+              </div>
+            }
           />
         </div>
       </div>
@@ -812,7 +835,7 @@ function BigBalanceCard({ balance, userStats, healthIndex }: { balance: number, 
   );
 }
 
-function StatCard({ title, value, icon: Icon, trend, isPositive, color, subtitle }: any) {
+function StatCard({ title, value, icon: Icon, trend, isPositive, color, subtitle, action }: any) {
   const colorClasses = {
     gold: "text-gold bg-gold/10 border-gold/20",
     teal: "text-teal-accent bg-teal-accent/10 border-teal-accent/20",
@@ -825,17 +848,20 @@ function StatCard({ title, value, icon: Icon, trend, isPositive, color, subtitle
         <div className={cn("p-3 rounded-2xl border", colorClasses)}>
           <Icon size={24} />
         </div>
-        {trend && (
-          <div className={cn(
-            "flex items-center text-[10px] font-bold px-2 py-1 rounded-lg",
-            isPositive ? "text-teal-accent bg-teal-accent/10" : "text-orange-accent bg-orange-accent/10"
-          )}>
-            {trend.includes('%') && !trend.includes('Target') && (
-              trend.startsWith('-') ? <ArrowDownRight size={12} className="mr-1" /> : <ArrowUpRight size={12} className="mr-1" />
-            )}
-            {trend}
-          </div>
-        )}
+        <div className="flex items-center space-x-2">
+          {action}
+          {trend && (
+            <div className={cn(
+              "flex items-center text-[10px] font-bold px-2 py-1 rounded-lg",
+              isPositive ? "text-teal-accent bg-teal-accent/10" : "text-orange-accent bg-orange-accent/10"
+            )}>
+              {trend.includes('%') && !trend.includes('Target') && (
+                trend.startsWith('-') ? <ArrowDownRight size={12} className="mr-1" /> : <ArrowUpRight size={12} className="mr-1" />
+              )}
+              {trend}
+            </div>
+          )}
+        </div>
       </div>
       <p className="text-muted-text text-sm font-medium mb-1">{title}</p>
       <h4 className="text-2xl font-display font-bold text-main-text">{value}</h4>

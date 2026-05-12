@@ -21,9 +21,14 @@ export function getFriendlyErrorMessage(error: any): string {
     lowerMsg.includes('connection unstable') ||
     lowerMsg.includes('econnrefused') ||
     lowerMsg.includes('econnreset') ||
-    lowerMsg.includes('etimedout')
+    lowerMsg.includes('etimedout') ||
+    lowerMsg.includes('blocked by client') ||
+    lowerMsg.includes('securityerror')
   ) {
-    return 'Connection Unstable: We could not connect to the server. Please check your internet connection or refresh the page.';
+    if (lowerMsg.includes('blocked by client')) {
+      return 'Request Blocked: An ad-blocker or firewall blocked a request to the database. Please try disabling ad-blockers for this site.';
+    }
+    return 'Connection Lost: We could not connect to the database. Please check your internet connection or refresh the page.';
   }
 
   // Auth Errors

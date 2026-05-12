@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { safeFetch } from '../services/fetchUtils';
 
 const supabaseUrl = import.meta.env?.VITE_SUPABASE_URL || '';
 const supabaseAnonKey = import.meta.env?.VITE_SUPABASE_ANON_KEY || '';
@@ -7,6 +8,9 @@ const supabaseAnonKey = import.meta.env?.VITE_SUPABASE_ANON_KEY || '';
 // Instead, we'll return a proxy or a dummy client that throws a more descriptive error
 export const supabase = (supabaseUrl && supabaseUrl.startsWith('http'))
   ? createClient(supabaseUrl, supabaseAnonKey, {
+      global: {
+        fetch: safeFetch as any
+      },
       auth: {
         persistSession: true,
         autoRefreshToken: true,

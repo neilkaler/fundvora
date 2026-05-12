@@ -1338,7 +1338,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
 
   const handleCopyReferral = () => {
     const shareUrl = window.location.origin;
-    const text = `Join me on FinTeens! Use my referral code ${referralCode} to get a bonus when you start saving. ${shareUrl}`;
+    const text = `Join me on Fundvora! Use my referral code ${referralCode} to get a bonus when you start saving. ${shareUrl}`;
     navigator.clipboard.writeText(text);
     toast.success('Referral code copied to clipboard!');
   };
@@ -1431,13 +1431,13 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         {/* Crew Hub - Full Width View */}
         {currentView === 'crew_hub' && (
           <div className="animate-in fade-in slide-in-from-bottom-4 w-full relative">
-            {/* Dynamic Crew Background for Hub Only */}
+            {/* Dynamic Crew Background for Hub Only - Moved inside here to fill exact area */}
             {myCrew && (
-              <div className="absolute inset-x-0 top-0 bottom-0 pointer-events-none overflow-hidden z-0 rounded-[2.5rem]">
+              <div className="absolute inset-x-0 -top-6 h-[650px] pointer-events-none overflow-hidden z-0">
                 <div 
                   className={cn(
-                    "absolute inset-0 opacity-[0.08] transition-colors duration-1000",
-                    COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-500'
+                    "absolute inset-0 opacity-[0.1] transition-colors duration-1000",
+                    COLOR_MAP[myCrew.banner_url]?.bg || COLOR_MAP['bg-blue-500'].bg
                   )} 
                 />
                 {/* Immersive Floating Glows */}
@@ -1445,8 +1445,8 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                   <div
                     key={floaty.id}
                     className={cn(
-                      "absolute rounded-full blur-[120px] opacity-[0.18] transition-colors duration-1000",
-                      COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-blue-500/20'
+                      "absolute rounded-full blur-[120px] opacity-[0.2] transition-colors duration-1000",
+                      COLOR_MAP[myCrew.banner_url]?.bg || COLOR_MAP['bg-blue-500'].bg
                     )}
                     style={{
                       left: floaty.left,
@@ -1458,33 +1458,35 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                 ))}
               </div>
             )}
-            <CrewHubView 
-              user={user}
-              userStats={userStats}
-              myCrew={myCrew}
-              crews={crews}
-              crewChat={crewChat}
-              crewFeed={crewFeed}
-              loadingCrews={loadingCrews}
-              onRefresh={fetchSocialData}
-              onJoinCrew={handleJoinCrew}
-              onCreateCrew={() => setShowCrewModal(true)}
-              onEditCrew={() => setShowEditCrewModal(true)}
-              onLeaveCrew={() => setShowLeaveConfirm(true)}
-              onSendMessage={handleSendChat}
-              onMemberAction={(userId, action) => {
-                const member = myCrew?.members?.find((m: any) => m.user_id === userId);
-                if (member) {
-                  setSelectedMemberForAction(member);
-                  setShowMemberActionModal(true);
-                }
-              }}
-              onShowCrewDetails={(crew) => {
-                setSelectedCrewForDetails(crew);
-                setShowCrewDetailModal(true);
-              }}
-              onShowQuests={() => {}} 
-            />
+            <div className="relative z-10">
+              <CrewHubView 
+                user={user}
+                userStats={userStats}
+                myCrew={myCrew}
+                crews={crews}
+                crewChat={crewChat}
+                crewFeed={crewFeed}
+                loadingCrews={loadingCrews}
+                onRefresh={fetchSocialData}
+                onJoinCrew={handleJoinCrew}
+                onCreateCrew={() => setShowCrewModal(true)}
+                onEditCrew={() => setShowEditCrewModal(true)}
+                onLeaveCrew={() => setShowLeaveConfirm(true)}
+                onSendMessage={handleSendChat}
+                onMemberAction={(userId, action) => {
+                  const member = myCrew?.members?.find((m: any) => m.user_id === userId);
+                  if (member) {
+                    setSelectedMemberForAction(member);
+                    setShowMemberActionModal(true);
+                  }
+                }}
+                onShowCrewDetails={(crew) => {
+                  setSelectedCrewForDetails(crew);
+                  setShowCrewDetailModal(true);
+                }}
+                onShowQuests={() => {}} 
+              />
+            </div>
           </div>
         )}
 

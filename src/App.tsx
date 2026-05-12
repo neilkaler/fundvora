@@ -98,47 +98,77 @@ export default function App() {
     if (isFetching && retryCount === 0) return;
 
     setIsFetching(true);
-    setFetchError(null);
+    // Don't clear fetchError immediately on retry to avoid flickering the UI
+    if (retryCount === 0) setFetchError(null);
+
     try {
-      const [tData, gData, sData, uData, subData] = await Promise.all([
+      // Use individual try-catches or selective fetching to be more resilient
+      const results = await Promise.allSettled([
         api.transactions.list(),
         api.goals.list(),
         api.userStats.get(),
         api.auth.me(),
         api.subscriptions.list()
       ]);
-      
+
+      const [tRes, gRes, stRes, meRes, subRes] = results;
+
+      // Crucial: auth.me failing means we are logged out
+      if (meRes.status === 'rejected') {
+        throw meRes.reason;
+      }
+
       // Check if we are still logged in with the same session
       if (localStorage.getItem('fundvora_token') !== currentToken && !isSupabaseConfigured) {
         setIsFetching(false);
         return;
       }
 
-      setTransactions(tData);
-      setGoals(gData);
-      setSubscriptions(subData);
-      setUserStats(sData);
+      if (tRes.status === 'fulfilled') {
+        setTransactions(tRes.value);
+        localStorage.setItem('fundvora_transactions', JSON.stringify(tRes.value));
+      }
+      if (gRes.status === 'fulfilled') {
+        setGoals(gRes.value);
+        localStorage.setItem('fundvora_goals', JSON.stringify(gRes.value));
+      }
+      if (subRes.status === 'fulfilled') {
+        setSubscriptions(subRes.value);
+        localStorage.setItem('fundvora_subscriptions', JSON.stringify(subRes.value));
+      }
+      if (stRes.status === 'fulfilled') {
+        setUserStats(stRes.value);
+        localStorage.setItem('fundvora_user_stats', JSON.stringify(stRes.value));
+      }
       
-      // Update cache
-      localStorage.setItem('fundvora_transactions', JSON.stringify(tData));
-      localStorage.setItem('fundvora_goals', JSON.stringify(gData));
-      localStorage.setItem('fundvora_subscriptions', JSON.stringify(subData));
-      localStorage.setItem('fundvora_user_stats', JSON.stringify(sData));
-      
-      // Only set user if it's actually different to avoid unnecessary re-renders
-      const newUser = uData.user;
-      setUser(prev => {
-        if (!prev || !newUser || JSON.stringify(prev) !== JSON.stringify(newUser)) {
-          localStorage.setItem('fundvora_user', JSON.stringify(newUser));
-          return newUser;
+      if (meRes.status === 'fulfilled') {
+        const newUser = meRes.value.user;
+        setUser(prev => {
+          if (!prev || !newUser || JSON.stringify(prev) !== JSON.stringify(newUser)) {
+            localStorage.setItem('fundvora_user', JSON.stringify(newUser));
+            return newUser;
+          }
+          return prev;
+        });
+      }
+
+      // If at least one successful fetch, count it as a partial success
+      const successfulCount = results.filter(r => r.status === 'fulfilled').length;
+      if (successfulCount > 0) {
+        lastFetchedRef.current = Date.now();
+        setIsFetching(false);
+        setLoading(false);
+        setHasAttemptedFetch(true);
+      }
+
+      // If some failed, log them for debugging but don't necessarily break the UI
+      results.forEach((r, i) => {
+        if (r.status === 'rejected') {
+          const endpoints = ['transactions', 'goals', 'userStats', 'authMe', 'subscriptions'];
+          console.warn(`Partial sync failure for ${endpoints[i]}:`, r.reason);
         }
-        return prev;
       });
-      
-      lastFetchedRef.current = Date.now();
-      setIsFetching(false);
-      setLoading(false);
-      setHasAttemptedFetch(true);
+
     } catch (err) {
       const msg = ((err as Error).message || String(err)).toLowerCase();
       

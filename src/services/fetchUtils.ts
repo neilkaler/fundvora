@@ -19,10 +19,12 @@ export const safeFetch = async (url: string, options?: RequestInit, retryCount =
                           msg.toLowerCase().includes("econnrefused") ||
                           msg.toLowerCase().includes("econnreset") ||
                           msg.toLowerCase().includes("etimedout") ||
-                          msg.toLowerCase().includes("enotfound");
+                          msg.toLowerCase().includes("enotfound") ||
+                          msg.toLowerCase().includes("blocked by client") ||
+                          msg.toLowerCase().includes("securityerror");
     
     if (isNetworkError && retryCount < 5) {
-      const delay = Math.min(1000 * Math.pow(2, retryCount), 10000); // Exponential backoff
+      const delay = Math.min(1000 * Math.pow(1.8, retryCount), 10000); // Exponential backoff
       console.debug(`Network error fetching ${url}, retrying in ${delay}ms (${retryCount + 1}/5)...`);
       await new Promise(resolve => setTimeout(resolve, delay));
       return safeFetch(url, options, retryCount + 1);
@@ -30,7 +32,10 @@ export const safeFetch = async (url: string, options?: RequestInit, retryCount =
     
     if (isNetworkError) {
       console.error(`Final safeFetch failure [url: ${url}] [retry ${retryCount}]:`, msg);
-      throw new Error(`Network error fetching ${url}. Could not connect to the server. Please check your internet connection.`);
+      if (msg.toLowerCase().includes("blocked by client")) {
+        throw new Error(`The request to ${url} was blocked by your browser (likely an ad-blocker). Please disable your ad-blocker for this site.`);
+      }
+      throw new Error(`Connection Lost: We could not connect to the database. Please check your internet connection and refresh the page.`);
     }
     
     console.warn(`safeFetch error [url: ${url}] [retry ${retryCount}]:`, msg);

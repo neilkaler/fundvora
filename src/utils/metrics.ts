@@ -159,7 +159,7 @@ export function calculateFinancialMetrics(transactions: Transaction[], goals: Go
     if (avgVolatility > 50) volatilityRating = "High";
     else if (avgVolatility > 25) volatilityRating = "Moderate";
   }
-  const volatilityDesc = `Your spending varies by ${Math.round(avgVolatility)}% week to week. High volatility usually means poor planning.`;
+  const volatilityDesc = `Your spending varies by ${Math.round(avgVolatility)}% week to week. Stability in spending is key to predictable growth.`;
 
   // 9. Financial Awareness Score
   let awarenessRating = "Basic";
@@ -173,28 +173,32 @@ export function calculateFinancialMetrics(transactions: Transaction[], goals: Go
 
   const awarenessDesc = `You review your financial dashboard frequently and engage with tools. Awareness is the first step to wealth.`;
 
-  // 10. Lifestyle Inflation Score
+  // 10. Lifestyle Inflation Score (Lifetime Comparison)
+  const lifetimeIncomeAvg = totalIncome / Math.max(1, transactions.length);
+  const lifetimeExpenseAvg = totalExpense / Math.max(1, transactions.length);
+
   const now = new Date();
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-  const sixtyDaysAgo = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000);
-
   const currentMonthExpenses = expenses.filter(t => new Date(t.date) >= thirtyDaysAgo).reduce((a, b) => a + b.amount, 0);
-  const prevMonthExpenses = expenses.filter(t => new Date(t.date) >= sixtyDaysAgo && new Date(t.date) < thirtyDaysAgo).reduce((a, b) => a + b.amount, 0);
   const currentMonthIncome = income.filter(t => new Date(t.date) >= thirtyDaysAgo).reduce((a, b) => a + b.amount, 0);
-  const prevMonthIncome = income.filter(t => new Date(t.date) >= sixtyDaysAgo && new Date(t.date) < thirtyDaysAgo).reduce((a, b) => a + b.amount, 0);
 
   let inflationRating = "Stable";
-  let inflationDesc = "Your spending is well-aligned with your income levels.";
+  let inflationDesc = "Your spending is well-aligned with your long-term income averages.";
 
-  if (prevMonthIncome > 0 && prevMonthExpenses > 0) {
-    const incomeChange = (currentMonthIncome - prevMonthIncome) / prevMonthIncome;
-    const expenseChange = (currentMonthExpenses - prevMonthExpenses) / prevMonthExpenses;
-
-    if (incomeChange > 0.05 && expenseChange > 0.05) {
+  if (lifetimeIncomeAvg > 0) {
+    const currentOverLife = (currentMonthExpenses / Math.max(1, currentMonthIncome)) / (totalExpense / Math.max(1, totalIncome));
+    if (currentOverLife > 1.2) {
       inflationRating = "Rising";
-      inflationDesc = `Your spending increased ${Math.round(expenseChange * 100)}% after income increased ${Math.round(incomeChange * 100)}%. This is a key behavioral insight.`;
+      inflationDesc = `Your recent expansion of expenses exceeds your lifetime spending rhythm. Careful of lifestyle inflation.`;
     }
   }
+
+  const lifetimeSavingsRateValue = totalIncome > 0 ? ((totalIncome - totalExpense) / totalIncome) * 100 : 0;
+  // Discipline index now weighted heavily on lifetime progress
+  const lifetimeDisciplineScore = Math.min(100, Math.max(0, (lifetimeSavingsRateValue * 0.7) + (goalProgress * 0.3)));
+
+  // Cash flow rating based on lifetime income vs expense consistency
+  const lifetimeCashFlowRating = totalIncome > totalExpense ? "Strong" : "Critical";
 
   return {
     riskProfile: { rating: riskRating, description: riskDesc },
@@ -214,14 +218,14 @@ export function calculateFinancialMetrics(transactions: Transaction[], goals: Go
     lifestyleInflation: { rating: inflationRating, description: inflationDesc },
     financialHealthIndex: {
       score: Math.round(
-        (disciplineScore * 0.4) + 
-        ((cashFlowRating === "Strong" ? 100 : cashFlowRating === "Moderate" ? 60 : 20) * 0.3) + 
-        (awarenessScore * 0.15) + 
-        ((100 - impulseScore) * 0.15)
+        (lifetimeDisciplineScore * 0.7) + // Increased weight (70%) on lifetime discipline
+        ((lifetimeCashFlowRating === "Strong" ? 100 : 20) * 0.1) + // 10% on overall cash flow
+        (awarenessScore * 0.1) + // 10% on awareness
+        ((100 - impulseScore) * 0.1) // 10% on impulse control
       )
     },
     savingsRate: Math.round(savingsRate * 10) / 10,
-    lifetimeSavingsRate: Math.round((totalIncome > 0 ? ((totalIncome - totalExpense) / totalIncome) * 100 : 0) * 10) / 10,
+    lifetimeSavingsRate: Math.round(lifetimeSavingsRateValue * 10) / 10,
     monthlySavingsRate: Math.round((currentMonthData.income > 0 ? ((currentMonthData.income - currentMonthData.expense) / currentMonthData.income) * 100 : 0) * 10) / 10
   };
 }

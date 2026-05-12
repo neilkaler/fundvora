@@ -7,12 +7,12 @@ import { Users, Trophy, Check, ArrowUpRight } from 'lucide-react';
 export const COLOR_MAP: Record<string, { border: string, shadow: string, text: string, bg: string, glow: string }> = {
   'bg-blue-500': { border: 'border-blue-400/20', shadow: 'shadow-blue-400/10', text: 'text-blue-400', bg: 'bg-blue-400/20', glow: 'bg-blue-400/5' },
   'bg-emerald-500': { border: 'border-emerald-400/20', shadow: 'shadow-emerald-400/10', text: 'text-emerald-400', bg: 'bg-emerald-400/20', glow: 'bg-emerald-400/5' },
-  'bg-purple-500': { border: 'border-purple-400/20', shadow: 'shadow-purple-400/10', text: 'text-purple-400', bg: 'bg-purple-400/20', glow: 'bg-purple-400/5' },
-  'bg-amber-500': { border: 'border-amber-400/20', shadow: 'shadow-amber-400/10', text: 'text-amber-400', bg: 'bg-amber-400/20', glow: 'bg-amber-400/5' },
-  'bg-red-500': { border: 'border-red-400/20', shadow: 'shadow-red-400/10', text: 'text-red-400', bg: 'bg-red-400/20', glow: 'bg-red-400/5' },
+  'bg-purple-600': { border: 'border-purple-400/20', shadow: 'shadow-purple-400/10', text: 'text-purple-400', bg: 'bg-purple-400/20', glow: 'bg-purple-400/5' },
+  'bg-yellow-400': { border: 'border-yellow-400/20', shadow: 'shadow-yellow-400/10', text: 'text-yellow-400', bg: 'bg-yellow-400/20', glow: 'bg-yellow-400/5' },
+  'bg-red-600': { border: 'border-red-400/20', shadow: 'shadow-red-400/10', text: 'text-red-400', bg: 'bg-red-400/20', glow: 'bg-red-400/5' },
   'bg-pink-500': { border: 'border-pink-400/20', shadow: 'shadow-pink-400/10', text: 'text-pink-400', bg: 'bg-pink-400/20', glow: 'bg-pink-400/5' },
-  'bg-indigo-500': { border: 'border-indigo-400/20', shadow: 'shadow-indigo-400/10', text: 'text-indigo-400', bg: 'bg-indigo-400/20', glow: 'bg-indigo-400/5' },
-  'bg-slate-500': { border: 'border-slate-400/20', shadow: 'shadow-slate-400/10', text: 'text-slate-400', bg: 'bg-slate-400/20', glow: 'bg-slate-400/5' },
+  'bg-indigo-600': { border: 'border-indigo-400/20', shadow: 'shadow-indigo-400/10', text: 'text-indigo-400', bg: 'bg-indigo-400/20', glow: 'bg-indigo-400/5' },
+  'bg-slate-600': { border: 'border-slate-400/20', shadow: 'shadow-slate-400/10', text: 'text-slate-400', bg: 'bg-slate-400/20', glow: 'bg-slate-400/5' },
   'bg-black': { border: 'border-white/20', shadow: 'shadow-white/10', text: 'text-white', bg: 'bg-black/40', glow: 'bg-white/5' },
   'bg-white': { border: 'border-white/40', shadow: 'shadow-white/20', text: 'text-navy-900', bg: 'bg-white/90', glow: 'bg-white/20' },
 };

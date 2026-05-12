@@ -118,8 +118,8 @@ interface SocialModalsProps {
 
 export const CREW_ICONS = ['🛡️', '⚔️', '💰', '⚡', '🔥', '👑', '💎', '🌟', '🚀', '🎮', '🎯', '🍕', '🍔', '🍦', '🧠', '🪙', '🌕', '🔒', '🧱', '🌐'];
 export const CREW_COLORS = [
-  "bg-blue-500", "bg-red-600", "bg-emerald-500", "bg-purple-600",
-  "bg-indigo-600", "bg-slate-600", "bg-black", "bg-white"
+  "bg-blue-500", "bg-emerald-500", "bg-purple-600", "bg-yellow-400",
+  "bg-red-600", "bg-pink-500", "bg-indigo-600", "bg-slate-600", "bg-black", "bg-white"
 ];
 
 export const SocialModals = React.memo(({
@@ -455,7 +455,7 @@ export const SocialModals = React.memo(({
 
               <h3 className="text-2xl font-display font-bold text-main-text mb-2">Invite Friends</h3>
               <p className="text-muted-text text-sm mb-8">
-                Share your referral code and get bonuses when your friends join FinTeens!
+                Share your referral code and get bonuses when your friends join Fundvora!
               </p>
 
               <div className="bg-white/5 border border-white/10 rounded-2xl p-6 mb-8">
@@ -629,7 +629,7 @@ export const SocialModals = React.memo(({
                           key={color}
                           onClick={() => onNewCrewColorChange(color)}
                           className={clsx(
-                            "w-8 h-8 rounded-full transition-all border-2",
+                            "w-7 h-7 rounded-full transition-all border-2",
                             newCrewColor === color ? "border-gold scale-110 shadow-[0_0_10px_rgba(212,175,55,0.5)]" : "border-white/20",
                             color
                           )}
@@ -702,7 +702,7 @@ export const SocialModals = React.memo(({
                           key={color}
                           onClick={() => onEditCrewColorChange(color)}
                           className={clsx(
-                            "w-8 h-8 rounded-full transition-all border-2",
+                            "w-7 h-7 rounded-full transition-all border-2",
                             editCrewColor === color ? "border-gold scale-110 shadow-[0_0_10px_rgba(212,175,55,0.5)]" : "border-white/20",
                             color
                           )}

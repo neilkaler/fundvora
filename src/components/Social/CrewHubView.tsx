@@ -128,15 +128,15 @@ export const CrewHubView = React.memo(({
           <div className="lg:col-span-1 space-y-6">
             <div className={clsx(
               "p-6 rounded-3xl bg-navy-900/40 border space-y-6 shadow-2xl transition-all duration-500",
-              COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.border || 'border-white/5'
+              COLOR_MAP[myCrew.banner_url]?.border || COLOR_MAP['bg-blue-500'].border
             )}>
               <div className="text-center">
                 <div className={clsx(
                   "w-24 h-24 mx-auto rounded-2xl flex items-center justify-center text-5xl border mb-4 shadow-lg overflow-hidden",
-                  COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-500/20',
-                  COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.text || 'text-purple-400',
-                  COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.border || 'border-purple-500/30',
-                  COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.shadow || 'shadow-purple-500/10'
+                  COLOR_MAP[myCrew.banner_url]?.bg || COLOR_MAP['bg-blue-500'].bg,
+                  COLOR_MAP[myCrew.banner_url]?.text || COLOR_MAP['bg-blue-500'].text,
+                  COLOR_MAP[myCrew.banner_url]?.border || COLOR_MAP['bg-blue-500'].border,
+                  COLOR_MAP[myCrew.banner_url]?.shadow || COLOR_MAP['bg-blue-500'].shadow
                 )}>
                   {(myCrew.badge_url || myCrew.badge) ? (
                     (myCrew.badge_url?.startsWith('http') || myCrew.badge?.startsWith('http') || myCrew.badge_url?.startsWith('/') || myCrew.badge?.startsWith('/')) ? (
@@ -154,9 +154,9 @@ export const CrewHubView = React.memo(({
                 <h3 className="text-2xl font-display font-bold text-main-text mb-1">{myCrew.name}</h3>
                 <span className={clsx(
                   "text-xs font-black uppercase tracking-widest px-3 py-1 rounded-full border",
-                  COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-400/10',
-                  COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.text || 'text-purple-400',
-                  COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.border || 'border-purple-400/20'
+                  COLOR_MAP[myCrew.banner_url]?.bg || COLOR_MAP['bg-blue-500'].bg,
+                  COLOR_MAP[myCrew.banner_url]?.text || COLOR_MAP['bg-blue-500'].text,
+                  COLOR_MAP[myCrew.banner_url]?.border || COLOR_MAP['bg-blue-500'].border
                 )}>
                   {myCrew.tag || 'CREW'}
                 </span>
@@ -171,7 +171,7 @@ export const CrewHubView = React.memo(({
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-2">
                       <Trophy size={16} className="text-amber-400" />
-                      <span className={clsx("text-lg font-black", COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.text || 'text-purple-400')}>
+                      <span className={clsx("text-lg font-black", COLOR_MAP[myCrew.banner_url]?.text || COLOR_MAP['bg-blue-500'].text)}>
                         {myCrew.xp || 0} XP
                       </span>
                     </div>
@@ -186,7 +186,7 @@ export const CrewHubView = React.memo(({
                     <motion.div 
                       initial={{ width: 0 }}
                       animate={{ width: `${progress}%` }}
-                      className={clsx("h-full rounded-full relative", COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-500')}
+                      className={clsx("h-full rounded-full relative", COLOR_MAP[myCrew.banner_url]?.bg || COLOR_MAP['bg-blue-500'].bg)}
                     >
                       <div className="absolute inset-0 bg-[linear-gradient(90deg,transparent_0%,rgba(255,255,255,0.2)_50%,transparent_100%)] animate-shimmer" />
                     </motion.div>
@@ -220,7 +220,7 @@ export const CrewHubView = React.memo(({
                         className="bg-navy-950 border border-white/10 rounded-[2.5rem] w-full max-w-sm p-8 relative z-10 shadow-3xl overflow-hidden"
                       >
                          {/* Background Accent */}
-                        <div className={clsx("absolute -top-24 -right-24 w-48 h-48 blur-[100px] opacity-30", COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-500')} />
+                        <div className={clsx("absolute -top-24 -right-24 w-48 h-48 blur-[100px] opacity-30", COLOR_MAP[myCrew.banner_url]?.bg || COLOR_MAP['bg-blue-500'].bg)} />
 
                         <div className="flex justify-between items-center mb-6 relative z-10">
                           <div>
@@ -310,11 +310,11 @@ export const CrewHubView = React.memo(({
 
           {/* Main Content Area */}
           <div className={clsx(
-            "lg:col-span-3 flex flex-col h-[600px] bg-navy-900/40 border rounded-3xl overflow-hidden shadow-2xl transition-all duration-500",
-            COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.border || 'border-white/5'
+            "lg:col-span-3 flex flex-col h-[850px] bg-navy-900/40 border rounded-[2rem] overflow-hidden shadow-2xl transition-all duration-500 relative",
+            COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.border || COLOR_MAP['bg-blue-500'].border
           )}>
             {/* Tabs */}
-            <div className="flex border-b border-white/5 p-2 gap-2 bg-white/5">
+            <div className="flex border-b border-white/5 p-2 gap-2 bg-white/5 relative z-10">
               {[
                 { id: 'members', label: 'Members', icon: Users },
                 { id: 'chat', label: 'Crew Chat', icon: MessageSquare },
@@ -326,7 +326,7 @@ export const CrewHubView = React.memo(({
                   className={clsx(
                     "flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-xs font-bold transition-all",
                     activeTab === tab.id 
-                      ? clsx("text-white shadow-lg", COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-500') 
+                      ? clsx("text-white shadow-lg", COLOR_MAP[myCrew.banner_url]?.bg || COLOR_MAP['bg-blue-500'].bg) 
                       : "text-muted-text hover:bg-white/5"
                   )}
                 >
@@ -351,7 +351,7 @@ export const CrewHubView = React.memo(({
                     exit={{ opacity: 0, y: -10 }}
                     className="flex flex-col h-full"
                   >
-                    <div className="flex-1 space-y-4 mb-4">
+                    <div className="flex-1 space-y-4 pb-20">
                       {crewChat.length > 0 ? (
                         crewChat.map((msg, idx) => {
                           const isMe = msg.user_id === user.id;
@@ -371,9 +371,9 @@ export const CrewHubView = React.memo(({
                               />
                               <div className={clsx(
                                 "max-w-[70%] p-3 rounded-2xl text-sm",
-                                isMe ? clsx("text-white rounded-br-none shadow-md", COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-500') : "bg-white/5 text-main-text rounded-bl-none border border-white/10"
+                                isMe ? clsx("text-white rounded-br-none shadow-md", COLOR_MAP[myCrew.banner_url]?.bg || COLOR_MAP['bg-blue-500'].bg) : "bg-white/5 text-main-text rounded-bl-none border border-white/10"
                               )}>
-                                {!isMe && <p className={clsx("text-[10px] font-bold mb-1", COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.text || 'text-purple-400')}>{msg.display_name || msg.username || 'user'}</p>}
+                                {!isMe && <p className={clsx("text-[10px] font-bold mb-1", COLOR_MAP[myCrew.banner_url]?.text || COLOR_MAP['bg-blue-500'].text)}>{msg.display_name || msg.username || 'user'}</p>}
                                 <p>{msg.message}</p>
                                 <p className={clsx(
                                   "text-[8px] mt-1 opacity-50",
@@ -386,30 +386,11 @@ export const CrewHubView = React.memo(({
                           );
                         })
                       ) : (
-                        <div className="h-full flex flex-col items-center justify-center opacity-20">
+                        <div className="h-full flex flex-col items-center justify-center opacity-20 py-12">
                           <MessageSquare size={48} className="mb-4" />
                           <p className="text-sm font-bold">No messages yet. Say hello!</p>
                         </div>
                       )}
-                    </div>
-                    <div className="flex gap-2 p-2 bg-white/5 rounded-2xl border border-white/10">
-                      <input 
-                        type="text"
-                        value={chatMessage}
-                        onChange={(e) => setChatMessage(e.target.value)}
-                        onKeyPress={(e) => e.key === 'Enter' && handleSend()}
-                        placeholder="Type a message..."
-                        className="flex-1 bg-transparent border-none focus:ring-0 text-sm text-main-text px-4"
-                      />
-                      <button 
-                        onClick={handleSend}
-                        className={clsx(
-                          "p-3 text-white rounded-xl hover:opacity-90 transition-all",
-                          COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || 'bg-purple-500'
-                        )}
-                      >
-                        <Send size={18} />
-                      </button>
                     </div>
                   </motion.div>
                 )}
@@ -475,7 +456,7 @@ export const CrewHubView = React.memo(({
                     className="space-y-6"
                   >
                     <div className="relative">
-                      <Search className={clsx("absolute left-4 top-1/2 -translate-y-1/2", COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.text || 'text-purple-400')} size={18} />
+                      <Search className={clsx("absolute left-4 top-1/2 -translate-y-1/2", COLOR_MAP[myCrew.banner_url]?.text || COLOR_MAP['bg-blue-500'].text)} size={18} />
                       <input 
                         type="text"
                         value={searchQuery}
@@ -505,6 +486,31 @@ export const CrewHubView = React.memo(({
                 )}
               </AnimatePresence>
             </div>
+
+            {/* Floating Chat Input */}
+            {activeTab === 'chat' && (
+              <div className="absolute bottom-6 left-6 right-6 z-30">
+                <div className="flex gap-2 p-2 bg-navy-950/95 backdrop-blur-3xl rounded-3xl border border-white/10 shadow-[0_10px_40px_rgba(0,0,0,0.5)]">
+                  <input 
+                    type="text"
+                    value={chatMessage}
+                    onChange={(e) => setChatMessage(e.target.value)}
+                    onKeyPress={(e) => e.key === 'Enter' && handleSend()}
+                    placeholder="Type a message..."
+                    className="flex-1 bg-transparent border-none focus:ring-0 text-sm text-main-text px-4 py-2"
+                  />
+                  <button 
+                    onClick={handleSend}
+                    className={clsx(
+                      "p-3 text-white rounded-2xl hover:opacity-90 transition-all shadow-lg active:scale-95",
+                      COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.bg || COLOR_MAP['bg-blue-500'].bg
+                    )}
+                  >
+                    <Send size={18} />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       ) : (

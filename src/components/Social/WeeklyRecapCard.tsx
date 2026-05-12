@@ -16,20 +16,23 @@ export const WeeklyRecapCard = ({ recap, onClose, currency }: WeeklyRecapCardPro
   const [shareStatus, setShareStatus] = useState<'idle' | 'downloading' | 'copying'>('idle');
   const [showCopyToast, setShowCopyToast] = useState(false);
   const captureRef = useRef<HTMLDivElement>(null);
+  const rectRef = useRef<DOMRect | null>(null);
 
   const x = useMotionValue(0);
   const y = useMotionValue(0);
   const mouseOpacity = useMotionValue(0);
 
-  const mouseXSpring = useSpring(x);
-  const mouseYSpring = useSpring(y);
+  // Smoother, more responsive spring config
+  const springConfig = { stiffness: 150, damping: 20, mass: 0.5 };
+  const mouseXSpring = useSpring(x, springConfig);
+  const mouseYSpring = useSpring(y, springConfig);
 
-  const rotateX = useTransform(mouseYSpring, [-0.5, 0.5], ["35deg", "-35deg"]);
-  const rotateY = useTransform(mouseXSpring, [-0.5, 0.5], ["-35deg", "35deg"]);
+  const rotateX = useTransform(mouseYSpring, [-0.5, 0.5], ["10deg", "-10deg"]);
+  const rotateY = useTransform(mouseXSpring, [-0.5, 0.5], ["-10deg", "10deg"]);
 
-  const glareX = useTransform(x, [-0.5, 0.5], ["0%", "100%"]);
-  const glareY = useTransform(y, [-0.5, 0.5], ["0%", "100%"]);
-  const glareOpacity = useSpring(mouseOpacity, { stiffness: 150, damping: 25, mass: 0.5 });
+  const glareX = useTransform(mouseXSpring, [-0.5, 0.5], ["0%", "100%"]);
+  const glareY = useTransform(mouseYSpring, [-0.5, 0.5], ["0%", "100%"]);
+  const glareOpacity = useSpring(mouseOpacity, { stiffness: 200, damping: 30 });
 
   // Use a spring that reacts to isFlipped state
   const flipRotation = useSpring(0, { stiffness: 200, damping: 30 });
@@ -39,7 +42,10 @@ export const WeeklyRecapCard = ({ recap, onClose, currency }: WeeklyRecapCardPro
   }, [isFlipped, flipRotation]);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rectRef.current) {
+      rectRef.current = e.currentTarget.getBoundingClientRect();
+    }
+    const rect = rectRef.current;
     const xPct = (e.clientX - rect.left) / rect.width - 0.5;
     const yPct = (e.clientY - rect.top) / rect.height - 0.5;
     x.set(xPct);
@@ -48,6 +54,7 @@ export const WeeklyRecapCard = ({ recap, onClose, currency }: WeeklyRecapCardPro
   };
 
   const handleMouseLeave = () => {
+    rectRef.current = null;
     x.set(0);
     y.set(0);
     mouseOpacity.set(0);
@@ -59,7 +66,7 @@ export const WeeklyRecapCard = ({ recap, onClose, currency }: WeeklyRecapCardPro
     try {
       const dataUrl = await toPng(captureRef.current, { quality: 0.95, pixelRatio: 2 });
       const link = document.createElement('a');
-      link.download = `finteens-recap-${recap.weekRange}.png`;
+      link.download = `fundvora-recap-${recap.weekRange}.png`;
       link.href = dataUrl;
       link.click();
       toast.success('Recap downloaded!');

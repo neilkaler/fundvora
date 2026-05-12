@@ -818,7 +818,7 @@ function BigBalanceCard({ balance, userStats, healthIndex }: { balance: number, 
           
           <div className="mt-8 flex items-center space-x-3 bg-white/5 backdrop-blur-md px-6 py-2.5 rounded-2xl border border-white/10">
             <div className={`w-2 h-2 rounded-full ${health.dot} animate-pulse`} style={{ boxShadow: `0 0 10px ${health.shadow}` }} />
-            <span className="text-xs font-bold text-white/80 tracking-wide">Overall Financial Health: <span className={health.color}>{health.text}</span></span>
+            <span className="text-xs font-bold text-white/80 tracking-wide">Lifetime Financial Health: <span className={health.color}>{health.text}</span></span>
           </div>
         </div>
 

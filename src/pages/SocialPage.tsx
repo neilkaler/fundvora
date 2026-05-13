@@ -548,18 +548,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
           toast.loading('Transferring Presidency...', { id: 'transfer-toast' });
           
           try {
-            // 1. Update the crews table (founder_id)
-            const { error: crewUpdateError } = await supabase
-              .from('crews')
-              .update({ founder_id: selectedMemberForAction.user_id })
-              .eq('id', myCrew.id);
-              
-            if (crewUpdateError) throw crewUpdateError;
-
-            // 2. Promote member to President
-            await api.social.updateMemberRole(myCrew.id, selectedMemberForAction.user_id, 'President');
-            // 3. Then demote current President to Vice President
-            await api.social.updateMemberRole(myCrew.id, user.id, 'Vice President');
+            await api.social.transferPresidency(myCrew.id, selectedMemberForAction.user_id);
             
             toast.success(`${selectedMemberForAction.user?.username} is now the President! You are now Vice President.`, { id: 'transfer-toast' });
             setShowTransferConfirmation(false);
@@ -1595,6 +1584,11 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         selectedCrew={selectedCrewForDetails}
         onJoinCrew={handleJoinCrew}
         joinLoading={joinLoading}
+        
+        showLeaveConfirm={showLeaveConfirm}
+        onCloseLeaveConfirm={() => setShowLeaveConfirm(false)}
+        onConfirmLeave={handleLeaveCrew}
+        isDisbanding={myCrew?.founder_id === user?.id}
         
         showReferralModal={showReferralModal}
         onCloseReferralModal={() => setShowReferralModal(false)}

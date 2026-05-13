@@ -302,7 +302,7 @@ export const CrewHubView = React.memo(({
                     className="w-full p-3 text-red-400/60 hover:text-red-400 transition-all flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-widest"
                   >
                     <LogOut size={12} />
-                    Leave Crew
+                    {myRole === 'President' ? 'Disband Crew' : 'Leave Crew'}
                   </button>
                 </div>
               </div>
@@ -310,7 +310,7 @@ export const CrewHubView = React.memo(({
 
           {/* Main Content Area */}
           <div className={clsx(
-            "lg:col-span-3 flex flex-col h-[850px] bg-navy-900/40 border rounded-[2rem] overflow-hidden shadow-2xl transition-all duration-500 relative",
+            "lg:col-span-3 flex flex-col h-[500px] bg-navy-900/40 border rounded-[2rem] overflow-hidden shadow-2xl transition-all duration-500 relative",
             COLOR_MAP[myCrew.banner_url || 'bg-blue-500']?.border || COLOR_MAP['bg-blue-500'].border
           )}>
             {/* Tabs */}

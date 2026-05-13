@@ -2528,6 +2528,24 @@ export const supabaseService = {
         if (error) handleSupabaseError(error);
       });
     },
+    transferPresidency: async (crewId: string | number, newPresidentId: string | number): Promise<void> => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error("Session expired. Please log in again.");
+
+      const response = await safeFetch(`/api/social/crews/${crewId}/transfer-presidency`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`
+        },
+        body: JSON.stringify({ newPresidentId })
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to transfer presidency.");
+      }
+    },
     joinCrew: async (crew_id: string): Promise<void> => {
       return withRetry(async () => {
         const { data: { user } } = await supabase.auth.getUser();

@@ -461,6 +461,15 @@ export const api = {
       });
       return handleResponse(res);
     },
+    transferPresidency: async (crewId: string | number, newPresidentId: string | number): Promise<void> => {
+      if (isSupabaseConfigured) return (supabaseService.social as any).transferPresidency(crewId, newPresidentId);
+      const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/transfer-presidency`, {
+        method: "POST",
+        headers: getHeaders(true),
+        body: JSON.stringify({ newPresidentId }),
+      });
+      return handleResponse(res);
+    },
     updateMemberRole: async (crewId: string | number, userId: string | number, newRole: string): Promise<void> => {
       if (isSupabaseConfigured) return supabaseService.social.updateMemberRole(crewId, userId, newRole);
       const res = await safeFetch(`${API_BASE}/social/crews/${crewId}/members/${userId}/role`, {

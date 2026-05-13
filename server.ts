@@ -1577,6 +1577,75 @@ async function startServer() {
     }
   });
 
+  app.post("/api/social/crews/:crewId/transfer-presidency", authenticateToken, async (req: any, res) => {
+    try {
+      const { crewId } = req.params;
+      const { newPresidentId } = req.body;
+      const currentUserId = req.user.id;
+
+      if (!newPresidentId) {
+        return res.status(400).json({ error: "New president ID is required" });
+      }
+
+      await withRetry(async () => {
+        // 1. Verify that the requester is the current founder/president
+        const { data: crew, error: crewFetchError } = await supabase
+          .from("crews")
+          .select("founder_id, name")
+          .eq("id", crewId)
+          .single();
+
+        if (crewFetchError || !crew) {
+          throw new Error("Crew not found");
+        }
+
+        if (crew.founder_id !== currentUserId) {
+          throw new Error("Unauthorized: Only the current President can transfer leadership");
+        }
+
+        // 2. Perform the transfer inside a transaction-like sequence (though Supabase REST API doesn't support multi-table transactions easily, we do them sequentially)
+        
+        // A. Update the crews table founder_id
+        const { error: updateCrewError } = await supabase
+          .from("crews")
+          .update({ founder_id: newPresidentId })
+          .eq("id", crewId);
+        
+        if (updateCrewError) throw updateCrewError;
+
+        // B. Update the new president's role
+        const { error: promoteError } = await supabase
+          .from("crew_members")
+          .update({ role: "President" })
+          .eq("crew_id", crewId)
+          .eq("user_id", newPresidentId);
+        
+        if (promoteError) throw promoteError;
+
+        // C. Update the old president's role (current user) to Vice President
+        const { error: demoteError } = await supabase
+          .from("crew_members")
+          .update({ role: "Vice President" })
+          .eq("crew_id", crewId)
+          .eq("user_id", currentUserId);
+        
+        if (demoteError) throw demoteError;
+
+        // D. Add to crew feed
+        await supabase.from("crew_feed").insert({
+          crew_id: crewId,
+          user_id: currentUserId,
+          action: `transferred presidency to a new leader!`
+        });
+      });
+
+      res.json({ success: true, message: "Presidency transferred successfully" });
+    } catch (err: any) {
+      console.error("Presidency transfer server error:", err);
+      handleSupabaseError(res, err);
+    }
+  });
+
   app.get("/api/social/crews/my", authenticateToken, async (req: any, res) => {
     try {
       let { data: memberships, error: memberError } = await supabase

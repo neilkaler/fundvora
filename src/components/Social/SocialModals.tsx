@@ -109,6 +109,12 @@ interface SocialModalsProps {
   showTransferConfirmation: boolean;
   onCloseTransferConfirmation: () => void;
   onConfirmTransfer: () => void;
+  
+  // Leave Crew
+  showLeaveConfirm?: boolean;
+  onCloseLeaveConfirm?: () => void;
+  onConfirmLeave?: () => void;
+  isDisbanding?: boolean;
 
   duelResult: any;
   onCloseDuelResult: () => void;
@@ -209,6 +215,11 @@ export const SocialModals = React.memo(({
   showTransferConfirmation,
   onCloseTransferConfirmation,
   onConfirmTransfer,
+  
+  showLeaveConfirm,
+  onCloseLeaveConfirm,
+  onConfirmLeave,
+  isDisbanding,
 
   duelResult,
   onCloseDuelResult,
@@ -260,18 +271,6 @@ export const SocialModals = React.memo(({
                           'President'
                         }
                       </button>
-                      
-                      {selectedMember.role === 'Vice President' && (
-                        <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-2xl">
-                          <div className="flex items-center gap-2 text-red-400 mb-2">
-                            <ShieldAlert size={16} />
-                            <span className="text-[10px] font-black uppercase tracking-widest">Warning</span>
-                          </div>
-                          <p className="text-[10px] text-muted-text leading-relaxed">
-                            Promoting a <span className="text-white font-bold">Vice President</span> to <span className="text-gold font-bold">President</span> will transfer control of the crew to them. <span className="text-white">You will become Vice President.</span>
-                          </p>
-                        </div>
-                      )}
                     </div>
                   )}
 
@@ -306,37 +305,112 @@ export const SocialModals = React.memo(({
       {/* Transfer Presidency Confirmation Modal */}
       <AnimatePresence>
         {showTransferConfirmation && selectedMember && (
-          <div key="transfer-confirmation-modal" className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-navy-950/95 backdrop-blur-xl">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="w-full max-w-sm bg-navy-900 border-2 border-red-500/30 rounded-[2.5rem] p-8 relative overflow-hidden shadow-[0_0_50px_rgba(239,68,68,0.2)]"
+          <div key="transfer-confirmation-modal" className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-navy-950/98 backdrop-blur-3xl transition-all duration-700">
+            {/* Extreme Ambient Red Glow from Edges */}
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 pointer-events-none"
             >
+              {/* Massive layers of intense glow */}
+              <div className="absolute inset-0 shadow-[inset_0_0_400px_80px_rgba(239,68,68,0.9)] animate-pulse" />
+              <div className="absolute inset-0 shadow-[inset_0_0_200px_rgba(239,68,68,0.7)]" />
+              <div className="absolute top-0 left-0 w-full h-96 bg-gradient-to-b from-red-600/60 to-transparent" />
+              <div className="absolute bottom-0 left-0 w-full h-96 bg-gradient-to-t from-red-600/60 to-transparent" />
+              <div className="absolute top-0 left-0 h-full w-96 bg-gradient-to-r from-red-600/60 to-transparent" />
+              <div className="absolute top-0 right-0 h-full w-96 bg-gradient-to-l from-red-600/60 to-transparent" />
+              
+              {/* Intense flickering spotlight effects */}
+              <motion.div 
+                animate={{ opacity: [0.3, 0.7, 0.3] }}
+                transition={{ duration: 0.3, repeat: Infinity }}
+                className="absolute inset-0 bg-red-600/20" 
+              />
+            </motion.div>
+
+            <motion.div
+              initial={{ opacity: 0, scale: 0.8, y: 50 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.8, y: 50 }}
+              transition={{ type: 'spring', damping: 15 }}
+              className="w-full max-w-sm bg-navy-900 border-[3px] border-red-500 rounded-[3rem] p-10 relative overflow-hidden shadow-[0_0_120px_rgba(239,68,68,0.5)] z-10"
+            >
+              <div className="absolute inset-0 bg-red-600/10 animate-pulse pointer-events-none" />
+              
               <div className="flex flex-col items-center text-center relative z-10">
-                <div className="w-20 h-20 bg-red-500/10 rounded-3xl flex items-center justify-center mb-6 text-red-500 animate-pulse">
+                <div className="w-20 h-20 bg-red-500/10 rounded-3xl flex items-center justify-center mb-6 text-red-500 animate-bounce ring-4 ring-red-500/20">
                   <ShieldAlert size={40} />
                 </div>
                 
-                <h3 className="text-2xl font-display font-bold text-main-text mb-4 leading-tight">
-                  Transfer Presidency?
+                <h3 className="text-3xl font-display font-black text-red-500 mb-4 leading-tight uppercase tracking-tighter">
+                  CRITICAL WARNING
                 </h3>
                 
-                <p className="text-muted-text text-sm mb-8 leading-relaxed">
-                  You are about to promote <span className="text-white font-bold">{selectedMember.user?.username}</span> to <span className="text-gold font-bold">President</span>.
+                <p className="text-main-text text-sm mb-8 leading-relaxed font-bold">
+                  Promoting a Vice President to President will transfer control of the crew to them. 
                   <br /><br />
-                  This will make them the owner of the crew. <span className="text-red-400 font-bold">You will be demoted to Vice President</span> and lose full control.
+                  <span className="text-red-400 font-extrabold uppercase">You will become Vice President. THIS IS IRREVERSIBLE.</span> 
+                  <br />
+                  They will own the crew. You will lose control.
                 </p>
 
                 <div className="w-full space-y-3">
                   <button
                     onClick={onConfirmTransfer}
-                    className="w-full py-4 bg-red-500 text-white rounded-2xl font-bold hover:bg-red-600 transition-all shadow-lg shadow-red-500/20"
+                    className="w-full py-5 bg-red-500 text-white rounded-2xl font-black text-lg hover:bg-red-600 transition-all shadow-[0_0_30px_rgba(239,68,68,0.4)] active:scale-95"
                   >
-                    Confirm Transfer
+                    YES, TRANSFER CONTROL
                   </button>
                   <button
                     onClick={onCloseTransferConfirmation}
+                    className="w-full py-4 bg-white/5 text-muted-text rounded-2xl font-bold hover:bg-white/10 transition-all uppercase tracking-widest text-xs"
+                  >
+                    Hold on, Cancel!
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Leave/Disband Crew Confirmation Modal */}
+      <AnimatePresence>
+        {showLeaveConfirm && (
+          <div key="leave-crew-modal" className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-navy-950/95 backdrop-blur-xl transition-all duration-500">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="w-full max-w-sm bg-navy-900 border border-white/10 rounded-[2.5rem] p-8 relative overflow-hidden shadow-2xl"
+            >
+              <div className="absolute -top-24 -right-24 w-48 h-48 bg-red-500/10 blur-[100px] rounded-full animate-pulse" />
+              
+              <div className="flex flex-col items-center text-center relative z-10">
+                <div className="w-16 h-16 bg-red-500/10 rounded-2xl flex items-center justify-center mb-6 text-red-500">
+                  <LogOut size={32} />
+                </div>
+                
+                <h3 className="text-2xl font-display font-bold text-main-text mb-4">
+                  {isDisbanding ? 'Disband Crew' : 'Leave Crew'}?
+                </h3>
+                
+                <p className="text-muted-text text-sm mb-8 leading-relaxed">
+                  {isDisbanding 
+                    ? "Are you sure? This will permanently delete the crew, all progress, and all history. This action cannot be undone."
+                    : "Are you sure you want to leave this crew? You will lose access to team chat and weekly rewards."}
+                </p>
+
+                <div className="w-full space-y-3">
+                  <button
+                    onClick={onConfirmLeave}
+                    className="w-full py-4 bg-red-500 text-white rounded-2xl font-bold hover:bg-red-600 transition-all active:scale-95"
+                  >
+                    YES, {isDisbanding ? 'DISBAND' : 'LEAVE'}
+                  </button>
+                  <button
+                    onClick={onCloseLeaveConfirm}
                     className="w-full py-4 bg-white/5 text-muted-text rounded-2xl font-bold hover:bg-white/10 transition-all"
                   >
                     Cancel

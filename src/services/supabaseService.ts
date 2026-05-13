@@ -2542,8 +2542,21 @@ export const supabaseService = {
       });
 
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || "Failed to transfer presidency.");
+        let errorMessage = "Failed to transfer presidency.";
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.error || errorMessage;
+        } catch (e) {
+          // If response is not JSON, try to get text
+          try {
+            const text = await response.text();
+            if (text) errorMessage = text.substring(0, 100);
+          } catch (textError) {
+            // Fallback to status text
+            errorMessage = `Server Error (${response.status}): ${response.statusText}`;
+          }
+        }
+        throw new Error(errorMessage);
       }
     },
     joinCrew: async (crew_id: string): Promise<void> => {

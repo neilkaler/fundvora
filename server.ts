@@ -1642,7 +1642,8 @@ async function startServer() {
       res.json({ success: true, message: "Presidency transferred successfully" });
     } catch (err: any) {
       console.error("Presidency transfer server error:", err);
-      handleSupabaseError(res, err);
+      const message = err.message || "An unknown error occurred during leadership transfer.";
+      return res.status(400).json({ error: message });
     }
   });
 

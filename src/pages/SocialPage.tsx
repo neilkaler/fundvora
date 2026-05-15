@@ -847,8 +847,8 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       clearTimeout(searchTimeoutRef.current);
     }
 
+    setSearching(true);
     searchTimeoutRef.current = setTimeout(async () => {
-      setSearching(true);
       try {
         const results = await api.social.searchUsers(searchQuery);
         setSearchResults(results);
@@ -1453,6 +1453,8 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                 userStats={userStats}
                 myCrew={myCrew}
                 crews={crews}
+                friends={friends}
+                sentRequests={sentRequests}
                 crewChat={crewChat}
                 crewFeed={crewFeed}
                 loadingCrews={loadingCrews}
@@ -1474,6 +1476,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                   setShowCrewDetailModal(true);
                 }}
                 onShowQuests={() => {}} 
+                onAddFriend={sendFriendRequest}
               />
             </div>
           </div>

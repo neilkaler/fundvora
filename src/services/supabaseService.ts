@@ -1279,28 +1279,35 @@ export const supabaseService = {
         const q = queryText.trim();
         if (!q) return [];
 
-        // Exact match
-        const { data: exactRaw } = await supabase
-          .from('users')
-          .select('id, username, display_name, current_avatar, current_frame, current_title')
-          .ilike('username', q)
-          .neq('id', currentUser?.id)
-          .maybeSingle();
-
-        // General match
-        const { data: generalRaw, error: searchError } = await supabase
+        // Single query for all matches
+        const { data: searchRaw, error: searchError } = await supabase
           .from('users')
           .select('id, username, display_name, current_avatar, current_frame, current_title')
           .or(`username.ilike.%${q}%,display_name.ilike.%${q}%,email.ilike.%${q}%`)
           .neq('id', currentUser?.id)
-          .limit(50);
+          .limit(20); // Reduced limit for faster search
         
         if (searchError) handleSupabaseError(searchError);
         
-        let users = generalRaw || [];
-        if (exactRaw) {
-          users = [exactRaw, ...users.filter(u => u.id !== exactRaw.id)];
-        }
+        let users = searchRaw || [];
+        
+        // Sort: prioritize username match exactly, then display_name match exactly
+        users.sort((a, b) => {
+          const aLower = a.username.toLowerCase();
+          const bLower = b.username.toLowerCase();
+          const qLower = q.toLowerCase();
+          
+          if (aLower === qLower && bLower !== qLower) return -1;
+          if (bLower === qLower && aLower !== qLower) return 1;
+          
+          const aDispLower = (a.display_name || '').toLowerCase();
+          const bDispLower = (b.display_name || '').toLowerCase();
+          
+          if (aDispLower === qLower && bDispLower !== qLower) return -1;
+          if (bDispLower === qLower && aDispLower !== qLower) return 1;
+          
+          return 0;
+        });
         
         if (users.length === 0) return [];
 
@@ -1653,7 +1660,7 @@ export const supabaseService = {
       return withRetry(async () => {
         const { data: statsRaw, error: statsError } = await supabase
           .from('user_stats')
-          .select('user_id, duel_wins, xp')
+          .select('user_id, duel_wins, xp, streak_days')
           .order('duel_wins', { ascending: false })
           .limit(100);
         
@@ -1678,7 +1685,8 @@ export const supabaseService = {
             current_frame: user?.current_frame || 'Bronze Ring',
             current_title: user?.current_title || '',
             xp: item.xp || 0,
-            duel_wins: item.duel_wins || 0
+            duel_wins: item.duel_wins || 0,
+            streak_days: item.streak_days || 0
           };
         });
       });

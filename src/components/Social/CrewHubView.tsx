@@ -1,10 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Shield, Users, Trophy, MessageSquare, Settings, 
+import { 
+  Shield, Users, Trophy, MessageSquare, Settings, 
   Plus, Search, Send, MoreVertical, LogOut, 
-  UserPlus, Crown, Star, Zap, Swords, Target, Info, X
+  UserPlus, Crown, Star, Zap, Swords, Target, Info, X, Check
 } from 'lucide-react';
-import { User, UserStats } from '../../types';
+import { User, UserStats, FriendRequest } from '../../types';
 import UserAvatar from './UserAvatar';
 import { CrewItem, COLOR_MAP } from './CrewItem';
 import { getCrewRank } from '../../utils/crewProgression';
@@ -16,6 +17,8 @@ interface CrewHubViewProps {
   userStats: UserStats | null;
   myCrew: any;
   crews: any[];
+  friends: User[];
+  sentRequests: FriendRequest[];
   crewChat: any[];
   crewFeed: any[];
   loadingCrews: boolean;
@@ -28,6 +31,7 @@ interface CrewHubViewProps {
   onMemberAction: (userId: string, action: 'promote' | 'demote' | 'kick') => void;
   onShowCrewDetails: (crew: any) => void;
   onShowQuests: () => void;
+  onAddFriend: (userId: string) => void;
 }
 
 export const CrewHubView = React.memo(({
@@ -35,6 +39,8 @@ export const CrewHubView = React.memo(({
   userStats,
   myCrew,
   crews,
+  friends,
+  sentRequests,
   crewChat,
   crewFeed,
   loadingCrews,
@@ -46,7 +52,8 @@ export const CrewHubView = React.memo(({
   onSendMessage,
   onMemberAction,
   onShowCrewDetails,
-  onShowQuests
+  onShowQuests,
+  onAddFriend
 }: CrewHubViewProps) => {
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const [shouldScrollToBottom, setShouldScrollToBottom] = useState(true);
@@ -421,8 +428,34 @@ export const CrewHubView = React.memo(({
                             <p className="text-[10px] text-muted-text uppercase tracking-widest">{member.role}</p>
                           </div>
                         </div>
-                        {canManage && member.user_id !== user.id && (
-                          <div className="flex gap-2">
+                        <div className="flex gap-2">
+                          {member.user_id !== user.id && (
+                            (() => {
+                              const isFriend = friends.some(f => f.id === member.user_id);
+                              const isSent = sentRequests.some(r => r.receiver_id === member.user_id && r.status === 'pending');
+                              
+                              if (!isFriend) {
+                                return (
+                                  <button 
+                                    onClick={() => onAddFriend(member.user_id)}
+                                    disabled={isSent}
+                                    className={clsx(
+                                      "p-2 rounded-lg transition-all",
+                                      isSent 
+                                        ? "bg-amber-500/10 text-amber-500 cursor-not-allowed" 
+                                        : "bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 hover:text-blue-300"
+                                    )}
+                                    title={isSent ? "Friend Request Sent" : "Add Friend"}
+                                  >
+                                    {isSent ? <Check size={14} /> : <UserPlus size={14} />}
+                                  </button>
+                                );
+                              }
+                              return null;
+                            })()
+                          )}
+                          {canManage && member.user_id !== user.id && (
+                            <div className="flex gap-2">
                             <button 
                               onClick={() => {
                                 // We will use a state in SocialPage to show the menu, but for now
@@ -444,8 +477,9 @@ export const CrewHubView = React.memo(({
                           </div>
                         )}
                       </div>
-                    ))}
-                  </motion.div>
+                    </div>
+                  ))}
+                </motion.div>
                 )}
 
                 {activeTab === 'browse' && (

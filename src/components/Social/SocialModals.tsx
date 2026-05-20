@@ -929,11 +929,11 @@ export const SocialModals = React.memo(({
               </div>
 
               <h3 className="text-2xl font-display font-bold text-main-text mb-10 leading-tight">
-                {activeQuiz.questions[activeQuiz.currentIndex].question}
+                {activeQuiz.questions[activeQuiz.currentIndex].question || activeQuiz.questions[activeQuiz.currentIndex].q}
               </h3>
 
               <div className="grid grid-cols-1 gap-4">
-                {activeQuiz.questions[activeQuiz.currentIndex].options.map((option: string, idx: number) => (
+                {(activeQuiz.questions[activeQuiz.currentIndex].options || activeQuiz.questions[activeQuiz.currentIndex].a || []).map((option: string, idx: number) => (
                   <button
                     key={idx}
                     onClick={() => onQuizAnswer(idx)}

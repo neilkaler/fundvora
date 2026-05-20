@@ -249,7 +249,40 @@ CREATE POLICY "Crews are readable by everyone" ON public.crews FOR SELECT USING 
 DROP POLICY IF EXISTS "Authenticated users can create crews" ON public.crews;
 CREATE POLICY "Authenticated users can create crews" ON public.crews FOR INSERT TO authenticated WITH CHECK (auth.uid() = founder_id);
 DROP POLICY IF EXISTS "Founders can update their crews" ON public.crews;
-CREATE POLICY "Founders can update their crews" ON public.crews FOR UPDATE USING (auth.uid() = founder_id);
+DROP POLICY IF EXISTS "Founders and managers can update their crews" ON public.crews;
+DROP POLICY IF EXISTS "Management can update their crews" ON public.crews;
+CREATE POLICY "Management can update their crews" ON public.crews 
+FOR UPDATE TO authenticated
+USING (
+  founder_id = auth.uid() OR 
+  id IN (
+    SELECT m.crew_id FROM public.crew_members m
+    WHERE m.user_id = auth.uid() 
+    AND m.status = 'accepted'
+    AND (
+      m.role ILIKE '%president%' OR 
+      m.role ILIKE '%vice%' OR 
+      m.role ILIKE '%vp%' OR 
+      m.role ILIKE '%founder%' OR 
+      m.role ILIKE '%executive%'
+    )
+  )
+)
+WITH CHECK (
+  founder_id = auth.uid() OR 
+  id IN (
+    SELECT m.crew_id FROM public.crew_members m
+    WHERE m.user_id = auth.uid() 
+    AND m.status = 'accepted'
+    AND (
+      m.role ILIKE '%president%' OR 
+      m.role ILIKE '%vice%' OR 
+      m.role ILIKE '%vp%' OR 
+      m.role ILIKE '%founder%' OR 
+      m.role ILIKE '%executive%'
+    )
+  )
+);
 
 -- Crew Members
 DROP POLICY IF EXISTS "Crew members are readable by everyone" ON public.crew_members;
@@ -269,7 +302,7 @@ CREATE POLICY "Managers can update members" ON public.crew_members
             SELECT 1 FROM public.crew_members m 
             WHERE m.crew_id = public.crew_members.crew_id 
             AND m.user_id = auth.uid() 
-            AND (m.role = 'President' OR m.role = 'Vice President')
+            AND (LOWER(m.role) = 'president' OR LOWER(m.role) = 'vice president' OR LOWER(m.role) = 'vp')
         )
     );
 
@@ -280,7 +313,7 @@ CREATE POLICY "Managers can remove members" ON public.crew_members
             SELECT 1 FROM public.crew_members m 
             WHERE m.crew_id = public.crew_members.crew_id 
             AND m.user_id = auth.uid() 
-            AND (m.role = 'President' OR m.role = 'Vice President')
+            AND (LOWER(m.role) = 'president' OR LOWER(m.role) = 'vice president' OR LOWER(m.role) = 'vp')
         )
     );
 
@@ -316,7 +349,7 @@ CREATE POLICY "Presidents and VPs can invite" ON public.crew_invitations
             SELECT 1 FROM public.crew_members 
             WHERE crew_id = public.crew_invitations.crew_id 
             AND user_id = auth.uid() 
-            AND (role = 'President' OR role = 'Vice President')
+            AND (LOWER(role) = 'president' OR LOWER(role) = 'vice president' OR LOWER(role) = 'vp')
         )
     );
 DROP POLICY IF EXISTS "Users can update their invitation status" ON public.crew_invitations;

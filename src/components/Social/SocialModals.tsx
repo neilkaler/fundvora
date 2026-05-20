@@ -20,6 +20,9 @@ interface SocialModalsProps {
   user: User;
   userStats: UserStats | null;
   currency: string;
+  friends?: User[];
+  sentRequests?: any[];
+  onSelectUserProfile?: (user: any) => void;
   
   // Invite Modal
   showInviteModal: boolean;
@@ -66,11 +69,6 @@ interface SocialModalsProps {
   onCloseQuiz: () => void;
   onQuizAnswer: (idx: number) => void;
   
-  activeBudgetGame: any;
-  onCloseBudgetGame: () => void;
-  onBudgetSubmit: (score: number) => void;
-  onBudgetSelectionToggle: (name: string) => void;
-  
   activeSurvivor: any;
   onCloseSurvivor: () => void;
   onSurvivorComplete: (success: boolean) => void;
@@ -116,6 +114,7 @@ interface SocialModalsProps {
   onConfirmLeave?: () => void;
   isDisbanding?: boolean;
 
+  myRole?: string;
   duelResult: any;
   onCloseDuelResult: () => void;
   onShareResult?: () => void;
@@ -178,12 +177,6 @@ export const SocialModals = React.memo(({
   activeQuiz,
   onCloseQuiz,
   onQuizAnswer,
-  
-  activeBudgetGame,
-  onCloseBudgetGame,
-  onBudgetSubmit,
-  onBudgetSelectionToggle,
-  
   activeSurvivor,
   onCloseSurvivor,
   onSurvivorComplete,
@@ -220,18 +213,22 @@ export const SocialModals = React.memo(({
   onCloseLeaveConfirm,
   onConfirmLeave,
   isDisbanding,
-
+  myRole,
   duelResult,
   onCloseDuelResult,
   onShareResult,
-  onDownloadResult
+  onDownloadResult,
+
+  friends = [],
+  sentRequests = [],
+  onSelectUserProfile
 }: SocialModalsProps) => {
   return (
     <>
       {/* Member Action Modal */}
       <AnimatePresence>
         {showMemberActionModal && selectedMember && (
-          <div key="member-action-modal" className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-main-bg/90 backdrop-blur-md">
+          <div key="member-action-modal" className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-main-bg/90 backdrop-blur-md">
             <motion.div
               initial={{ opacity: 0, scale: 0.9, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -254,23 +251,28 @@ export const SocialModals = React.memo(({
                   {selectedMember.user?.username || 'Member'}
                 </h3>
                 <p className="text-muted-text text-sm mb-6">
-                  Current Role: <span className="text-blue-400 font-bold uppercase tracking-wider">{selectedMember.role}</span>
+                  Current Role: <span className="text-blue-400 font-bold uppercase tracking-wider">{selectedMember.role?.trim()}</span>
                 </p>
 
                 <div className="w-full space-y-3">
                   {selectedMember.role !== 'President' && (
                     <div className="space-y-3">
-                      <button
-                        onClick={() => onMemberAction('promote')}
-                        className="w-full py-4 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-2xl font-bold hover:bg-emerald-500 hover:text-white transition-all flex items-center justify-center gap-2"
-                      >
-                        <ArrowUpRight size={18} />
-                        Promote to {
-                          selectedMember.role === 'Member' ? 'Executive' : 
-                          selectedMember.role === 'Executive' ? 'Vice President' : 
-                          'President'
-                        }
-                      </button>
+                      {!(
+                        (myRole === 'Vice President' && (selectedMember.role === 'Vice President' || selectedMember.role === 'Executive')) ||
+                        (selectedMember.role === 'Vice President' && myRole !== 'President')
+                      ) && (
+                        <button
+                          onClick={() => onMemberAction('promote')}
+                          className="w-full py-4 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-2xl font-bold hover:bg-emerald-500 hover:text-white transition-all flex items-center justify-center gap-2"
+                        >
+                          <ArrowUpRight size={18} />
+                          Promote to {
+                            selectedMember.role === 'Member' ? 'Executive' : 
+                            selectedMember.role === 'Executive' ? 'Vice President' : 
+                            'President'
+                          }
+                        </button>
+                      )}
                     </div>
                   )}
 
@@ -430,7 +432,7 @@ export const SocialModals = React.memo(({
               initial={{ opacity: 0, scale: 0.9, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="w-full max-w-sm bg-navy-900 border border-white/10 rounded-[2.5rem] p-8 relative overflow-hidden shadow-2xl"
+              className="w-full max-w-md bg-navy-900 border border-white/10 rounded-[2.5rem] p-8 relative overflow-hidden shadow-2xl"
             >
               <button 
                 onClick={onCloseCrewDetailModal}
@@ -501,6 +503,73 @@ export const SocialModals = React.memo(({
                   {joinLoading ? <Loader2 className="animate-spin" size={18} /> : <Plus size={18} />}
                   Join Crew
                 </button>
+
+                {/* Members List Section */}
+                {(selectedCrew.members?.length > 0) && (
+                  <div className="w-full mt-8 text-left">
+                    <h4 className="text-xs font-bold text-muted-text uppercase tracking-widest mb-4 px-2">Crew Members</h4>
+                    <div className="space-y-2 max-h-48 overflow-y-auto pr-2 custom-scrollbar">
+                      {selectedCrew.members.map((member: any) => {
+                        const isFriend = friends.some(f => f.id === member.user_id);
+                        const isSent = sentRequests.some(r => r.receiver_id === member.user_id && r.status === 'pending');
+                        const isSelf = member.user_id === user.id;
+
+                        return (
+                          <div 
+                            key={member.user_id} 
+                            className="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-white/5 hover:border-white/10 transition-all"
+                          >
+                            <div 
+                              className="flex items-center gap-3 cursor-pointer"
+                              onClick={() => onSelectUserProfile?.({
+                                ...member.user,
+                                id: member.user_id,
+                                streak_days: member.user?.streak_days || 0,
+                                xp: member.user?.xp || 0,
+                                crew: {
+                                  name: selectedCrew.name,
+                                  tag: selectedCrew.tag,
+                                  badge_url: selectedCrew.badge_url
+                                }
+                              })}
+                            >
+                              <UserAvatar user={member.user} size="sm" />
+                              <div>
+                                <p className="text-sm font-bold text-main-text leading-none mb-1">
+                                  {member.user?.display_name || member.user?.username || 'User'}
+                                </p>
+                                <div className="flex items-center gap-2">
+                                  <p className="text-[10px] text-muted-text uppercase tracking-widest leading-none">{member.role}</p>
+                                  {member.user?.streak_days > 0 && (
+                                    <div className="flex items-center gap-0.5 px-1.5 py-0.5 bg-orange-500/10 rounded-full">
+                                      <Flame size={8} className="fill-orange-500 text-orange-500" />
+                                      <span className="text-[8px] font-bold text-orange-500">{member.user.streak_days}</span>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            {!isFriend && !isSent && !isSelf && (
+                              <button
+                                onClick={() => onSendFriendRequest(member.user_id)}
+                                disabled={actionLoading[member.user_id]}
+                                className="p-2 bg-white/5 hover:bg-white/10 rounded-lg text-muted-text hover:text-gold transition-all"
+                                title="Add Friend"
+                              >
+                                {actionLoading[member.user_id] ? (
+                                  <Loader2 size={14} className="animate-spin" />
+                                ) : (
+                                  <Plus size={14} />
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             </motion.div>
           </div>
@@ -815,8 +884,7 @@ export const SocialModals = React.memo(({
               
               <div className="grid grid-cols-1 gap-4">
                 {[
-                  { id: 'quiz', label: 'Finance Quiz', icon: Zap, color: 'text-yellow-400', bg: 'bg-yellow-400/10', desc: '5 rapid-fire financial questions' },
-                  { id: 'budget_showdown', label: 'Budget Showdown', icon: Target, color: 'text-blue-400', bg: 'bg-blue-400/10', desc: 'Manage a random budget scenario' }
+                  { id: 'quiz', label: 'Finance Quiz', icon: Zap, color: 'text-yellow-400', bg: 'bg-yellow-400/10', desc: '5 rapid-fire financial questions' }
                 ].map(type => (
                   <button
                     key={type.id}
@@ -876,80 +944,6 @@ export const SocialModals = React.memo(({
                   </button>
                 ))}
               </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Budget Showdown Modal */}
-      <AnimatePresence>
-        {activeBudgetGame && (
-          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-navy-950/95 backdrop-blur-xl">
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="w-full max-w-2xl bg-navy-900 border border-white/10 rounded-[3rem] p-10 shadow-2xl relative overflow-hidden"
-            >
-              <div className="flex justify-between items-center mb-8">
-                <div>
-                  <h3 className="text-2xl font-display font-bold text-main-text">Budget Showdown</h3>
-                  <p className="text-muted-text text-sm">Select items to stay within budget</p>
-                </div>
-                <div className="text-right">
-                  <span className="block text-xs font-bold text-red-400 uppercase tracking-widest mb-1">Time Left</span>
-                  <span className="text-2xl font-mono font-bold text-main-text">{activeBudgetGame.timeLeft}s</span>
-                </div>
-              </div>
-
-              <div className="p-6 bg-white/5 rounded-2xl border border-white/10 mb-8 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest">Monthly Income</span>
-                  <p className="text-3xl font-display font-bold text-emerald-400">{currency}{activeBudgetGame.income.toLocaleString()}</p>
-                </div>
-                <div className="text-right">
-                  <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest">Remaining</span>
-                  <p className={clsx(
-                    "text-3xl font-display font-bold",
-                    activeBudgetGame.income - activeBudgetGame.expenses.filter((e: any) => activeBudgetGame.selections.includes(e.name)).reduce((acc: number, e: any) => acc + e.cost, 0) < 0 ? "text-red-400" : "text-main-text"
-                  )}>
-                    {currency}{(activeBudgetGame.income - activeBudgetGame.expenses.filter((e: any) => activeBudgetGame.selections.includes(e.name)).reduce((acc: number, e: any) => acc + e.cost, 0)).toLocaleString()}
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
-                {activeBudgetGame.expenses.map((expense: any) => (
-                  <button
-                    key={expense.name}
-                    onClick={() => onBudgetSelectionToggle(expense.name)}
-                    className={clsx(
-                      "p-4 rounded-2xl border transition-all text-left flex justify-between items-center",
-                      activeBudgetGame.selections.includes(expense.name)
-                        ? "bg-gold/20 border-gold text-gold"
-                        : "bg-white/5 border-white/10 text-main-text hover:bg-white/10"
-                    )}
-                  >
-                    <div>
-                      <p className="font-bold">{expense.name}</p>
-                      <span className={clsx(
-                        "text-[8px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded",
-                        expense.priority === 'high' ? "bg-red-400/20 text-red-400" : 
-                        expense.priority === 'medium' ? "bg-blue-400/20 text-blue-400" : "bg-slate-400/20 text-slate-400"
-                      )}>
-                        {expense.priority} Priority
-                      </span>
-                    </div>
-                    <span className="font-bold">{currency}{expense.cost}</span>
-                  </button>
-                ))}
-              </div>
-
-              <button
-                onClick={() => onBudgetSubmit(85)}
-                className="w-full py-4 bg-gold text-navy-900 font-bold rounded-2xl hover:scale-[1.02] transition-all shadow-lg shadow-gold/20"
-              >
-                Submit Budget
-              </button>
             </motion.div>
           </div>
         )}
@@ -1072,8 +1066,6 @@ export const SocialModals = React.memo(({
                     <p className="text-[10px] font-bold text-muted-text uppercase tracking-widest mb-2">Current Crew</p>
                     {(selectedUserProfile as any).crew ? (
                       <div className="flex items-center justify-center gap-2">
-                        <span className="text-lg">{(selectedUserProfile as any).crew.badge_url || '🛡️'}</span>
-                        <span className="font-bold text-main-text">{(selectedUserProfile as any).crew.name}</span>
                         <span className="text-[10px] font-black px-1.5 py-0.5 bg-blue-500/20 text-blue-400 rounded uppercase">
                           {(selectedUserProfile as any).crew.tag}
                         </span>

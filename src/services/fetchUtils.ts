@@ -25,7 +25,7 @@ export const safeFetch = async (url: string, options?: RequestInit, retryCount =
     
     if (isNetworkError && retryCount < 5) {
       const delay = Math.min(1000 * Math.pow(1.8, retryCount), 10000); // Exponential backoff
-      console.debug(`Network error fetching ${url}, retrying in ${delay}ms (${retryCount + 1}/5)...`);
+      console.warn(`safeFetch: Network error [url: ${url}], retrying in ${delay}ms (${retryCount + 1}/5)... Error: ${msg}`);
       await new Promise(resolve => setTimeout(resolve, delay));
       return safeFetch(url, options, retryCount + 1);
     }
@@ -33,9 +33,9 @@ export const safeFetch = async (url: string, options?: RequestInit, retryCount =
     if (isNetworkError) {
       console.error(`Final safeFetch failure [url: ${url}] [retry ${retryCount}]:`, msg);
       if (msg.toLowerCase().includes("blocked by client")) {
-        throw new Error(`The request to ${url} was blocked by your browser (likely an ad-blocker). Please disable your ad-blocker for this site.`);
+        throw new Error(`The request to ${url} was blocked by your browser (likely an ad-blocker). Please disable your ad-blocker for this site. (Technical: ${msg})`);
       }
-      throw new Error(`Connection Lost: We could not connect to the database. Please check your internet connection and refresh the page.`);
+      throw new Error(`Connection Lost: We could not connect to the database. Please check your internet connection and refresh the page. (Technical Root: ${msg})`);
     }
     
     console.warn(`safeFetch error [url: ${url}] [retry ${retryCount}]:`, msg);

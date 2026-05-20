@@ -32,7 +32,12 @@ export function getFriendlyErrorMessage(error: any): string {
   }
 
   // Auth Errors
-  if (lowerMsg.includes('not authenticated') || lowerMsg.includes('unauthorized') || lowerMsg.includes('jwt expired')) {
+  if (lowerMsg.includes('not authenticated') || 
+      lowerMsg.includes('unauthorized') || 
+      lowerMsg.includes('jwt expired') ||
+      lowerMsg.includes('token is expired') ||
+      lowerMsg.includes('session expired') ||
+      lowerMsg.includes('invalid jwt')) {
     return 'Session expired. Please refresh the page to sign in again.';
   }
 

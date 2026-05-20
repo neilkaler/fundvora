@@ -257,12 +257,12 @@ function Modal({ type, user, userStats, onClose, onRefresh, onLogout, isSupabase
   }, [inventory]);
 
   const titleInventory = useMemo(() => 
-    inventory.filter(item => item.type === 'title'),
+    inventory.filter(item => item.type?.toLowerCase() === 'title'),
     [inventory]
   );
 
   const frameInventory = useMemo(() => 
-    inventory.filter(item => item.type === 'frame'),
+    inventory.filter(item => item.type?.toLowerCase() === 'frame'),
     [inventory]
   );
 

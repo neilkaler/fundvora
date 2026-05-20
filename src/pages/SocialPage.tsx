@@ -115,8 +115,9 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [loadingCrews, setLoadingCrews] = useState(false);
   const [hasFetchedCrews, setHasFetchedCrews] = useState(false);
   const [myCrew, setMyCrew] = useState<any>(null);
-  const myRole = myCrew?.members?.find((m: any) => m.user_id === user?.id)?.role;
-  const isPresidentOrVP = myRole === 'President' || myRole === 'Vice President';
+  const myRoleRaw = myCrew?.members?.find((m: any) => m.user_id === user?.id)?.role || '';
+  const myRole = myRoleRaw.toLowerCase();
+  const isPresidentOrVP = ['president', 'vice president', 'vp', 'founder'].includes(myRole);
   const [crewSearchQuery, setCrewSearchQuery] = useState('');
   const [showRecap, setShowRecap] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
@@ -130,6 +131,11 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     score: number;
     isSender: boolean;
   } | null>(null);
+
+  const [selectedCrew, setSelectedCrew] = useState<any>(null);
+  const [crewMembers, setCrewMembers] = useState<any[]>([]);
+  const [loadingCrewMembers, setLoadingCrewMembers] = useState(false);
+  const [showCrewDetailModal, setShowCrewDetailModal] = useState(false);
 
   // Real-time subscriptions for instant updates
   useEffect(() => {
@@ -176,11 +182,8 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [selectedMemberForAction, setSelectedMemberForAction] = useState<any>(null);
   const [showMemberActionModal, setShowMemberActionModal] = useState(false);
   const [showTransferConfirmation, setShowTransferConfirmation] = useState(false);
-  const [selectedCrewForDetails, setSelectedCrewForDetails] = useState<any>(null);
-  const [showCrewDetailModal, setShowCrewDetailModal] = useState(false);
   
   const [challengeSelector, setChallengeSelector] = useState<{ friendId: string | number; friendName: string } | null>(null);
-  const [activeBudgetGame, setActiveBudgetGame] = useState<any>(null);
   const [activeSurvivor, setActiveSurvivor] = useState<any>(null);
 
   const fetchSearchResults = async (query: string) => {
@@ -196,16 +199,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   };
 
   const handleConfirmTransfer = () => { toast.info('Transfer functionality coming soon'); setShowTransferConfirmation(false); };
-  const handleBudgetGameSubmit = (score: number) => { setActiveBudgetGame(null); toast.success(`Score: ${score}`); };
-  const handleBudgetSelectionToggle = (name: string) => { 
-    setActiveBudgetGame((prev: any) => {
-      if (!prev) return prev;
-      const selections = prev.selections.includes(name)
-        ? prev.selections.filter((s: string) => s !== name)
-        : [...prev.selections, name];
-      return { ...prev, selections };
-    });
-  };
   const handleSurvivorComplete = (success: boolean) => { setActiveSurvivor(null); toast.success(success ? 'Victory!' : 'Failed'); };
   const sendTaunt = (taunt?: string) => { setTauntSelector(null); if (taunt) toast.success(`Taunt sent: ${taunt}`); };
 
@@ -347,6 +340,15 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     };
   }, [user?.id]);
 
+  const handleOpenEditCrew = () => {
+    if (myCrew) {
+      setEditCrewMotto(myCrew.motto || '');
+      setEditCrewIcon(myCrew.badge_url || myCrew.badge || '🛡️');
+      setEditCrewColor(myCrew.banner_url || myCrew.banner || 'bg-blue-500');
+      setShowEditCrewModal(true);
+    }
+  };
+
   const handleUpdateCrew = async () => {
     if (!myCrew) return;
     setCreatingCrew(true);
@@ -358,7 +360,14 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       });
       toast.success('Crew details updated!');
       setShowEditCrewModal(false);
-      await fetchStaticSocialData();
+      // Immediately update local state for better UX
+      setMyCrew({
+        ...myCrew,
+        motto: editCrewMotto,
+        badge_url: editCrewIcon,
+        banner_url: editCrewColor
+      });
+      await fetchCoreSocialData(true);
     } catch (err: any) {
       toastFriendlyError(err);
     } finally {
@@ -512,17 +521,21 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     if (!myCrew || !selectedMemberForAction) return;
     
     const roles = ['Member', 'Executive', 'Vice President', 'President'];
-    const currentRoleIndex = roles.indexOf(selectedMemberForAction.role);
-    const myRole = myCrew.members?.find((m: any) => m.user_id === user.id)?.role;
+    const targetRole = (selectedMemberForAction.role || 'Member').toLowerCase();
+    const currentRoleIndex = roles.findIndex(r => r.toLowerCase() === targetRole);
     
-    if (myRole !== 'President' && myRole !== 'Vice President') {
+    // myRole is already defined and lowercased at top of component
+    const isPresident = myRole === 'president' || myRole === 'founder';
+    const isVP = myRole === 'vice president' || myRole === 'vp';
+    
+    if (!isPresident && !isVP) {
       toast.error('Only President or Vice President can manage members.');
       return;
     }
 
     // Permission checks
     if (action === 'kick' || action === 'demote') {
-      if (myRole === 'Vice President' && (selectedMemberForAction.role === 'President' || selectedMemberForAction.role === 'Vice President')) {
+      if (isVP && (targetRole === 'president' || targetRole === 'founder' || targetRole === 'vice president' || targetRole === 'vp')) {
         toast.error('Vice Presidents cannot kick or demote other high-ranking members.');
         return;
       }
@@ -539,6 +552,11 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         const nextRole = roles[currentRoleIndex + 1];
         
         if (nextRole === 'President') {
+          if (!isPresident) {
+            toast.error('Only the President can transfer their title.');
+            return;
+          }
+          
           if (!confirmTransfer) {
             setShowTransferConfirmation(true);
             return;
@@ -864,6 +882,27 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
     };
   }, [searchQuery]);
 
+  const handleShowCrewDetails = async (crew: any) => {
+    setSelectedCrew(crew);
+    setShowCrewDetailModal(true);
+    
+    // Fetch members if not already present
+    if (!crew.members || crew.members.length === 0) {
+      setLoadingCrewMembers(true);
+      try {
+        const members = await api.social.getCrewMembers(crew.id);
+        setCrewMembers(members);
+        setSelectedCrew((prev: any) => prev?.id === crew.id ? { ...prev, members } : prev);
+      } catch (err) {
+        console.error("Failed to fetch crew members:", err);
+      } finally {
+        setLoadingCrewMembers(false);
+      }
+    } else {
+      setCrewMembers(crew.members);
+    }
+  };
+
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.length < 1) return;
@@ -970,11 +1009,25 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   };
 
   const cancelChallenge = async (challengeId: string) => {
+    const challengeToCancel = challenges.find(c => String(c.id) === String(challengeId));
+    setActionLoading(prev => ({ ...prev, [challengeId]: true }));
+    
+    // Optimistic update
+    setChallenges(prev => prev.filter(c => String(c.id) !== String(challengeId)));
+
     try {
       await api.challenges.delete(challengeId);
-      fetchSocialData();
+      // Fetch in background to sync
+      fetchCoreSocialData(true);
+      toast.success('Challenge removed');
     } catch (err: any) {
+      // Rollback
+      if (challengeToCancel) {
+        setChallenges(prev => [...prev, challengeToCancel]);
+      }
       toastFriendlyError(err);
+    } finally {
+      setActionLoading(prev => ({ ...prev, [challengeId]: false }));
     }
   };
 
@@ -1143,7 +1196,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       await api.social.joinCrew(crewId);
       toast.success('Successfully joined crew!');
       setShowCrewDetailModal(false);
-      setSelectedCrewForDetails(null);
+      setSelectedCrew(null);
       await fetchSocialData();
       setCurrentView('crew_hub');
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1461,7 +1514,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                 onRefresh={fetchSocialData}
                 onJoinCrew={handleJoinCrew}
                 onCreateCrew={() => setShowCrewModal(true)}
-                onEditCrew={() => setShowEditCrewModal(true)}
+                onEditCrew={handleOpenEditCrew}
                 onLeaveCrew={() => setShowLeaveConfirm(true)}
                 onSendMessage={handleSendChat}
                 onMemberAction={(userId, action) => {
@@ -1471,12 +1524,10 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
                     setShowMemberActionModal(true);
                   }
                 }}
-                onShowCrewDetails={(crew) => {
-                  setSelectedCrewForDetails(crew);
-                  setShowCrewDetailModal(true);
-                }}
-                onShowQuests={() => {}} 
+                onShowCrewDetails={handleShowCrewDetails}
+                onShowQuests={() => {}}
                 onAddFriend={sendFriendRequest}
+                onSelectUser={(u: any) => setSelectedUserProfile(u)}
               />
             </div>
           </div>
@@ -1549,19 +1600,24 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
             onSearch={() => fetchSearchResults(searchQuery)}
             searching={searching}
             searchResults={searchResults}
+            onSelectUserProfile={(u: any) => setSelectedUserProfile(u)}
           />
         )}
       </div>
 
       <SocialModals
-        user={user}
+        user={user as User}
         userStats={userStats}
         currency={currency}
+        friends={friends}
+        sentRequests={sentRequests}
+        onSelectUserProfile={(u: any) => setSelectedUserProfile(u)}
+        
         showInviteModal={showInviteModal}
         onCloseInviteModal={() => setShowInviteModal(false)}
         searchQuery={searchQuery}
-        onSearchQueryChange={(query) => setSearchQuery(query)}
-        onSearch={() => fetchSearchResults(searchQuery)}
+        onSearchQueryChange={setSearchQuery}
+        onSearch={handleSearch}
         searching={searching}
         searchResults={searchResults}
         onSendFriendRequest={sendFriendRequest}
@@ -1574,6 +1630,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         }}
         selectedMember={selectedMemberForAction}
         onMemberAction={handleMemberAction}
+        myRole={myRole}
         
         showTransferConfirmation={showTransferConfirmation}
         onCloseTransferConfirmation={() => setShowTransferConfirmation(false)}
@@ -1582,11 +1639,12 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         showCrewDetailModal={showCrewDetailModal}
         onCloseCrewDetailModal={() => {
           setShowCrewDetailModal(false);
-          setSelectedCrewForDetails(null);
+          setSelectedCrew(null);
+          setCrewMembers([]);
         }}
-        selectedCrew={selectedCrewForDetails}
+        selectedCrew={selectedCrew}
         onJoinCrew={handleJoinCrew}
-        joinLoading={joinLoading}
+        joinLoading={loadingCrews}
         
         showLeaveConfirm={showLeaveConfirm}
         onCloseLeaveConfirm={() => setShowLeaveConfirm(false)}
@@ -1639,11 +1697,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         activeQuiz={activeQuiz}
         onCloseQuiz={() => setActiveQuiz(null)}
         onQuizAnswer={handleQuizAnswer}
-        
-        activeBudgetGame={activeBudgetGame}
-        onCloseBudgetGame={() => setActiveBudgetGame(null)}
-        onBudgetSubmit={handleBudgetGameSubmit}
-        onBudgetSelectionToggle={handleBudgetSelectionToggle}
         
         activeSurvivor={activeSurvivor}
         onCloseSurvivor={() => setActiveSurvivor(null)}

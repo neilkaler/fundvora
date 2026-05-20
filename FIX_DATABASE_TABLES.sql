@@ -60,7 +60,7 @@ CREATE POLICY "Presidents and VPs can invite" ON public.crew_invitations
             SELECT 1 FROM public.crew_members 
             WHERE crew_id = public.crew_invitations.crew_id 
             AND user_id = auth.uid() 
-            AND (role = 'President' OR role = 'Vice President')
+            AND (LOWER(role) = 'president' OR LOWER(role) = 'vice president' OR LOWER(role) = 'vp')
         )
     );
 

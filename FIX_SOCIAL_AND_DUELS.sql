@@ -74,7 +74,7 @@ CREATE POLICY "Management can update members" ON public.crew_members
       SELECT 1 FROM public.crew_members AS admins
       WHERE admins.crew_id = public.crew_members.crew_id
       AND admins.user_id = auth.uid()
-      AND admins.role IN ('President', 'Vice President')
+      AND (LOWER(admins.role) = 'president' OR LOWER(admins.role) = 'vice president' OR LOWER(admins.role) = 'vp')
     )
   );
 
@@ -87,7 +87,7 @@ CREATE POLICY "Management can kick members" ON public.crew_members
       SELECT 1 FROM public.crew_members AS admins
       WHERE admins.crew_id = public.crew_members.crew_id
       AND admins.user_id = auth.uid()
-      AND admins.role IN ('President', 'Vice President')
+      AND (LOWER(admins.role) = 'president' OR LOWER(admins.role) = 'vice president' OR LOWER(admins.role) = 'vp')
     )
   );
 
@@ -99,8 +99,51 @@ DROP POLICY IF EXISTS "Users can create challenges" ON public.challenges;
 CREATE POLICY "Users can create challenges" ON public.challenges FOR INSERT WITH CHECK (auth.uid() = sender_id);
 DROP POLICY IF EXISTS "Users can update their challenges" ON public.challenges;
 CREATE POLICY "Users can update their challenges" ON public.challenges FOR UPDATE USING (auth.uid() = sender_id OR auth.uid() = receiver_id);
+DROP POLICY IF EXISTS "Users can delete their challenges" ON public.challenges;
+CREATE POLICY "Users can delete their challenges" ON public.challenges FOR DELETE USING (auth.uid() = sender_id OR auth.uid() = receiver_id);
 
--- 6. CLEAN UP TITLES
+-- 6. CREW RLS (Fix Motto Update)
+ALTER TABLE public.crews ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Crews are readable by everyone" ON public.crews;
+CREATE POLICY "Crews are readable by everyone" ON public.crews FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Authenticated users can create crews" ON public.crews;
+CREATE POLICY "Authenticated users can create crews" ON public.crews FOR INSERT TO authenticated WITH CHECK (auth.uid() = founder_id);
+DROP POLICY IF EXISTS "Founders and managers can update their crews" ON public.crews;
+DROP POLICY IF EXISTS "Management can update their crews" ON public.crews;
+CREATE POLICY "Management can update their crews" ON public.crews 
+FOR UPDATE TO authenticated
+USING (
+  founder_id = auth.uid() OR 
+  id IN (
+    SELECT m.crew_id FROM public.crew_members m
+    WHERE m.user_id = auth.uid() 
+    AND m.status = 'accepted'
+    AND (
+      m.role ILIKE '%president%' OR 
+      m.role ILIKE '%vice%' OR 
+      m.role ILIKE '%vp%' OR 
+      m.role ILIKE '%founder%' OR 
+      m.role ILIKE '%executive%'
+    )
+  )
+)
+WITH CHECK (
+  founder_id = auth.uid() OR 
+  id IN (
+    SELECT m.crew_id FROM public.crew_members m
+    WHERE m.user_id = auth.uid() 
+    AND m.status = 'accepted'
+    AND (
+      m.role ILIKE '%president%' OR 
+      m.role ILIKE '%vice%' OR 
+      m.role ILIKE '%vp%' OR 
+      m.role ILIKE '%founder%' OR 
+      m.role ILIKE '%executive%'
+    )
+  )
+);
+
+-- 7. CLEAN UP TITLES
 ALTER TABLE public.users ALTER COLUMN current_title SET DEFAULT '';
 UPDATE public.users SET current_title = '' WHERE current_title IN ('Newcomer', 'Member');
 UPDATE public.user_stats SET current_title = '' WHERE current_title IN ('Newcomer', 'Member');

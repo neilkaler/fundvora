@@ -11,8 +11,9 @@ import { differenceInCalendarDays, format, parseISO, startOfWeek, endOfWeek } fr
 
 dotenv.config();
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const isESM = typeof import.meta !== 'undefined' && typeof (import.meta as any).url === 'string';
+const _filename = (isESM && typeof (import.meta as any).url === 'string') ? fileURLToPath((import.meta as any).url) : (typeof __filename !== 'undefined' ? __filename : '');
+const _dirname = isESM ? path.dirname(_filename) : (typeof __dirname !== 'undefined' ? __dirname : '');
 
 const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "").trim();
 const supabaseKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || "").trim();
@@ -258,7 +259,7 @@ async function startServer() {
         
         if (sbError || !sbUser) {
           const isExpired = err.name === 'TokenExpiredError' || sbError?.message?.includes("expired") || sbError?.message?.includes("session_not_found");
-          const message = isExpired ? "Session expired. Please log in again." : "Invalid session. Please log in again.";
+          const message = isExpired ? "Access denied: Session has reached its end. Please sign in again." : "Authentication failure: Your session is invalid. Please sign in again.";
           return res.status(401).json({ error: message });
         }
 
@@ -318,7 +319,7 @@ async function startServer() {
         next();
       } catch (sbCatchError: any) {
         const isExpired = err.name === 'TokenExpiredError' || sbCatchError?.message?.includes("expired");
-        const message = isExpired ? "Session expired. Please log in again." : "Invalid session. Please log in again.";
+        const message = isExpired ? "Access denied: Your session has expired. Please sign in again." : "Authentication failure: Invalid session state. Please sign in again.";
         return res.status(401).json({ error: message });
       }
     }
@@ -327,7 +328,7 @@ async function startServer() {
   const handleSupabaseError = (res: any, error: any) => {
     let msg = error.message || "An unknown error occurred";
     if (msg.includes("Auth session missing") || msg.includes("JWT expired")) {
-      return res.status(401).json({ error: "Session expired. Please log in again." });
+      return res.status(401).json({ error: "Access denied: Session expired. Please sign in again." });
     }
     return res.status(400).json({ error: msg });
   };
@@ -343,15 +344,31 @@ async function startServer() {
         // 40P01: deadlock_detected
         // 55P03: lock_not_available
         // 23505: unique_violation (sometimes happens during concurrent inserts in retry loops)
+        const lowerMsg = (error.message || "").toLowerCase();
+        const lowerDetails = (error.details || "").toLowerCase();
+        const isNetworkError = lowerMsg.includes("failed to fetch") || 
+                              lowerMsg.includes("network error") || 
+                              lowerMsg.includes("net::err") || 
+                              lowerMsg.includes("typeerror: fetch") ||
+                              lowerMsg.includes("load failed") ||
+                              lowerMsg.includes("aborted") ||
+                              lowerMsg.includes("connection") ||
+                              lowerMsg.includes("timeout") ||
+                              lowerMsg.includes("unreachable") ||
+                              lowerMsg.includes("dns") ||
+                              lowerMsg.includes("proxy") ||
+                              lowerMsg.includes("socket");
+
         const isRetryable = error.message?.includes('Lock broken') || 
                           error.details?.includes('Lock broken') ||
                           error.code === '55P03' ||
                           error.code === '40P01' ||
-                          error.code === '23505';
+                          error.code === '23505' ||
+                          isNetworkError;
         
         if (isRetryable && i < maxRetries - 1) {
           const backoff = delay * Math.pow(2, i); // Exponential backoff
-          console.warn(`Supabase retryable error (${error.code}), retrying (${i + 1}/${maxRetries}) in ${backoff}ms...`);
+          console.warn(`Supabase retryable error (${error.code || 'network'}), retrying (${i + 1}/${maxRetries}) in ${backoff}ms...`);
           await new Promise(resolve => setTimeout(resolve, backoff));
           continue;
         }
@@ -1559,6 +1576,44 @@ async function startServer() {
     }
   });
 
+  // Update Crew Details
+  app.patch("/api/social/crews/:crewId", authenticateToken, checkSupabase, async (req: any, res) => {
+    try {
+      const { crewId } = req.params;
+      const { motto, badge_url, banner_url } = req.body;
+      const userId = req.user.id;
+
+      // 1. Verify user has permission (Founder, President, or Vice President)
+      const { data: member, error: memberError } = await supabase
+        .from("crew_members")
+        .select("role")
+        .eq("crew_id", crewId)
+        .eq("user_id", userId)
+        .single();
+
+      if (memberError || !member) {
+        return res.status(403).json({ error: "You are not a member of this crew" });
+      }
+
+      if (!['founder', 'president', 'vice president', 'executive', 'vp'].includes(member.role.toLowerCase())) {
+        return res.status(403).json({ error: "Only the President, Vice President, or Executive can update crew details" });
+      }
+
+      // 2. Perform update
+      const { data, error } = await supabase
+        .from("crews")
+        .update({ motto, badge_url, banner_url })
+        .eq("id", crewId)
+        .select()
+        .single();
+
+      if (error) throw error;
+      res.json(data);
+    } catch (err: any) {
+      handleSupabaseError(res, err);
+    }
+  });
+
   app.post("/api/social/crews/:crewId/leave", authenticateToken, async (req: any, res) => {
     try {
       const { crewId } = req.params;
@@ -2369,7 +2424,7 @@ async function startServer() {
       .from("challenges")
       .delete({ count: 'exact' })
       .eq("id", id)
-      .eq("sender_id", req.user.id)
+      .or(`sender_id.eq.${req.user.id},receiver_id.eq.${req.user.id}`)
       .eq("status", "pending");
 
     if (error) return handleSupabaseError(res, error);
@@ -2687,9 +2742,9 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    app.use(express.static(path.join(__dirname, "dist")));
+    app.use(express.static(path.join(_dirname, "dist")));
     app.get("*all", (req, res) => {
-      res.sendFile(path.join(__dirname, "dist", "index.html"));
+      res.sendFile(path.join(_dirname, "dist", "index.html"));
     });
   }
 

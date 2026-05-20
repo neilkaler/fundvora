@@ -19,7 +19,8 @@ const mapSupabaseUser = (sbUser: any, dbUser?: any): User => {
     current_frame: dbUser?.current_frame || metadata.current_frame || 'Bronze Ring',
     current_title: dbUser?.current_title || metadata.current_title || '',
     streak_days: dbUser?.streak_days || metadata.streak_days || 0,
-    xp: dbUser?.xp || metadata.xp || 0
+    xp: dbUser?.xp || metadata.xp || 0,
+    crew: dbUser?.crew || null
   };
 };
 
@@ -34,9 +35,13 @@ const isMissingTableError = (error: any) => {
 
 const handleSupabaseError = (error: any) => {
   if (!error) return;
-  const msg = getFriendlyErrorMessage(error);
-  console.error("Supabase Error:", error);
-  throw new Error(msg);
+  console.error("Supabase Technical Error:", error);
+  const technicalMsg = error.message || error.details || String(error);
+  const wrappedError = new Error(technicalMsg);
+  (wrappedError as any).code = error.code;
+  (wrappedError as any).status = error.status;
+  (wrappedError as any).details = error.details;
+  throw wrappedError;
 };
 
 // Flag to prevent data saving during account deletion
@@ -76,6 +81,12 @@ const withRetry = async <T>(
                           err.code === '40P01' ||
                           err.code === '23505';
 
+      const isAuthError = lowerMsg.includes('expired') || 
+                         lowerMsg.includes('jwt') || 
+                         lowerMsg.includes('unauthorized') ||
+                         err.status === 401 ||
+                         err.code === 'PGRST301';
+
       const isNetworkError = lowerMsg.includes("failed to fetch") || 
                             lowerMsg.includes("network error") || 
                             lowerMsg.includes("net::err") || 
@@ -89,11 +100,24 @@ const withRetry = async <T>(
                             lowerMsg.includes("proxy") ||
                             lowerMsg.includes("socket");
       
-      if ((isRetryable || isNetworkError) && i < maxRetries - 1) {
+      if ((isRetryable || isNetworkError || isAuthError) && i < maxRetries - 1) {
+        // If it's an auth error, try to refresh session once
+        if (isAuthError) {
+          try {
+            console.warn("Auth error detected in withRetry, attempting session refresh...");
+            const { data: refreshData, error: refreshError } = await supabase.auth.refreshSession();
+            if (refreshError) throw refreshError;
+            console.log("Session refreshed successfully in withRetry.");
+          } catch (refreshErr) {
+            console.error("Failed to refresh session in withRetry:", refreshErr);
+            // If refresh fails definitively, we might need to re-login, but for now we'll let it retry once
+          }
+        }
+
         // Use a slightly longer backoff for lock errors
         const baseDelay = (isRetryable && !isNetworkError) ? delay * 2 : delay;
-        const backoff = baseDelay * Math.pow(2, i);
-        console.warn(`Supabase retryable error (${err.code || 'network'}), retrying (${i + 1}/${maxRetries}) in ${backoff}ms... Error: ${msg}`);
+        const backoff = (isAuthError && !isNetworkError) ? delay : baseDelay * Math.pow(2, i);
+        console.warn(`Supabase retryable error (${err.code || (isAuthError ? 'auth' : 'network')}), retrying (${i + 1}/${maxRetries}) in ${backoff}ms... Error: ${msg}`);
         await new Promise(resolve => setTimeout(resolve, backoff));
         continue;
       }
@@ -251,11 +275,11 @@ export const supabaseService = {
               console.log("Successfully recreated missing user record during login.");
             } else {
               await supabase.auth.signOut();
-              throw new Error("Session expired. Please log in again.");
+              throw new Error("Unable to create user profile. Please try signing up again.");
             }
           } catch (e) {
             await supabase.auth.signOut();
-            throw new Error("Session expired. Please log in again.");
+            throw new Error("Login failed: User profile creation error.");
           }
         }
 
@@ -274,39 +298,109 @@ export const supabaseService = {
     me: async (): Promise<{ user: User }> => {
       return withRetry(async () => {
         // First check if we even have a session locally
-        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+        let { data: { session }, error: sessionError } = await supabase.auth.getSession();
         
         if (sessionError) {
           handleSupabaseError(sessionError);
         }
 
         if (!session) {
-          // Check if we have a token in localStorage as a fallback
-          const hasLocalToken = !!localStorage.getItem('fundvora-supabase-auth');
-          if (hasLocalToken) {
-            // If we have a local token but no session, it might be a transient loading issue
-            console.warn("Local auth token found but no session in getSession. Retrying...");
-            throw new Error("Network error. Session temporarily unavailable.");
+          // Check for any sign of a session in storage
+          const hasSbToken = !!localStorage.getItem('fundvora-supabase-auth');
+          const hasFundvoraToken = !!localStorage.getItem('fundvora_token');
+          
+          if (hasSbToken || hasFundvoraToken) {
+            // If we have tokens but no session, we might be in the middle of a refresh or page load
+            console.warn("Session tokens found but getSession() null. Attempting refresh recovery...");
+            try {
+              const { data: refreshData, error: refreshError } = await supabase.auth.refreshSession();
+              
+              if (refreshError) {
+                console.warn("Explicit refresh failed:", refreshError.message);
+                const isNet = refreshError.message.toLowerCase().includes('fetch') || 
+                            refreshError.message.toLowerCase().includes('network') ||
+                            refreshError.status === 0;
+
+                if (isNet) {
+                  throw new Error("Connection unstable: Authentication sync in progress...");
+                }
+                
+                // If it's not a network error, the tokens are likely invalid
+                throw new Error("Session expired: Authentication tokens are invalid.");
+              }
+
+              if (refreshData?.session) {
+                console.log("Successfully recovered session via explicit refresh.");
+                session = refreshData.session;
+              }
+            } catch (e: any) {
+              const msg = e.message?.toLowerCase() || '';
+              if (msg.includes('connection') || msg.includes('fetch') || msg.includes('network')) {
+                throw new Error("Connection unstable: Authentication sync inhibited by network.");
+              }
+              console.warn("Manual refresh recovery throw:", e);
+            }
+            
+            // If we still have no session but HAVE tokens, it might be a temporary lock/network issue
+            // We throw a retryable error only if it feels like a network/lock issue
+            if (!session) {
+              throw new Error("Synchronization needed: Session data temporarily missing.");
+            }
           }
-          throw new Error("Session expired. Please log in again.");
+          if (!session) {
+            throw new Error("Sign-in required: No active session found.");
+          }
         }
 
-        const { data: { user }, error } = await supabase.auth.getUser();
-        if (error) {
-          handleSupabaseError(error);
+        // Use getUser() for server-side verification of the session
+        const { data: { user }, error: userError } = await supabase.auth.getUser();
+        if (userError) {
+          const errMsg = userError.message.toLowerCase();
+          const isNetwork = errMsg.includes('fetch') || errMsg.includes('network') || errMsg.includes('timeout') || errMsg.includes('unreachable');
+          
+          if (isNetwork) {
+            console.warn("Network error during getUser, falling back to session data.");
+            // If network fails but we HAVE a session, we can still function partially
+            if (session.user) {
+              return { user: mapSupabaseUser(session.user) };
+            }
+          }
+          handleSupabaseError(userError);
         }
         
-        if (!user) throw new Error("Session expired. Please log in again.");
+        if (!user) {
+          // Fallback to session user if getUser failed but we have a session
+          if (session.user) {
+             console.warn("getUser() returned no user, but session has user. Using session user.");
+             return { user: mapSupabaseUser(session.user) };
+          }
+          throw new Error("Authentication failed: User profile not found.");
+        }
 
         // Check if the user exists in our public users table
         const { data: publicUser, error: publicUserError } = await supabase
           .from('users')
-          .select('id, username, display_name')
+          .select('id, username, display_name, current_avatar, current_frame, current_title, streak_days, xp')
           .eq('id', user.id)
-          .single();
+          .maybeSingle();
         
-        if (publicUserError || !publicUser) {
-          // User is in Auth but not in our users table -> Account was deleted or sync failed
+        if (publicUserError) {
+          console.warn("Public user fetch error (potentially network):", publicUserError);
+          const msg = publicUserError.message.toLowerCase();
+          const isRetryable = msg.includes('fetch') || msg.includes('network') || msg.includes('timeout') || msg.includes('unreachable');
+          
+          if (isRetryable) {
+            throw publicUserError; // Let withRetry handle it
+          }
+          // If it's not a network error but still failed, something is wrong with DB access
+          // but we shouldn't necessarily wipe the session yet.
+          return { user: mapSupabaseUser(user) };
+        }
+
+        if (!publicUser) {
+          // User is in Auth but not in our users table -> Account record was deleted or sync failed
+          console.log("User record missing in public.users table for ID:", user.id);
+          
           // Try to recreate the record as a fallback
           try {
             const { error: insertError } = await supabase
@@ -314,29 +408,55 @@ export const supabaseService = {
               .insert({
                 id: user.id,
                 email: user.email,
-                username: user.user_metadata?.username || user.email?.split('@')[0] || 'neil',
-                display_name: user.user_metadata?.display_name || user.user_metadata?.username || user.email?.split('@')[0] || 'Neil',
+                username: user.user_metadata?.username || user.email?.split('@')[0] || `user_${user.id.substring(0, 5)}`,
+                display_name: user.user_metadata?.display_name || user.user_metadata?.username || user.email?.split('@')[0] || 'Member',
               });
             
             if (!insertError) {
               console.log("Successfully recreated missing user record during session check.");
               return { user: mapSupabaseUser(user) };
+            } else {
+              console.error("Failed to insert user record:", insertError);
             }
           } catch (e) {
             console.error("Failed to recreate missing user record:", e);
           }
 
-          await supabase.auth.signOut();
-          throw new Error("Session expired. Please log in again.");
+          // If we fail to find OR create the record, it might be a definitive permissions issue or DB state
+          // but logging out is extreme. Let's try to return what we have from Auth.
+          return { user: mapSupabaseUser(user) };
         }
 
-        return { user: mapSupabaseUser(user, publicUser) };
+        // Also fetch crew membership
+        const { data: membership } = await supabase
+          .from('crew_members')
+          .select('status, crews(name, tag, badge_url)')
+          .eq('user_id', user.id)
+          .eq('status', 'accepted')
+          .maybeSingle();
+
+        // Force Premium for Neil if not set in DB
+        if (user?.email === 'kalerneil@gmail.com' && publicUser) {
+          (publicUser as any).is_premium = 1;
+        }
+
+        const userDataWithCrew = {
+          ...publicUser,
+          crew: membership?.crews ? {
+            name: (membership.crews as any).name,
+            tag: (membership.crews as any).tag,
+            badge_url: (membership.crews as any).badge_url
+          } : null
+        };
+
+        return { user: mapSupabaseUser(user, userDataWithCrew) };
       }, 3, 500, true);
     },
     updateProfile: async (data: { display_name: string }): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Not authenticated");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to update your profile.");
+        const user = session.user;
 
         // 1. Update Auth Metadata (redundant storage for faster client-side access)
         const { error: authError } = await supabase.auth.updateUser({
@@ -369,7 +489,7 @@ export const supabaseService = {
       
       try {
         const { data: { session } } = await supabase.auth.getSession();
-        if (!session) throw new Error("Session expired. Please log in again.");
+        if (!session) throw new Error("Sign-in required to delete account.");
 
         const response = await safeFetch('/api/user/delete-account', {
           method: 'POST',
@@ -428,8 +548,9 @@ export const supabaseService = {
   transactions: {
     list: async (): Promise<Transaction[]> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired. Please log in again.");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to view your transactions.");
+        const user = session.user;
         
         const { data, error } = await supabase
           .from('transactions')
@@ -541,8 +662,9 @@ export const supabaseService = {
     },
     update: async (id: string | number, data: Partial<Transaction>): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired. Please log in again.");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to update transactions.");
+        const user = session.user;
         
         const { error } = await supabase
           .from('transactions')
@@ -553,8 +675,9 @@ export const supabaseService = {
     },
     create: async (transaction: Partial<Transaction>): Promise<Transaction> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired. Please log in again.");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to create transactions.");
+        const user = session.user;
         
         const { data, error } = await supabase
           .from('transactions')
@@ -627,8 +750,9 @@ export const supabaseService = {
     },
     delete: async (id: string | number): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired. Please log in again.");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to delete transactions.");
+        const user = session.user;
         
         const { error } = await supabase
           .from('transactions')
@@ -641,8 +765,9 @@ export const supabaseService = {
   goals: {
     list: async (): Promise<Goal[]> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired. Please log in again.");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to view your goals.");
+        const user = session.user;
         
         const { data, error } = await supabase
           .from('goals')
@@ -654,8 +779,9 @@ export const supabaseService = {
     },
     create: async (goal: Partial<Goal>): Promise<Goal> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired. Please log in again.");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to create goals.");
+        const user = session.user;
         
         const { data, error } = await supabase
           .from('goals')
@@ -668,8 +794,9 @@ export const supabaseService = {
     },
     delete: async (id: string | number): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired. Please log in again.");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to delete goals.");
+        const user = session.user;
         
         const { error } = await supabase
           .from('goals')
@@ -680,8 +807,9 @@ export const supabaseService = {
     },
     updateProgress: async (id: string | number, current_amount: number): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired. Please log in again.");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to update goal progress.");
+        const user = session.user;
         
         // Ensure id is treated as string if it looks like a UUID or as number if it's an integer
         const queryId = typeof id === 'string' && !isNaN(Number(id)) ? Number(id) : id;
@@ -697,8 +825,9 @@ export const supabaseService = {
   subscriptions: {
     list: async (): Promise<any[]> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired. Please log in again.");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to view your subscriptions.");
+        const user = session.user;
         
         const { data, error } = await supabase
           .from('subscriptions')
@@ -711,8 +840,9 @@ export const supabaseService = {
     },
     create: async (sub: any): Promise<any> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired. Please log in again.");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to create subscriptions.");
+        const user = session.user;
         
         const { data, error } = await supabase
           .from('subscriptions')
@@ -725,8 +855,9 @@ export const supabaseService = {
     },
     delete: async (id: string | number): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired. Please log in again.");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to delete subscriptions.");
+        const user = session.user;
         
         const { error } = await supabase
           .from('subscriptions')
@@ -739,8 +870,9 @@ export const supabaseService = {
   userStats: {
     get: async (): Promise<UserStats> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired. Please log in again.");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to view your progress.");
+        const user = session.user;
         
         // Fetch stats without the problematic join
         let statsRes = await supabase
@@ -860,11 +992,29 @@ export const supabaseService = {
           const localCurr = localStorage.getItem('fundvora_currency');
           const metaCurr = (user.user_metadata as any)?.currency;
           
-          if (!stats.currency || stats.currency === '$') {
-            // If DB has default or null, prefer local/meta
-            stats.currency = localCurr || metaCurr || '$';
-          } else if (stats.currency && stats.currency !== localCurr) {
-            // Only sync local storage if they truly differ
+          // Debug for special users
+          if (user.email === 'kalerneil@gmail.com') {
+            console.log("[Support] Neil Stats Sync:", { 
+              dbCurr: stats.currency, 
+              localCurr, 
+              metaCurr,
+              dbXp: stats.xp
+            });
+          }
+
+          // Force sync currency from metadata if DB is default or null
+          if (!stats.currency || stats.currency === '$' || stats.currency === '') {
+            if (metaCurr && metaCurr !== '$') {
+              stats.currency = metaCurr;
+            } else if (localCurr && localCurr !== '$') {
+              stats.currency = localCurr;
+            } else {
+              stats.currency = '$';
+            }
+          }
+          
+          // Always ensure local storage is in sync with truth
+          if (stats.currency && stats.currency !== localCurr) {
             localStorage.setItem('fundvora_currency', stats.currency);
           }
         }
@@ -970,9 +1120,9 @@ export const supabaseService = {
         let targetUserId: string | number | undefined = userId;
         
         if (!targetUserId) {
-          const { data: { user } } = await supabase.auth.getUser();
-          if (!user) throw new Error("Session expired. Please log in again.");
-          targetUserId = user.id;
+          const { data: { session } } = await supabase.auth.getSession();
+          if (!session) throw new Error("Not authenticated. Please sign in to earn XP.");
+          targetUserId = session.user.id;
         }
         
         // Fetch current stats with retry logic
@@ -1044,8 +1194,9 @@ export const supabaseService = {
     },
     update: async (stats: Partial<UserStats>): Promise<UserStats> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired. Please log in again.");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to update stats.");
+        const user = session.user;
         
         const performUpdate = async (payload: any) => {
           // Use upsert to handle both update and insert safely
@@ -1123,8 +1274,8 @@ export const supabaseService = {
     },
     trackTool: async (): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) return;
         const stats = await supabaseService.userStats.get();
         await supabaseService.userStats.incrementXP(5);
         await supabaseService.userStats.update({ tools_used_count: (stats.tools_used_count || 0) + 1 });
@@ -1132,8 +1283,8 @@ export const supabaseService = {
     },
     trackCalculator: async (): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) return;
         const stats = await supabaseService.userStats.get();
         await supabaseService.userStats.incrementXP(5);
         await supabaseService.userStats.update({ calculators_used_count: (stats.calculators_used_count || 0) + 1 });
@@ -1141,8 +1292,8 @@ export const supabaseService = {
     },
     trackInsights: async (): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) return;
         const stats = await supabaseService.userStats.get();
         await supabaseService.userStats.incrementXP(5);
         await supabaseService.userStats.update({ insights_viewed_count: (stats.insights_viewed_count || 0) + 1 });
@@ -1160,8 +1311,8 @@ export const supabaseService = {
     },
     updateCurrency: async (currency: string): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to update currency.");
 
         // 1. Save to localStorage immediately for instant feedback
         localStorage.setItem('fundvora_currency', currency);
@@ -1193,8 +1344,10 @@ export const supabaseService = {
     },
     create: async (alert: any): Promise<any> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        const { data, error } = await supabase.from('alerts').insert([{ ...alert, user_id: user?.id }]).select().single();
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated");
+        const user = session.user;
+        const { data, error } = await supabase.from('alerts').insert([{ ...alert, user_id: user.id }]).select().single();
         if (error) handleSupabaseError(error);
         return data;
       });
@@ -1209,8 +1362,9 @@ export const supabaseService = {
   badges: {
     list: async (): Promise<any[]> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return [];
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) return [];
+        const user = session.user;
         const { data, error } = await supabase.from('badges').select('*').eq('user_id', user.id).order('unlocked_at', { ascending: false });
         if (error) handleSupabaseError(error);
         return data || [];
@@ -1218,8 +1372,9 @@ export const supabaseService = {
     },
     unlock: async (badge: any): Promise<any> => {
       return withRetry(async () => {
-        const { data: { user }, error: userError } = await supabase.auth.getUser();
-        if (userError || !user) throw new Error("Session expired. Please log in again.");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to unlock badges.");
+        const user = session.user;
         
         // Map fields to match database schema (item_id, title/name, description, icon)
         // Supporting both 'title' and 'name' as column names due to migration ambiguity
@@ -1279,40 +1434,19 @@ export const supabaseService = {
         const q = queryText.trim();
         if (!q) return [];
 
-        // Single query for all matches
         const { data: searchRaw, error: searchError } = await supabase
           .from('users')
           .select('id, username, display_name, current_avatar, current_frame, current_title')
-          .or(`username.ilike.%${q}%,display_name.ilike.%${q}%,email.ilike.%${q}%`)
+          .or(`username.ilike.%${q}%,display_name.ilike.%${q}%`)
           .neq('id', currentUser?.id)
-          .limit(20); // Reduced limit for faster search
+          .limit(15); 
         
         if (searchError) handleSupabaseError(searchError);
         
-        let users = searchRaw || [];
-        
-        // Sort: prioritize username match exactly, then display_name match exactly
-        users.sort((a, b) => {
-          const aLower = a.username.toLowerCase();
-          const bLower = b.username.toLowerCase();
-          const qLower = q.toLowerCase();
-          
-          if (aLower === qLower && bLower !== qLower) return -1;
-          if (bLower === qLower && aLower !== qLower) return 1;
-          
-          const aDispLower = (a.display_name || '').toLowerCase();
-          const bDispLower = (b.display_name || '').toLowerCase();
-          
-          if (aDispLower === qLower && bDispLower !== qLower) return -1;
-          if (bDispLower === qLower && aDispLower !== qLower) return 1;
-          
-          return 0;
-        });
-        
+        const users = searchRaw || [];
         if (users.length === 0) return [];
 
         const userIds = users.map(u => u.id);
-        if (userIds.length === 0) return [];
 
         // Fetch stats and crew memberships in parallel
         const [statsRes, membersRes] = await Promise.all([
@@ -1535,8 +1669,9 @@ export const supabaseService = {
     },
     sendRequest: async (receiver_id: string | number): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Not authenticated");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to send friend requests.");
+        const user = session.user;
 
         const { data: request, error } = await supabase.from('friend_requests').insert([{ sender_id: user.id, receiver_id, status: 'pending' }]).select().single();
         if (error) handleSupabaseError(error);
@@ -1561,8 +1696,9 @@ export const supabaseService = {
     },
     respondToRequest: async (id: string | number, status: 'accepted' | 'rejected'): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Not authenticated");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to respond to friend requests.");
+        const user = session.user;
 
         // Get request details first to notify the sender
         const { data: request } = await supabase.from('friend_requests').select('*').eq('id', id).single();
@@ -1597,9 +1733,9 @@ export const supabaseService = {
     },
     getReferralCode: async (): Promise<string> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired");
-        return user.id.substring(0, 8).toUpperCase();
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Authentication required");
+        return session.user.id.substring(0, 8).toUpperCase();
       });
     },
     getDashboardData: async (): Promise<any> => {
@@ -1637,8 +1773,9 @@ export const supabaseService = {
     },
     getWeeklyChallengeCompletions: async (): Promise<any[]> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return [];
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) return [];
+        const user = session.user;
         
         try {
           const { data, error } = await supabase
@@ -1668,15 +1805,18 @@ export const supabaseService = {
         if (!statsRaw || statsRaw.length === 0) return [];
 
         const userIds = statsRaw.map(s => s.user_id);
-        const { data: usersRaw, error: userError } = await supabase
-          .from('users')
-          .select('id, username, display_name, current_title, current_avatar, current_frame')
-          .in('id', userIds);
+        const [usersRes, membersRes] = await Promise.all([
+          supabase.from('users').select('id, username, display_name, current_title, current_avatar, current_frame').in('id', userIds),
+          supabase.from('crew_members').select('user_id, status, crews(name, tag, badge_url)').in('user_id', userIds)
+        ]);
         
-        if (userError) handleSupabaseError(userError);
+        const usersRaw = usersRes.data || [];
+        const memberships = membersRes.data || [];
 
-        return statsRaw.map((item: any) => {
+        return statsRaw.map((item: any, index: number) => {
           const user = usersRaw?.find(u => u.id === item.user_id);
+          const membership = memberships.find(m => m.user_id === item.user_id && m.status === 'accepted');
+
           return {
             id: item.user_id,
             username: user?.username || 'user',
@@ -1686,15 +1826,22 @@ export const supabaseService = {
             current_title: user?.current_title || '',
             xp: item.xp || 0,
             duel_wins: item.duel_wins || 0,
-            streak_days: item.streak_days || 0
+            streak_days: item.streak_days || 0,
+            rank: index + 1,
+            crew: membership?.crews ? {
+              name: (membership.crews as any).name,
+              tag: (membership.crews as any).tag,
+              badge_url: (membership.crews as any).badge_url
+            } : null
           };
         });
       });
     },
     claimWeeklyChallengeXP: async (challengeId: number, week: number, year: number, xp: number): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated");
+        const user = session.user;
         
         // 1. Award XP atomica-lly (with fetch-then-update logic in incrementXP)
         await supabaseService.userStats.incrementXP(xp);
@@ -1715,8 +1862,9 @@ export const supabaseService = {
     },
     getWeeklyRecap: async (dateStr?: string): Promise<any> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return null;
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) return null;
+        const user = session.user;
         
         const now = dateStr ? new Date(dateStr) : new Date();
         const startOfCurrentWeek = startOfWeek(now, { weekStartsOn: 1 });
@@ -1891,7 +2039,7 @@ export const supabaseService = {
           supabase
             .from('user_stats')
             .select('user_id, xp, streak_days, duel_wins, current_avatar, current_frame, current_title')
-            .in('id', userIds)
+            .in('user_id', userIds)
         ]);
         
         if (userRes.error) handleSupabaseError(userRes.error);
@@ -1923,8 +2071,9 @@ export const supabaseService = {
     },
     createCrew: async (name: string, tag: string, motto: string, badge_url?: string, banner_url?: string, is_private?: boolean): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to create a crew.");
+        const user = session.user;
 
         // 1. Check if user is already in a crew
         const { data: memberships, error: membershipError } = await supabase
@@ -2006,12 +2155,60 @@ export const supabaseService = {
       });
     },
     updateCrew: async (crewId: string | number, updates: { motto?: string; badge_url?: string; banner_url?: string }): Promise<void> => {
+      console.log('supabaseService: updateCrew starting for crewId:', crewId, 'updates:', updates);
       return withRetry(async () => {
-        const { error } = await supabase
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) throw new Error("Not authenticated");
+
+        const { data, error, status, statusText } = await supabase
           .from('crews')
           .update(updates)
-          .eq('id', crewId);
-        if (error) handleSupabaseError(error);
+          .match({ id: Number(crewId) })
+          .select('*');
+          
+        if (error) {
+          console.error('supabaseService: updateCrew error details:', {
+            error,
+            crewId,
+            userId: user.id,
+            updates
+          });
+          if (error.code === '42501') {
+             throw new Error("Permission Denied: Only the President or Vice President can update crew details (Supabase RLS).");
+          }
+          handleSupabaseError(error);
+        }
+        
+        console.log('supabaseService: updateCrew response status:', status, statusText, 'data:', data);
+        if (!data || data.length === 0) {
+          // DEBUG: Try to find out WHY it failed by checking membership directly
+          // We use a broader check to see what exactly is in the DB
+          const { data: membership, error: memError } = await supabase
+            .from('crew_members')
+            .select('role, status, crew_id, user_id')
+            .eq('user_id', user.id)
+            .eq('crew_id', Number(crewId))
+            .maybeSingle();
+            
+          if (memError) console.error('supabaseService: debug membership fetch error:', memError);
+            
+          const roleStr = membership ? `${membership.role} (${membership.status})` : 'No Membership Found';
+          const userIdStr = user.id;
+          const msg = `Update failed: Permission check failed on server side for Crew #${crewId}. Your role: ${roleStr}. User ID: ${userIdStr}. Note: If you are a VP/President, ensure you have applied the ULTIMATE_CREW_VP_FIX.sql in the SQL window and your status is 'accepted'. (Server Status: ${status} ${statusText})`;
+          
+          console.warn('supabaseService: updateCrew failed verification.', { 
+            foundMembership: !!membership,
+            membership,
+            crewId, 
+            userId: user.id,
+            updates,
+            status,
+            statusText
+          });
+          throw new Error(msg);
+        } else {
+          console.log('supabaseService: updateCrew successfully updated crew:', data[0].name);
+        }
       });
     },
     updateMemberRole: async (crewId: string | number, userId: string | number, newRole: string): Promise<void> => {
@@ -2036,8 +2233,9 @@ export const supabaseService = {
     },
     leaveCrew: async (crew_id: string): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated");
+        const user = session.user;
         const { error } = await supabase
           .from('crew_members')
           .delete()
@@ -2048,8 +2246,9 @@ export const supabaseService = {
     },
     deleteCrew: async (crew_id: string): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated");
+        const user = session.user;
         
         // Verify ownership
         const { data: crew, error: fetchError } = await supabase
@@ -2101,8 +2300,9 @@ export const supabaseService = {
     },
     getMyCrew: async (): Promise<any> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return null;
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) return null;
+        const user = session.user;
 
         console.log('Fetching my crew for user:', user.id);
         // Try with join first
@@ -2164,7 +2364,7 @@ export const supabaseService = {
             
             const [usersRes, statsRes] = await Promise.all([
               supabase.from('users').select('id, username, display_name, current_avatar, current_frame, current_title').in('id', uIds),
-              supabase.from('user_stats').select('user_id, xp, duel_wins').in('user_id', uIds)
+              supabase.from('user_stats').select('user_id, xp, duel_wins, streak_days').in('user_id', uIds)
             ]);
             
             const users = usersRes.data || [];
@@ -2199,7 +2399,7 @@ export const supabaseService = {
               
               const [usersRes, statsRes] = await Promise.all([
                 supabase.from('users').select('id, username, display_name, current_avatar, current_frame, current_title').in('id', uIds),
-                supabase.from('user_stats').select('user_id, duel_wins, xp').in('user_id', uIds)
+                supabase.from('user_stats').select('user_id, duel_wins, xp, streak_days').in('user_id', uIds)
               ]);
               
               const users = usersRes.data || [];
@@ -2243,7 +2443,8 @@ export const supabaseService = {
             if (m.status !== 'accepted') continue;
 
             // Transform the crew data to match the expected format
-            const { data: { user: currentUser } } = await supabase.auth.getUser();
+            const { data: { session } } = await supabase.auth.getSession();
+            const currentUser = session?.user;
             
             const transformedCrew = {
               ...m.crews,
@@ -2261,6 +2462,7 @@ export const supabaseService = {
                   const finalFrame = memUser?.current_frame || (isCurrentUser ? currentUser.user_metadata?.current_frame : 'Bronze Ring');
                   const finalTitle = memUser?.current_title || (isCurrentUser ? (currentUser.user_metadata?.current_title || '') : '');
                   const finalXp = memStats?.xp || 0;
+                  const finalStreak = memStats?.streak_days || 0;
 
                   return {
                     ...mem,
@@ -2270,13 +2472,15 @@ export const supabaseService = {
                     current_frame: finalFrame,
                     current_title: finalTitle,
                     xp: finalXp,
+                    streak_days: finalStreak,
                     user: memUser ? {
                       ...memUser,
                       display_name: finalDisplayName,
                       current_avatar: finalAvatar,
                       current_frame: finalFrame,
                       current_title: finalTitle,
-                      xp: finalXp
+                      xp: finalXp,
+                      streak_days: finalStreak
                     } : {
                       id: mem.user_id,
                       username: finalUsername,
@@ -2284,12 +2488,13 @@ export const supabaseService = {
                       current_avatar: finalAvatar,
                       current_frame: finalFrame,
                       current_title: finalTitle,
-                      xp: finalXp
+                      xp: finalXp,
+                      streak_days: finalStreak
                     }
                   };
                 })
             };
-            console.log('Returning my crew:', transformedCrew.name);
+            console.log('Returning my crew:', transformedCrew.name, 'Motto:', transformedCrew.motto);
             return transformedCrew;
           } else {
             // Orphaned - clean up
@@ -2330,7 +2535,8 @@ export const supabaseService = {
 
         const users = usersRes.data || [];
         const stats = statsRes.data || [];
-        const { data: { user: currentUser } } = await supabase.auth.getUser();
+        const { data: { session } } = await supabase.auth.getSession();
+        const currentUser = session?.user;
 
         return messages.map(m => {
           const user = users.find(u => u.id === m.user_id);
@@ -2356,8 +2562,9 @@ export const supabaseService = {
     },
     sendCrewChat: async (crewId: string | number, message: string): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to chat.");
+        const user = session.user;
         const { error } = await supabase
           .from('crew_chat')
           .insert([{ crew_id: crewId, user_id: user.id, message }]);
@@ -2419,7 +2626,8 @@ export const supabaseService = {
 
         const users = usersRes.data || [];
         const stats = statsRes.data || [];
-        const { data: { user: currentUser } } = await supabase.auth.getUser();
+        const { data: { session } } = await supabase.auth.getSession();
+        const currentUser = session?.user;
 
         return feeds.map(f => {
           const user = users.find(u => u.id === f.user_id);
@@ -2443,8 +2651,9 @@ export const supabaseService = {
     },
     forceDeleteCrew: async (tag: string): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated");
+        const user = session.user;
 
         // 1. Find the crew by tag
         const { data: crew, error: fetchError } = await supabase
@@ -2538,7 +2747,7 @@ export const supabaseService = {
     },
     transferPresidency: async (crewId: string | number, newPresidentId: string | number): Promise<void> => {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error("Session expired. Please log in again.");
+      if (!session) throw new Error("Authentication required to transfer crew presidency.");
 
       const response = await safeFetch(`/api/social/crews/${crewId}/transfer-presidency`, {
         method: 'POST',
@@ -2551,16 +2760,21 @@ export const supabaseService = {
 
       if (!response.ok) {
         let errorMessage = "Failed to transfer presidency.";
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.error || errorMessage;
-        } catch (e) {
-          // If response is not JSON, try to get text
+        const contentType = response.headers.get("content-type");
+        
+        if (contentType && contentType.includes("application/json")) {
+          try {
+            const errorData = await response.json();
+            errorMessage = errorData.error || errorData.message || errorMessage;
+          } catch (e) {
+            errorMessage = `Error ${response.status}: ${response.statusText}`;
+          }
+        } else {
           try {
             const text = await response.text();
             if (text) errorMessage = text.substring(0, 100);
+            else errorMessage = `Server Error (${response.status})`;
           } catch (textError) {
-            // Fallback to status text
             errorMessage = `Server Error (${response.status}): ${response.statusText}`;
           }
         }
@@ -2569,8 +2783,9 @@ export const supabaseService = {
     },
     joinCrew: async (crew_id: string): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Session expired");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to join a crew.");
+        const user = session.user;
 
         // Check if crew is private
         const { data: crew } = await supabase.from('crews').select('is_private').eq('id', crew_id).single();
@@ -2643,7 +2858,8 @@ export const supabaseService = {
         if (deleteError) handleSupabaseError(deleteError);
 
         // 7. Reset user type
-        const { data: { user } } = await supabase.auth.getUser();
+        const { data: { session } } = await supabase.auth.getSession();
+        const user = session?.user;
         if (user) {
           // Crew deleted
         }
@@ -2738,8 +2954,9 @@ export const supabaseService = {
     },
     create: async (challenge: any): Promise<any> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Not authenticated");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to create challenges.");
+        const user = session.user;
 
         const { data, error } = await supabase.from('challenges').insert([{ ...challenge, sender_id: user.id }]).select().single();
         if (error) handleSupabaseError(error);
@@ -2768,8 +2985,9 @@ export const supabaseService = {
     },
     complete: async (id: string | number, score: number, taunt?: string): Promise<any> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Not authenticated");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to complete challenges.");
+        const user = session.user;
 
         const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, winner_id, created_at, updated_at, completed_at, bet_amount';
         const { data: challenge, error: fetchError } = await supabase
@@ -2948,8 +3166,9 @@ export const supabaseService = {
     },
     getInventory: async (): Promise<any[]> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return [];
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) return [];
+        const user = session.user;
         
         const { data, error } = await supabase
           .from('user_inventory')
@@ -2965,10 +3184,35 @@ export const supabaseService = {
           return [];
         }
 
-        const inventory = (data || []).map(i => i.item).filter(Boolean);
+        // Map and filter. If join failed but we have item_name/type, try to recover basic info.
+        let inventory = (data || []).map(i => {
+          if (i.item) return i.item;
+          
+          if (i.item_name && i.item_type) {
+            return {
+              id: i.item_id || i.item_name, 
+              name: i.item_name,
+              type: i.item_type,
+              price: 0,
+              description: 'Owned item',
+              image_url: i.item_name // Fallback image url
+            };
+          }
+          return null;
+        }).filter(Boolean);
+
+        // Deduplicate by name to handle cases where multiple entries might exist
+        const uniqueInventory = Array.from(
+          inventory.reduce((acc, item) => {
+            if (!acc.has(item.name)) {
+              acc.set(item.name, item);
+            }
+            return acc;
+          }, new Map<string, any>()).values()
+        );
         
         // Always include the starter avatar if it's not in inventory
-        const hasStarter = inventory.some(i => i.name === 'Lion');
+        const hasStarter = uniqueInventory.some((i: any) => i.name === 'Lion');
         if (!hasStarter) {
           const { data: starterItem } = await supabase
             .from('shop_items')
@@ -2978,10 +3222,9 @@ export const supabaseService = {
             .maybeSingle();
           
           if (starterItem) {
-            inventory.unshift(starterItem);
+            uniqueInventory.unshift(starterItem);
           } else {
-            // Fallback if not even in shop_items yet
-            inventory.unshift({
+            uniqueInventory.unshift({
               id: 1,
               name: 'Lion',
               price: 0,
@@ -2993,32 +3236,57 @@ export const supabaseService = {
           }
         }
 
-        return inventory;
+        // Always include the Bronze Ring frame if it's not in inventory
+        const hasBronzeRing = uniqueInventory.some((i: any) => i.name === 'Bronze Ring');
+        if (!hasBronzeRing) {
+          const { data: bronzeRing } = await supabase
+            .from('shop_items')
+            .select('*')
+            .eq('name', 'Bronze Ring')
+            .limit(1)
+            .maybeSingle();
+          
+          if (bronzeRing) {
+            uniqueInventory.push(bronzeRing);
+          } else {
+            uniqueInventory.push({
+              id: 80,
+              name: 'Bronze Ring',
+              price: 0,
+              type: 'frame',
+              image_url: 'Bronze Ring',
+              description: 'Standard bronze ring.'
+            });
+          }
+        }
+
+        return uniqueInventory;
       });
     },
     purchase: async (item_id: string | number): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("User not authenticated");
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error("Not authenticated. Please sign in to purchase items.");
+        const user = session.user;
 
-        // Check if already owned
-        const { data: existing } = await supabase
-          .from('user_inventory')
-          .select('id')
-          .eq('user_id', user.id)
-          .eq('item_id', item_id)
-          .maybeSingle();
-
-        if (existing) throw new Error("You already own this item");
-
-        // Get item price
+        // Get full item details first
         const { data: item } = await supabase
           .from('shop_items')
-          .select('price, min_xp_required')
+          .select('*')
           .eq('id', item_id)
           .single();
 
         if (!item) throw new Error("Item not found");
+
+        // Check if already owned (by ID or by name for extra safety)
+        const { data: existing } = await supabase
+          .from('user_inventory')
+          .select('id')
+          .eq('user_id', user.id)
+          .or(`item_id.eq.${item_id},item_name.eq.${(item as any).name}`)
+          .maybeSingle();
+
+        if (existing) throw new Error("You already own this item");
 
         // Get user XP
         const { data: stats } = await supabase
@@ -3027,15 +3295,22 @@ export const supabaseService = {
           .eq('user_id', user.id)
           .single();
 
-        if (!stats || stats.xp < item.price) throw new Error("Not enough XP");
-        if (stats.xp < (item.min_xp_required || 0)) throw new Error(`Requires ${item.min_xp_required} XP`);
+        if (!stats) throw new Error("User statistics not found");
+        if (stats.xp < item.price) throw new Error(`Not enough XP. You need ${item.price} XP.`);
+        if (stats.xp < (item.min_xp_required || 0)) throw new Error(`Requires ${item.min_xp_required} XP to purchase.`);
 
         // Deduct XP atomically
         await supabaseService.userStats.incrementXP(-item.price);
 
+        // Add to inventory with all fields to ensure persistence and easy joining
         const { error: insertError } = await supabase
           .from('user_inventory')
-          .insert([{ user_id: user.id, item_id }]);
+          .insert([{ 
+            user_id: user.id, 
+            item_id: item.id, 
+            item_name: item.name, 
+            item_type: item.type 
+          }]);
 
         if (insertError) {
           // Rollback XP if inventory insert fails
@@ -3051,8 +3326,9 @@ export const supabaseService = {
     },
     setAvatar: async (avatar_url: string): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) return;
+        const user = session.user;
         
         // 1. Sync to Auth metadata for current session
         await supabase.auth.updateUser({
@@ -3073,8 +3349,9 @@ export const supabaseService = {
     },
     setFrame: async (frame: string): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) return;
+        const user = session.user;
         
         // 1. Sync to Auth metadata
         await supabase.auth.updateUser({
@@ -3095,16 +3372,18 @@ export const supabaseService = {
     },
     setTaunt: async (taunt: string): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) return;
+        const user = session.user;
         const { error } = await supabase.from('user_stats').update({ current_taunt: taunt }).eq('user_id', user.id);
         if (error) handleSupabaseError(error);
       });
     },
     setTitle: async (title: string): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) return;
+        const user = session.user;
 
         // 1. Sync to Auth
         await supabase.auth.updateUser({
@@ -3125,8 +3404,9 @@ export const supabaseService = {
     },
     setCrewIdentity: async (type: 'banner' | 'badge', imageUrl: string): Promise<void> => {
       return withRetry(async () => {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) return;
+        const user = session.user;
         
         // Find the crew where the user is the founder
         const { data: crew } = await supabase

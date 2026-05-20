@@ -47,6 +47,7 @@ interface SocialOverviewProps {
   onSearch: () => void;
   searching: boolean;
   searchResults: User[];
+  onSelectUserProfile: (user: User) => void;
 }
 
 export const SocialOverview = React.memo(({
@@ -80,7 +81,8 @@ export const SocialOverview = React.memo(({
   onSearchQueryChange,
   onSearch,
   searching,
-  searchResults
+  searchResults,
+  onSelectUserProfile
 }: SocialOverviewProps) => {
   const activeAndPendingChallenges = challenges.filter(c => c.status === 'pending' || c.status === 'active');
   const completedChallenges = challenges.filter(c => c.status === 'completed').slice(0, 5);
@@ -234,13 +236,25 @@ export const SocialOverview = React.memo(({
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                   {searchResults.length > 0 ? searchResults.slice(0, 12).map(sUser => (
-                    <div key={sUser.id} className="flex items-center justify-between p-4 bg-white/10 rounded-2xl border border-white/20 transition-all hover:bg-white/15 gap-4">
+                    <div 
+                      key={sUser.id} 
+                      className="flex items-center justify-between p-4 bg-white/10 rounded-2xl border border-white/20 transition-all hover:bg-white/15 gap-4 cursor-pointer group/search"
+                      onClick={() => onSelectUserProfile(sUser)}
+                    >
                       <div className="flex items-center gap-3 min-w-0">
                         <UserAvatar user={sUser} size="sm" />
-                        <p className="font-bold text-main-text truncate">{sUser.display_name || sUser.username}</p>
+                        <div>
+                          <p className="font-bold text-main-text truncate group-hover/search:text-gold transition-colors">{sUser.display_name || sUser.username}</p>
+                          {(sUser as any).crew && (
+                            <p className="text-[9px] text-blue-400 font-black uppercase tracking-widest leading-none">{(sUser as any).crew.tag}</p>
+                          )}
+                        </div>
                       </div>
                       <button 
-                        onClick={() => onAddFriend(sUser.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onAddFriend(sUser.id);
+                        }}
                         disabled={actionLoading[sUser.id]}
                         className="flex-shrink-0 p-3 bg-gold text-navy-900 rounded-xl shadow-lg shadow-gold/20 hover:scale-105 active:scale-95 transition-all disabled:opacity-50"
                       >
@@ -332,7 +346,7 @@ export const SocialOverview = React.memo(({
                            )}
                            
                            <button 
-                             onClick={() => isIncoming ? onRespondToRequest(challenge.id, 'rejected') : onCancelChallenge(challenge.id)}
+                             onClick={() => onCancelChallenge(challenge.id)}
                              disabled={actionLoading[challenge.id]}
                              className="p-2.5 rounded-xl bg-white/5 text-muted-text hover:text-red-400 hover:bg-red-400/10 transition-all border border-white/10 disabled:opacity-50"
                            >
@@ -496,6 +510,7 @@ export const SocialOverview = React.memo(({
                     key={friend.id} 
                     friend={friend} 
                     onChallenge={() => onChallenge(friend.id, friend.display_name || friend.username)}
+                    onViewProfile={onSelectUserProfile}
                   />
                 ))
               ) : (

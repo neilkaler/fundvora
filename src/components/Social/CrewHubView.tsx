@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { 
   Shield, Users, Trophy, MessageSquare, Settings, 
   Plus, Search, Send, MoreVertical, LogOut, 
-  UserPlus, Crown, Star, Zap, Swords, Target, Info, X, Check
+  UserPlus, Crown, Star, Zap, Swords, Target, Info, X, Check, Flame
 } from 'lucide-react';
 import { User, UserStats, FriendRequest } from '../../types';
 import UserAvatar from './UserAvatar';
@@ -32,6 +32,7 @@ interface CrewHubViewProps {
   onShowCrewDetails: (crew: any) => void;
   onShowQuests: () => void;
   onAddFriend: (userId: string) => void;
+  onSelectUser: (user: any) => void;
 }
 
 export const CrewHubView = React.memo(({
@@ -53,7 +54,8 @@ export const CrewHubView = React.memo(({
   onMemberAction,
   onShowCrewDetails,
   onShowQuests,
-  onAddFriend
+  onAddFriend,
+  onSelectUser
 }: CrewHubViewProps) => {
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const [shouldScrollToBottom, setShouldScrollToBottom] = useState(true);
@@ -124,8 +126,8 @@ export const CrewHubView = React.memo(({
     setChatMessage('');
   };
 
-  const myRole = myCrew?.members?.find((m: any) => m.user_id === user.id)?.role;
-  const canManage = myRole === 'President' || myRole === 'Vice President';
+  const myRole = myCrew?.members?.find((m: any) => m.user_id === user.id)?.role?.toLowerCase();
+  const canManage = (myRole === 'president' || myRole === 'vice president' || myRole === 'founder' || myRole === 'vp' || myRole === 'executive');
 
   return (
     <div className="space-y-6 pb-32">
@@ -410,8 +412,26 @@ export const CrewHubView = React.memo(({
                     className="space-y-4"
                   >
                     {myCrew.members?.map((member: any) => (
-                      <div key={member.user_id} className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/10">
-                        <div className="flex items-center gap-4">
+                      <div 
+                        key={member.user_id} 
+                        className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/10 hover:border-white/20 transition-all group/member"
+                      >
+                        <div 
+                          className="flex items-center gap-4 flex-1 cursor-pointer"
+                          onClick={() => onSelectUser({
+                            ...member.user,
+                            id: member.user_id,
+                            username: member.user?.username || member.username,
+                            streak_days: member.user?.streak_days || 0,
+                            xp: member.user?.xp || 0,
+                            duel_wins: member.user?.duel_wins || 0,
+                            crew: {
+                              name: myCrew.name,
+                              tag: myCrew.tag,
+                              badge_url: myCrew.badge_url
+                            }
+                          })}
+                        >
                           <UserAvatar 
                             user={{
                               ...member.user,
@@ -421,14 +441,23 @@ export const CrewHubView = React.memo(({
                           />
                           <div>
                             <div className="flex items-center gap-2">
-                              <p className="font-bold text-main-text">{member.user?.display_name || member.user?.username || member.username || 'user'}</p>
+                              <p className="font-bold text-main-text group-hover/member:text-gold transition-colors">{member.user?.display_name || member.user?.username || member.username || 'user'}</p>
                               {member.role === 'President' && <Crown size={14} className="text-gold" />}
                               {member.role === 'Vice President' && <Star size={14} className="text-purple-400" />}
                             </div>
-                            <p className="text-[10px] text-muted-text uppercase tracking-widest">{member.role}</p>
+                            <div className="flex items-center gap-2">
+                              <p className="text-[10px] text-muted-text uppercase tracking-widest">{member.role}</p>
+                              {member.user?.streak_days > 0 && (
+                                <div className="flex items-center gap-0.5 px-1.5 py-0.5 bg-orange-500/10 rounded-full border border-orange-500/20">
+                                  <Flame size={8} className="fill-orange-500 text-orange-500" />
+                                  <span className="text-[8px] font-bold text-orange-500">{member.user.streak_days}</span>
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </div>
-                        <div className="flex gap-2">
+                        
+                        <div className="flex gap-2 items-center">
                           {member.user_id !== user.id && (
                             (() => {
                               const isFriend = friends.some(f => f.id === member.user_id);
@@ -456,29 +485,25 @@ export const CrewHubView = React.memo(({
                           )}
                           {canManage && member.user_id !== user.id && (
                             <div className="flex gap-2">
-                            <button 
-                              onClick={() => {
-                                // We will use a state in SocialPage to show the menu, but for now
-                                // we'll pass the member info back
-                                onMemberAction(member.user_id, 'promote');
-                              }}
-                              className="p-2 bg-white/5 text-muted-text rounded-lg hover:bg-white/10 hover:text-white transition-all"
-                              title="Member Settings"
-                            >
-                              <Settings size={14} />
-                            </button>
-                            <button 
-                              onClick={() => onMemberAction(member.user_id, 'kick')}
-                              className="p-2 bg-red-400/10 text-red-400 rounded-lg hover:bg-red-400/20 transition-all"
-                              title="Kick"
-                            >
-                              <LogOut size={14} />
-                            </button>
-                          </div>
-                        )}
+                              <button 
+                                onClick={(e) => { e.stopPropagation(); onMemberAction(member.user_id, 'promote'); }}
+                                className="p-2 bg-white/5 text-muted-text rounded-lg hover:bg-white/10 hover:text-white transition-all"
+                                title="Member Settings"
+                              >
+                                <Settings size={14} />
+                              </button>
+                              <button 
+                                onClick={(e) => { e.stopPropagation(); onMemberAction(member.user_id, 'kick'); }}
+                                className="p-2 bg-red-400/10 text-red-400 rounded-lg hover:bg-red-400/20 transition-all"
+                                title="Kick"
+                              >
+                                <LogOut size={14} />
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
                 </motion.div>
                 )}
 

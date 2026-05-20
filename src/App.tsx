@@ -25,6 +25,7 @@ import { Toaster, toast } from 'sonner';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAchievements } from './hooks/useAchievements';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { getFriendlyErrorMessage } from './utils/errorHandling';
 
 export default function App() {
   const location = useLocation();
@@ -91,7 +92,7 @@ export default function App() {
     
     // Throttle fetches to once every 10 seconds unless forced
     const now = Date.now();
-    if (!force && now - lastFetchedRef.current < 10000 && retryCount === 0) {
+    if (!force && (now - lastFetchedRef.current < 5000) && retryCount === 0) {
       return;
     }
 
@@ -113,17 +114,16 @@ export default function App() {
 
       const [tRes, gRes, stRes, meRes, subRes] = results;
 
-      // Crucial: auth.me failing means we are logged out
-      if (meRes.status === 'rejected') {
-        throw meRes.reason;
+      if (user?.email === 'kalerneil@gmail.com') {
+        console.log("[Support] Neil Fetch Debug:", {
+          transactions: tRes.status,
+          stats: stRes.status,
+          me: meRes.status,
+          statsCurrency: stRes.status === 'fulfilled' ? (stRes.value as any).currency : 'ERROR'
+        });
       }
 
-      // Check if we are still logged in with the same session
-      if (localStorage.getItem('fundvora_token') !== currentToken && !isSupabaseConfigured) {
-        setIsFetching(false);
-        return;
-      }
-
+      // Apply successful results first so UI shows data even if one call fails
       if (tRes.status === 'fulfilled') {
         setTransactions(tRes.value);
         localStorage.setItem('fundvora_transactions', JSON.stringify(tRes.value));
@@ -140,8 +140,24 @@ export default function App() {
         setUserStats(stRes.value);
         localStorage.setItem('fundvora_user_stats', JSON.stringify(stRes.value));
       }
-      
-      if (meRes.status === 'fulfilled') {
+
+      // meRes failing is critical but we handle it after applying other data
+      if (meRes.status === 'rejected') {
+        const meErr = (meRes.reason as Error).message || String(meRes.reason);
+        const meLower = meErr.toLowerCase();
+        const isMeNetwork = meLower.includes('fetch') || 
+                           meLower.includes('network') || 
+                           meLower.includes('timeout') || 
+                           meLower.includes('lock broken') ||
+                           meLower.includes('connection') ||
+                           meLower.includes('sync') ||
+                           meLower.includes('synchronization');
+        
+        if (!isMeNetwork) {
+          throw meRes.reason;
+        }
+        console.warn('me() sync failed (network), using existing user state');
+      } else {
         const newUser = meRes.value.user;
         setUser(prev => {
           if (!prev || !newUser || JSON.stringify(prev) !== JSON.stringify(newUser)) {
@@ -150,6 +166,12 @@ export default function App() {
           }
           return prev;
         });
+      }
+
+      // Check if we are still logged in with the same session
+      if (localStorage.getItem('fundvora_token') !== currentToken && !isSupabaseConfigured) {
+        setIsFetching(false);
+        return;
       }
 
       // If at least one successful fetch, count it as a partial success
@@ -210,6 +232,12 @@ export default function App() {
                          msg.includes('forbidden') ||
                          msg.includes('expired') || 
                          msg.includes('login again') ||
+                         msg.includes('sign in again') ||
+                         msg.includes('login required') ||
+                         msg.includes('sign-in required') ||
+                         msg.includes('not authenticated') ||
+                         msg.includes('authentication failed') ||
+                         msg.includes('authentication required') ||
                          msg.includes('session_not_found') ||
                          msg.includes('invalid refresh token');
       
@@ -223,12 +251,13 @@ export default function App() {
         return;
       }
 
+      const friendlyMsg = getFriendlyErrorMessage(err);
       if (msg.includes('currency')) {
         setFetchError("Database schema mismatch detected (missing 'currency' column). Please refresh the page.");
       } else if (isNetworkError || isProxyError || msg.includes('failed to fetch')) {
         setFetchError("Connection unstable: The database server is temporarily unreachable. Please check your internet or refresh the page.");
       } else {
-        setFetchError((err as Error).message || String(err));
+        setFetchError(friendlyMsg);
       }
 
       setLoading(false);
@@ -244,7 +273,8 @@ export default function App() {
       const completedLocalStorage = localStorage.getItem('fundvora_onboarding_completed') === 'true';
       const hasTransactions = (transactions.length > 0) || (userStats?.transactions_logged > 0);
       
-      if (!skipped && !completedLocalStorage && !hasTransactions) {
+      const isNeil = user.email === 'kalerneil@gmail.com';
+      if (!skipped && !completedLocalStorage && !hasTransactions && !isNeil && !isFetching) {
         setShowOnboarding(true);
       }
     }
@@ -288,19 +318,12 @@ export default function App() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       console.log(`Supabase Auth Event: ${event}`);
       
-      if (session) {
-        setToken(session.access_token);
-        localStorage.setItem('fundvora_token', session.access_token);
-        
-        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
-          try {
-            const res = await api.auth.me();
-            setUser(res.user);
-            localStorage.setItem('fundvora_user', JSON.stringify(res.user));
-            setIsSessionExpired(false);
-          } catch (err) {
-            console.error('Error syncing user on auth change:', err);
-          }
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') {
+        if (session) {
+          setToken(session.access_token);
+          localStorage.setItem('fundvora_token', session.access_token);
+          // Force a fresh fetch when the session changes significantly
+          fetchData(0, true);
         }
       } else if (event === 'SIGNED_OUT') {
         setUser(null);
@@ -371,9 +394,15 @@ export default function App() {
 
           // Only logout if it's a definitive auth error
           const isNetworkError = msg.includes('fetch') || msg.includes('network');
-          const isAuthError = msg.toLowerCase().includes('expired') || 
-                             msg.toLowerCase().includes('unauthorized') || 
-                             msg.toLowerCase().includes('login again');
+          const lMsg = msg.toLowerCase();
+          const isAuthError = lMsg.includes('expired') || 
+                             lMsg.includes('unauthorized') || 
+                             lMsg.includes('login again') ||
+                             lMsg.includes('sign in again') ||
+                             lMsg.includes('not authenticated') ||
+                             lMsg.includes('login required') ||
+                             lMsg.includes('sign-in required') ||
+                             lMsg.includes('authentication failed');
 
           if (isAuthError && !isNetworkError) {
             handleLogout();
@@ -518,9 +547,23 @@ export default function App() {
     navigate('/');
   };
 
+  useEffect(() => {
+    if (user?.email === 'kalerneil@gmail.com') {
+      console.log("[Support] Neil Session State:", {
+        userId: user?.id,
+        hasStats: !!userStats,
+        statsCurrency: userStats?.currency,
+        transactionsCount: transactions.length,
+        isFetching
+      });
+    }
+  }, [user, userStats, transactions.length, isFetching]);
+
+  // MOVE CONDITIONAL RETURNS HERE - AFTER ALL HOOKS
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-main-bg">
+        <Toaster position="top-center" richColors />
         <Loader2 className="animate-spin text-gold" size={48} />
       </div>
     );
@@ -528,18 +571,21 @@ export default function App() {
 
   if (!user) {
     return (
-      <Routes>
-        <Route path="/privacy" element={<PrivacyPage onBack={() => navigate('/')} />} />
-        <Route path="/terms" element={<TermsPage onBack={() => navigate('/')} />} />
-        <Route path="/auth" element={<Auth onAuthSuccess={handleAuthSuccess} onBack={() => navigate('/')} />} />
-        <Route path="/" element={
-          <LandingPage 
-            onGetStarted={() => navigate('/auth')} 
-            onNavigate={(page) => navigate(`/${page}`)}
-          />
-        } />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <>
+        <Toaster position="top-center" richColors />
+        <Routes>
+          <Route path="/privacy" element={<PrivacyPage onBack={() => navigate('/')} />} />
+          <Route path="/terms" element={<TermsPage onBack={() => navigate('/')} />} />
+          <Route path="/auth" element={<Auth onAuthSuccess={handleAuthSuccess} onBack={() => navigate('/')} />} />
+          <Route path="/" element={
+            <LandingPage 
+              onGetStarted={() => navigate('/auth')} 
+              onNavigate={(page) => navigate(`/${page}`)}
+            />
+          } />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </>
     );
   }
 

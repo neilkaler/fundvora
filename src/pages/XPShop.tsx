@@ -453,9 +453,7 @@ export default function XPShop({ userStats, onUpdateStats }: XPShopProps) {
     titleItems;
 
   const renderItem = (item: ShopItem) => {
-    const isOwned = inventory.some(i => i.id === item.id) || 
-                   (item.type === 'avatar' && item.name === 'Lion') || 
-                   (item.type === 'frame' && item.name === 'Bronze Ring');
+    const isOwned = inventory.some(i => i.id === item.id || i.name?.toLowerCase() === item.name?.toLowerCase());
     
     const isEquipped =
       (item.type === 'avatar' && (userStats?.current_avatar === item.image_url || (!userStats?.current_avatar && item.name === 'Lion'))) ||

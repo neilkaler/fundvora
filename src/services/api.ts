@@ -7,7 +7,8 @@ import { getFriendlyErrorMessage } from "../utils/errorHandling";
 export const handleApiError = (error: any) => {
   if (!error) return;
   const msg = getFriendlyErrorMessage(error);
-  console.error("API Error:", error);
+  // Log as warn instead of error to avoid red noise in console for expected failures
+  console.warn("API Operation Issue:", error);
   throw new Error(msg);
 };
 

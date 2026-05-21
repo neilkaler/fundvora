@@ -360,7 +360,7 @@ export const CrewHubView = React.memo(({
                     exit={{ opacity: 0, y: -10 }}
                     className="flex flex-col h-full"
                   >
-                    <div className="flex-1 space-y-4 pb-20">
+                    <div className="flex-1 space-y-4 pb-32">
                       {crewChat.length > 0 ? (
                         crewChat.map((msg, idx) => {
                           const isMe = msg.user_id === user.id;
@@ -411,7 +411,13 @@ export const CrewHubView = React.memo(({
                     animate={{ opacity: 1, y: 0 }}
                     className="space-y-4"
                   >
-                    {myCrew.members?.map((member: any) => (
+                    {[...(myCrew.members || [])].sort((a: any, b: any) => {
+                      const priority: Record<string, number> = { 'President': 0, 'Founder': 0, 'Vice President': 1, 'Executive': 2, 'Member': 3, 'member': 3 };
+                      const pA = priority[a.role] ?? 99;
+                      const pB = priority[b.role] ?? 99;
+                      if (pA !== pB) return pA - pB;
+                      return (b.user?.xp || 0) - (a.user?.xp || 0);
+                    }).map((member: any) => (
                       <div 
                         key={member.user_id} 
                         className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/10 hover:border-white/20 transition-all group/member"

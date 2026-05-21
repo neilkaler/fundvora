@@ -35,7 +35,8 @@ const isMissingTableError = (error: any) => {
 
 const handleSupabaseError = (error: any) => {
   if (!error) return;
-  console.error("Supabase Technical Error:", error);
+  // Use warn instead of error for technical blips that are caught and handled
+  console.warn("Supabase Service Interaction:", error);
   const technicalMsg = error.message || error.details || String(error);
   const wrappedError = new Error(technicalMsg);
   (wrappedError as any).code = error.code;
@@ -1373,7 +1374,10 @@ export const supabaseService = {
     unlock: async (badge: any): Promise<any> => {
       return withRetry(async () => {
         const { data: { session } } = await supabase.auth.getSession();
-        if (!session) throw new Error("Not authenticated. Please sign in to unlock badges.");
+        if (!session) {
+          console.warn("Badge unlock skipped: No active session.");
+          return null;
+        }
         const user = session.user;
         
         // Map fields to match database schema (item_id, title/name, description, icon)
@@ -2048,7 +2052,7 @@ export const supabaseService = {
         const users = userRes.data || [];
         const stats = statsRes.data || [];
         
-        return rawMembers.map(m => {
+        const members = rawMembers.map(m => {
           const u = users.find(user => user.id === m.user_id);
           const s = stats.find(stat => stat.user_id === m.user_id);
           return {
@@ -2066,6 +2070,23 @@ export const supabaseService = {
             } : null,
             stats: s || null
           };
+        });
+
+        // Role priority sorting: President/Founder > Vice President > Executive > Member
+        const roleOrder: Record<string, number> = {
+          'President': 0,
+          'Founder': 0,
+          'Vice President': 1,
+          'Executive': 2,
+          'Member': 3,
+          'member': 3
+        };
+
+        return members.sort((a, b) => {
+          const pA = roleOrder[a.role] ?? 99;
+          const pB = roleOrder[b.role] ?? 99;
+          if (pA !== pB) return pA - pB;
+          return (b.user?.xp || 0) - (a.user?.xp || 0); // Secondarily sort by XP
         });
       });
     },
@@ -2494,6 +2515,18 @@ export const supabaseService = {
                   };
                 })
             };
+            
+            // Sort members by role priority
+            if (transformedCrew.members) {
+              const roleOrder: Record<string, number> = { 'President': 0, 'Founder': 0, 'Vice President': 1, 'Executive': 2, 'Member': 3, 'member': 3 };
+              transformedCrew.members.sort((a: any, b: any) => {
+                const pA = roleOrder[a.role] ?? 99;
+                const pB = roleOrder[b.role] ?? 99;
+                if (pA !== pB) return pA - pB;
+                return (b.xp || 0) - (a.xp || 0);
+              });
+            }
+
             console.log('Returning my crew:', transformedCrew.name, 'Motto:', transformedCrew.motto);
             return transformedCrew;
           } else {
@@ -3062,14 +3095,15 @@ export const supabaseService = {
         if (!finalChallenge) return null;
 
         // Check if both have finished - handle status check to prevent race conditions
-        if (finalChallenge.sender_score !== null && finalChallenge.receiver_score !== null && finalChallenge.status === 'active') {
+        const isBothFinished = finalChallenge.sender_score !== null && finalChallenge.receiver_score !== null;
+        
+        if (isBothFinished && finalChallenge.status === 'active') {
           const sScore = Number(finalChallenge.sender_score);
           const rScore = Number(finalChallenge.receiver_score);
 
           // Notify the other player that the duel is finished
           const otherPlayerId = challenge.sender_id === user.id ? challenge.receiver_id : challenge.sender_id;
           try {
-            const { data: senderUserInfo } = await supabase.from('users').select('username').eq('id', user.id).maybeSingle();
             // Logic for win/loss message
             let resultMessage = 'See who won!';
             if (sScore > rScore) resultMessage = finalChallenge.sender_id === user.id ? 'You won!' : 'They won!';
@@ -3077,7 +3111,7 @@ export const supabaseService = {
             else resultMessage = 'It was a draw!';
 
             // Notify BOTH players
-            const playersToNotify = [otherPlayerId, user.id];
+            const playersToNotify = [String(otherPlayerId), String(user.id)];
             for (const pid of playersToNotify) {
               await supabase.from('notifications').insert([{
                 user_id: pid,
@@ -3110,21 +3144,22 @@ export const supabaseService = {
             updateDataFinal.winner_id = null;
           }
 
-          // ONLY update if it's not already completed to avoid race conditions
-          if (finalChallenge.status !== 'completed') {
-            await supabase.from("challenges").update(updateDataFinal).eq("id", id);
-            
-            // Re-fetch to get the final status correctly
-            const { data: finalFetch } = await supabase.from('challenges').select(challengeCols).eq('id', id).maybeSingle();
-            if (finalFetch) finalChallenge = finalFetch;
-          }
+          // Update DB
+          await supabase.from("challenges").update(updateDataFinal).eq("id", id);
+          
+          // Force set status locally
+          finalChallenge.status = 'completed';
+          finalChallenge.completed_at = updateDataFinal.completed_at;
+          finalChallenge.winner_id = updateDataFinal.winner_id;
 
-          // Update XP for winner and crew if applicable
+          // Update XP for winner
           if (winnerId) {
-            const xpReward = 100; // Base XP reward for winning a duel
-            
-            // Update user XP atomically
-            await supabaseService.userStats.incrementXP(xpReward);
+            const xpReward = 100;
+            // Atomic increment for the winner
+            await supabase.rpc('increment_user_xp', { 
+              user_id_param: String(winnerId), 
+              amount: xpReward 
+            });
           }
         }
 

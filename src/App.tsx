@@ -115,12 +115,14 @@ export default function App() {
       const [tRes, gRes, stRes, meRes, subRes] = results;
 
       if (user?.email === 'kalerneil@gmail.com') {
-        console.log("[Support] Neil Fetch Debug:", {
+        const statsValue = stRes.status === 'fulfilled' ? stRes.value : null;
+        // Keep support logs but combine into a single silent check
+        (window as any).__neil_debug = {
           transactions: tRes.status,
           stats: stRes.status,
           me: meRes.status,
-          statsCurrency: stRes.status === 'fulfilled' ? (stRes.value as any).currency : 'ERROR'
-        });
+          statsCurrency: statsValue ? (statsValue as any).currency : 'GBP'
+        };
       }
 
       // Apply successful results first so UI shows data even if one call fails
@@ -143,7 +145,7 @@ export default function App() {
 
       // meRes failing is critical but we handle it after applying other data
       if (meRes.status === 'rejected') {
-        const meErr = (meRes.reason as Error).message || String(meRes.reason);
+        const meErr = (meRes.reason as Error)?.message || String(meRes.reason);
         const meLower = meErr.toLowerCase();
         const isMeNetwork = meLower.includes('fetch') || 
                            meLower.includes('network') || 
@@ -151,21 +153,29 @@ export default function App() {
                            meLower.includes('lock broken') ||
                            meLower.includes('connection') ||
                            meLower.includes('sync') ||
-                           meLower.includes('synchronization');
+                           meLower.includes('synchronization') ||
+                           meLower.includes('unauthorized') ||
+                           meLower.includes('logged out');
         
         if (!isMeNetwork) {
-          throw meRes.reason;
+          // Technical issue with me() call
+          // console.warn('App: me() check encountered a technical error:', meErr);
+        } else {
+          // Expected sync skipping
         }
-        console.warn('me() sync failed (network), using existing user state');
       } else {
-        const newUser = meRes.value.user;
-        setUser(prev => {
-          if (!prev || !newUser || JSON.stringify(prev) !== JSON.stringify(newUser)) {
-            localStorage.setItem('fundvora_user', JSON.stringify(newUser));
-            return newUser;
-          }
-          return prev;
-        });
+        const fullResponse = meRes.value as any;
+        const newUser = fullResponse?.user || fullResponse; 
+        
+        if (newUser && typeof newUser === 'object' && 'id' in newUser) {
+          setUser(prev => {
+            if (!prev || JSON.stringify(prev) !== JSON.stringify(newUser)) {
+              localStorage.setItem('fundvora_user', JSON.stringify(newUser));
+              return newUser;
+            }
+            return prev;
+          });
+        }
       }
 
       // Check if we are still logged in with the same session
@@ -239,11 +249,15 @@ export default function App() {
                          msg.includes('authentication failed') ||
                          msg.includes('authentication required') ||
                          msg.includes('session_not_found') ||
-                         msg.includes('invalid refresh token');
+                         msg.includes('invalid refresh token') ||
+                         msg.includes('session data temporarily missing') ||
+                         msg.includes('synchronization needed');
       
       const isProxyError = msg.includes('<html>') || msg.includes('nginx') || msg.includes('cloudflare') || msg.includes('vercel');
 
       if (isAuthError && !isProxyError) {
+        console.warn('Auth session missing or invalid during fetch. Logging out...');
+        handleLogout();
         setIsSessionExpired(true);
         setFetchError('Your session has expired. Please log in again.');
         setLoading(false);
@@ -310,7 +324,7 @@ export default function App() {
     fetchData(0, true);
   }, [fetchData]);
 
-  useAchievements(transactions, goals, userStats, subscriptions, handleRefresh);
+  useAchievements(user, transactions, goals, userStats, subscriptions, handleRefresh);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -548,15 +562,15 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (user?.email === 'kalerneil@gmail.com') {
-      console.log("[Support] Neil Session State:", {
-        userId: user?.id,
-        hasStats: !!userStats,
-        statsCurrency: userStats?.currency,
-        transactionsCount: transactions.length,
-        isFetching
-      });
-    }
+      if (user?.email === 'kalerneil@gmail.com') {
+        (window as any).__neil_session = {
+          userId: user?.id,
+          hasStats: !!userStats,
+          statsCurrency: userStats?.currency,
+          transactionsCount: transactions.length,
+          isFetching
+        };
+      }
   }, [user, userStats, transactions.length, isFetching]);
 
   // MOVE CONDITIONAL RETURNS HERE - AFTER ALL HOOKS

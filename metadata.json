@@ -1,5 +1,6 @@
 {
   "name": "Fundvora",
   "description": "A sleek, modern personal finance dashboard for teenagers to track and optimize their money.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

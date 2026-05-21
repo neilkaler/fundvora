@@ -112,13 +112,13 @@ export default function Dashboard({ transactions, goals, userStats, onAddTransac
   const balance = totalIncome - totalExpenses;
 
   const metrics = calculateFinancialMetrics(transactions, goals, userStats);
-  let healthIndex = metrics.financialHealthIndex.score;
-  const displaySavingsRate = isLifetimeSavings ? metrics.lifetimeSavingsRate : metrics.monthlySavingsRate;
+  let healthIndex = metrics?.financialHealthIndex?.score || 0;
+  const displaySavingsRate = isLifetimeSavings ? (metrics?.lifetimeSavingsRate || 0) : (metrics?.monthlySavingsRate || 0);
 
   // Calculate Trends
   const calculateTrend = (current: number, previous: number) => {
-    if (previous === 0) {
-      if (current === 0) return '0%';
+    if (!previous || previous === 0) {
+      if (!current || current === 0) return '0%';
       return current > 0 ? '+100%' : '-100%';
     }
     const diff = ((current - previous) / previous) * 100;

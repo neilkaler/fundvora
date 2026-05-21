@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Globe } from '../components/ui/interactive-globe';
 import { Hero } from '../components/ui/animated-hero';
@@ -28,7 +28,7 @@ import {
   ChevronUp,
   Building2
 } from 'lucide-react';
-import { useInView, useScroll, useTransform } from 'motion/react';
+import { useInView, useScroll, useTransform, useMotionValueEvent } from 'motion/react';
 const fundvoraLogo = 'https://humdpngflnkhmcnbhtvg.supabase.co/storage/v1/object/public/public-assets/fundvora.png';
 const dashboardPreview = 'https://humdpngflnkhmcnbhtvg.supabase.co/storage/v1/object/public/public-assets/dashboard_preview.png';
 import { clsx } from 'clsx';
@@ -78,35 +78,60 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
     offset: ["start start", "end end"]
   });
 
-  const aboutParts = [
+  const aboutParts = useMemo(() => [
     "Financial Freedom.",
     "Fundvora is more than just a tracking app, it's a comprehensive financial ecosystem built for the next generation. We believe that financial literacy shouldn't be a chore, but an empowering journey.",
-    "Our platform combines advanced AI insights with engaging social features to help you master your money. Whether you're saving for your first big purchase or planning for long-term wealth, Fundvora provides the tools and community you need to succeed.",
-    "We're committed to transparency, security, and innovation. By gamifying the saving process and providing real-time feedback, we help you build habits that last a lifetime. Join thousands of teens who are already redefining what it means to be financially savvy."
-  ];
+    "Our platform combines advanced AI insights with engaging social features to help you master your money. Track every cent, optimize your savings, and get personalized advice tailored to your unique financial journey.",
+    "Join a financial crew, compete with friends in real-time challenges, and earn exclusive rewards as you build the habits that will define your future. Success is better when you're winning together.",
+    "We believe that managing money should be as exciting as spending it, transforming complex data into clear, actionable power that puts you in control of your destiny.",
+    "We're committed to transparency, security, and innovation. Every tool we build is designed to give you the confidence to master your money and build a lasting legacy."
+  ], []);
 
-  const totalChars = aboutParts.reduce((acc, part) => acc + part.length, 0);
-  
-  // Create transforms for each part's visibility and typing with clear breaks
-  const part0Progress = useTransform(aboutScroll, [0.05, 0.2], [0, aboutParts[0].length]);
-  const part1Progress = useTransform(aboutScroll, [0.25, 0.45], [0, aboutParts[1].length]);
-  const part2Progress = useTransform(aboutScroll, [0.5, 0.7], [0, aboutParts[2].length]);
-  const part3Progress = useTransform(aboutScroll, [0.75, 0.95], [0, aboutParts[3].length]);
+  // Create transforms for each part's visibility and typing (6 parts)
+  // Evenly distributed non-overlapping ranges across the 0-1 scroll progress
+  // Part 0: Hook (0.00 - 0.08)
+  const part0Progress = useTransform(aboutScroll, [0, 0.04], [1, aboutParts[0].length]);
+  const part0Opacity = useTransform(aboutScroll, [0, 0.04, 0.06, 0.08], [1, 1, 0, 0]);
+  const part0Y = useTransform(aboutScroll, [0.06, 0.08], [0, -40]);
 
-  const part0Opacity = useTransform(aboutScroll, [0, 0.05, 0.2, 0.25], [0, 1, 1, 0]);
-  const part1Opacity = useTransform(aboutScroll, [0.2, 0.25, 0.45, 0.5], [0, 1, 1, 0]);
-  const part2Opacity = useTransform(aboutScroll, [0.45, 0.5, 0.7, 0.75], [0, 1, 1, 0]);
-  const part3Opacity = useTransform(aboutScroll, [0.7, 0.75, 0.95, 1], [0, 1, 1, 1]);
+  // Part 1: ecosystem (0.10 - 0.26)
+  const part1Progress = useTransform(aboutScroll, [0.12, 0.20], [0, aboutParts[1].length]);
+  const part1Opacity = useTransform(aboutScroll, [0.10, 0.12, 0.23, 0.26], [0, 1, 1, 0]);
+  const part1Y = useTransform(aboutScroll, [0.10, 0.12, 0.23, 0.26], [40, 0, 0, -40]);
 
-  const part0Y = useTransform(aboutScroll, [0.2, 0.25], [0, -60]);
-  const part1Y = useTransform(aboutScroll, [0.45, 0.5], [0, -60]);
-  const part2Y = useTransform(aboutScroll, [0.7, 0.75], [0, -60]);
-  const part3Y = useTransform(aboutScroll, [0.7, 0.75], [40, 0]); // Slide in from bottom
+  // Part 2: AI & Social (0.28 - 0.44)
+  const part2Progress = useTransform(aboutScroll, [0.30, 0.38], [0, aboutParts[2].length]);
+  const part2Opacity = useTransform(aboutScroll, [0.28, 0.30, 0.41, 0.44], [0, 1, 1, 0]);
+  const part2Y = useTransform(aboutScroll, [0.28, 0.30, 0.41, 0.44], [40, 0, 0, -40]);
 
-  const displayedPart0 = useTransform(part0Progress, v => aboutParts[0].slice(0, Math.floor(v)));
-  const displayedPart1 = useTransform(part1Progress, v => aboutParts[1].slice(0, Math.floor(v)));
-  const displayedPart2 = useTransform(part2Progress, v => aboutParts[2].slice(0, Math.floor(v)));
-  const displayedPart3 = useTransform(part3Progress, v => aboutParts[3].slice(0, Math.floor(v)));
+  // Part 3: Crew & Challenges (0.46 - 0.62)
+  const part3Progress = useTransform(aboutScroll, [0.48, 0.56], [0, aboutParts[3].length]);
+  const part3Opacity = useTransform(aboutScroll, [0.46, 0.48, 0.59, 0.62], [0, 1, 1, 0]);
+  const part3Y = useTransform(aboutScroll, [0.46, 0.48, 0.59, 0.62], [40, 0, 0, -40]);
+
+  // Part 4: Managing Money (0.64 - 0.80)
+  const part4Progress = useTransform(aboutScroll, [0.66, 0.74], [0, aboutParts[4].length]);
+  const part4Opacity = useTransform(aboutScroll, [0.64, 0.66, 0.77, 0.80], [0, 1, 1, 0]);
+  const part4Y = useTransform(aboutScroll, [0.64, 0.66, 0.77, 0.80], [40, 0, 0, -40]);
+
+  // Part 5: Legacy (0.82 - 1.00)
+  const part5Progress = useTransform(aboutScroll, [0.84, 0.92], [0, aboutParts[5].length]);
+  const part5Opacity = useTransform(aboutScroll, [0.82, 0.84, 0.98, 1.00], [0, 1, 1, 1]);
+  const part5Y = useTransform(aboutScroll, [0.82, 0.84], [40, 0]);
+
+  const [text0, setText0] = useState("");
+  const [text1, setText1] = useState("");
+  const [text2, setText2] = useState("");
+  const [text3, setText3] = useState("");
+  const [text4, setText4] = useState("");
+  const [text5, setText5] = useState("");
+
+  useMotionValueEvent(part0Progress, "change", (latest) => setText0(aboutParts[0].slice(0, Math.max(0, Math.floor(latest)))));
+  useMotionValueEvent(part1Progress, "change", (latest) => setText1(aboutParts[1].slice(0, Math.max(0, Math.floor(latest)))));
+  useMotionValueEvent(part2Progress, "change", (latest) => setText2(aboutParts[2].slice(0, Math.max(0, Math.floor(latest)))));
+  useMotionValueEvent(part3Progress, "change", (latest) => setText3(aboutParts[3].slice(0, Math.max(0, Math.floor(latest)))));
+  useMotionValueEvent(part4Progress, "change", (latest) => setText4(aboutParts[4].slice(0, Math.max(0, Math.floor(latest)))));
+  useMotionValueEvent(part5Progress, "change", (latest) => setText5(aboutParts[5].slice(0, Math.max(0, Math.floor(latest)))));
 
   const progressBarScale = useTransform(aboutScroll, [0, 0.98], [0, 1]);
 
@@ -556,7 +581,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
       </section>
 
       {/* About Section (Storytelling Sticky Scroll) */}
-      <section ref={aboutRef} className="relative z-10 h-[350vh]">
+      <section ref={aboutRef} className="relative z-10 h-[500vh]">
         <div className="sticky top-0 h-screen flex items-center justify-center overflow-hidden">
           {/* Storytelling Background Glow */}
           <motion.div 
@@ -589,38 +614,56 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
               {/* Part 0: The Hook */}
               <motion.div 
                 style={{ opacity: part0Opacity, y: part0Y }}
-                className="absolute inset-0 flex items-center justify-center"
+                className="absolute inset-0 flex items-center justify-center pointer-events-none"
               >
-                <h2 className="text-4xl md:text-7xl font-display font-extrabold text-main-text leading-tight">
-                  The Future of <motion.span className="text-gold">{displayedPart0}</motion.span>
+                <h2 className="text-4xl md:text-7xl font-display font-extrabold text-main-text leading-tight w-full max-w-4xl">
+                  The Future of <span className="text-gold">{text0}</span>
                 </h2>
               </motion.div>
 
-              {/* Story Paragraphs - Absolute stack to prevent layout shifts/cutting off */}
+              {/* Story Paragraphs - Absolute stack to prevent layout shifts */}
               <motion.div 
                 style={{ opacity: part1Opacity, y: part1Y }}
-                className="absolute inset-0 flex items-center justify-center"
+                className="absolute inset-0 flex items-center justify-center pointer-events-none"
               >
-                <p className="text-xl md:text-3xl text-main-text font-medium leading-relaxed max-w-3xl px-4">
-                  <motion.span>{displayedPart1}</motion.span>
+                <p className="text-2xl md:text-4xl text-main-text font-medium leading-relaxed max-w-3xl px-4 w-full">
+                  <span>{text1}</span>
                 </p>
               </motion.div>
 
               <motion.div 
                 style={{ opacity: part2Opacity, y: part2Y }}
-                className="absolute inset-0 flex items-center justify-center"
+                className="absolute inset-0 flex items-center justify-center pointer-events-none"
               >
-                <p className="text-xl md:text-3xl text-main-text font-medium leading-relaxed max-w-3xl px-4">
-                  <motion.span>{displayedPart2}</motion.span>
+                <p className="text-2xl md:text-4xl text-main-text font-medium leading-relaxed max-w-3xl px-4 w-full">
+                  <span>{text2}</span>
                 </p>
               </motion.div>
 
               <motion.div 
-                style={{ opacity: part3Opacity, y: useTransform(aboutScroll, [0.65, 0.7], [40, 0]) }}
-                className="absolute inset-0 flex items-center justify-center"
+                style={{ opacity: part3Opacity, y: part3Y }}
+                className="absolute inset-0 flex items-center justify-center pointer-events-none"
               >
-                <p className="text-xl md:text-3xl text-main-text font-medium leading-relaxed max-w-3xl px-4">
-                  <motion.span>{displayedPart3}</motion.span>
+                <p className="text-2xl md:text-4xl text-main-text font-medium leading-relaxed max-w-3xl px-4 w-full">
+                  <span>{text3}</span>
+                </p>
+              </motion.div>
+
+              <motion.div 
+                style={{ opacity: part4Opacity, y: part4Y }}
+                className="absolute inset-0 flex items-center justify-center pointer-events-none"
+              >
+                <p className="text-2xl md:text-4xl text-main-text font-medium leading-relaxed max-w-3xl px-4 w-full">
+                  <span>{text4}</span>
+                </p>
+              </motion.div>
+
+              <motion.div 
+                style={{ opacity: part5Opacity, y: part5Y }}
+                className="absolute inset-0 flex items-center justify-center pointer-events-none"
+              >
+                <p className="text-2xl md:text-4xl text-main-text font-medium leading-relaxed max-w-3xl px-4 w-full">
+                  <span>{text5}</span>
                 </p>
               </motion.div>
             </div>
@@ -646,7 +689,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
               alt="Fundvora Logo" 
               className="w-8 h-8 object-contain"
               onError={(e) => {
-                console.warn('LandingPage: Footer logo failed to load, using fallback');
+                // Silently fallback without cluttering console with warnings
                 (e.target as HTMLImageElement).src = 'https://picsum.photos/seed/fundvora/100/100';
               }}
               referrerPolicy="no-referrer"

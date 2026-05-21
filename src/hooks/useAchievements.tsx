@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { format, subDays, startOfDay, isSaturday, isSunday, differenceInDays } from 'date-fns';
 import { toast } from 'sonner';
 import { api } from '../services/api';
-import { Badge, UserStats, Transaction, Goal } from '../types';
+import { Badge, UserStats, Transaction, Goal, User } from '../types';
 import { 
   Star, Zap, Target, Flame, Award, TrendingUp, ShieldCheck, PiggyBank, 
   CreditCard, Wallet, Briefcase, Gem, Rocket, Compass, Anchor, Coffee, 
@@ -10,7 +10,7 @@ import {
   Gamepad2, Music, Plane, Car, Home, Book, Smartphone, Tv, 
   Infinity as InfinityIcon, Zap as FastZap, Clock, CalendarDays, Moon, Sun, 
   Swords, Wrench, Calculator, BarChart3, UserPlus, Send, CheckCircle, Shield,
-  Trophy, Crown, Scale, Search, Eye, Users, Palette, User, FileText, Sparkles
+  Trophy, Crown, Scale, Search, Eye, Users, Palette, User as UserIcon, FileText, Sparkles
 } from 'lucide-react';
 
 export const BADGE_GROUPS: { name: string; badges: any[] }[] = [
@@ -163,8 +163,10 @@ export const ALL_BADGES: { name: string; description: string; icon: any; conditi
   condition: (t: Transaction[], g: Goal[], s: UserStats | null, sub: any[]) => badge.condition(t, g, s, sub)
 })));
 
-export function useAchievements(transactions: Transaction[], goals: Goal[], userStats: UserStats | null, subscriptions: any[], onRefresh: () => void) {
-  const [isChecking, setIsChecking] = useState(false);
+export function useAchievements(user: User | null, transactions: Transaction[], goals: Goal[], userStats: UserStats | null, subscriptions: any[], onRefresh: () => void) {
+  const [isCheckingState, setIsCheckingState] = useState(false);
+  const isCheckingRef = useRef(false);
+  const lastCheckTimeRef = useRef(0);
   const recentlyUnlocked = useRef<Set<string>>(new Set());
   const currency = userStats?.currency || '$';
 
@@ -184,10 +186,26 @@ export function useAchievements(transactions: Transaction[], goals: Goal[], user
   }, [currency]);
 
   const checkBadges = useCallback(async () => {
-    if (isChecking || !userStats) return;
-    setIsChecking(true);
+    // Strictly guard against missing user, stats, or storage tokens
+    const hasToken = !!localStorage.getItem('fundvora_token') || !!localStorage.getItem('fundvora-supabase-auth');
+    if (isCheckingRef.current || !user || !userStats || !hasToken) return;
+    
+    // Throttle checks to once every 10 seconds to prevent loops
+    const now = Date.now();
+    if (now - lastCheckTimeRef.current < 10000) return;
+    lastCheckTimeRef.current = now;
+
+    isCheckingRef.current = true;
+    setIsCheckingState(true);
+    
     try {
       const unlocked = await api.badges.list();
+      
+      // If unauthorized, return early
+      if (!unlocked) {
+        return;
+      }
+
       const newUnlocks = [];
       const badgesWithCurrency = getBadgesWithCurrency();
       
@@ -196,7 +214,7 @@ export function useAchievements(transactions: Transaction[], goals: Goal[], user
         const badgeWithCurrency = badgesWithCurrency[i];
 
         // Check if this specific currency-version of the badge is already unlocked
-        if (!unlocked.some(b => b.name === badgeWithCurrency.name) && !recentlyUnlocked.current.has(badgeWithCurrency.name)) {
+        if (!unlocked.some((b: any) => b.name === badgeWithCurrency.name) && !recentlyUnlocked.current.has(badgeWithCurrency.name)) {
           if (badgeDef.condition(transactions, goals, userStats, subscriptions)) {
             newUnlocks.push(badgeWithCurrency);
           }
@@ -208,20 +226,24 @@ export function useAchievements(transactions: Transaction[], goals: Goal[], user
         for (const badge of newUnlocks) {
           try {
             recentlyUnlocked.current.add(badge.name);
-            await api.badges.unlock({
+            const result = await api.badges.unlock({
               name: badge.name,
               description: badge.description,
               icon: badge.name.toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '')
             });
-            actualUnlocks++;
-            toast.success(`New Badge Unlocked: ${badge.name}!`, {
-              description: `${badge.description} • +100 XP Earned!`,
-              icon: <badge.icon className="text-gold animate-bounce" size={24} />,
-              duration: 6000,
-              className: "glass-premium border-gold/50 text-main-text shadow-[0_0_30px_rgba(212,175,55,0.3)]",
-            });
+            
+            if (result) {
+              actualUnlocks++;
+              toast.success(`New Badge Unlocked: ${badge.name}!`, {
+                description: `${badge.description} • +100 XP Earned!`,
+                icon: <badge.icon className="text-gold animate-bounce" size={24} />,
+                duration: 6000,
+                className: "glass-premium border-gold/50 text-main-text shadow-[0_0_30px_rgba(212,175,55,0.3)]",
+              });
+            }
           } catch (err: any) {
-            if (!err.message?.includes('Lock broken')) {
+            const msg = err.message?.toLowerCase() || '';
+            if (!msg.includes('lock broken') && !msg.includes('authenticated') && !msg.includes('sign in')) {
               console.error(`Failed to unlock badge ${badge.name}:`, err);
             }
           }
@@ -231,20 +253,28 @@ export function useAchievements(transactions: Transaction[], goals: Goal[], user
         }
       }
     } catch (err: any) {
-      if (!err.message?.includes('Lock broken')) {
+      const msg = err.message?.toLowerCase() || '';
+      if (!msg.includes('lock broken') && !msg.includes('authenticated') && !msg.includes('sign in')) {
         console.error('Error checking badges:', err);
       }
     } finally {
-      setIsChecking(false);
+      isCheckingRef.current = false;
+      setIsCheckingState(false);
     }
-  }, [transactions, goals, userStats, onRefresh, isChecking, getBadgesWithCurrency]);
+  }, [user, transactions, goals, userStats, onRefresh, getBadgesWithCurrency, subscriptions]);
 
   useEffect(() => {
+    if (!user || userStats === null) return;
+    
+    // De-bounce badge checking to avoid spam
     const timer = setTimeout(() => {
       checkBadges();
-    }, 500); // Reduced delay for faster background processing
+    }, 1500); 
+    
     return () => clearTimeout(timer);
-  }, [transactions.length, goals.length, userStats?.xp, userStats?.is_premium, subscriptions.length]);
+    // Remove checkBadges from dependency if we want it to be truly stable, 
+    // but useCallback handles it better if we fix isChecking dependency.
+  }, [user?.id, transactions.length, goals.length, userStats?.xp, userStats?.is_premium, subscriptions.length, checkBadges]);
 
   return { checkBadges };
 }

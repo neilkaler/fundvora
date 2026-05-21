@@ -258,8 +258,9 @@ export const SocialModals = React.memo(({
                   {selectedMember.role !== 'President' && (
                     <div className="space-y-3">
                       {!(
-                        (myRole === 'Vice President' && (selectedMember.role === 'Vice President' || selectedMember.role === 'Executive')) ||
-                        (selectedMember.role === 'Vice President' && myRole !== 'President')
+                        (myRole?.toLowerCase() === 'vice president' && (selectedMember.role === 'Vice President' || selectedMember.role === 'Executive')) ||
+                        (selectedMember.role === 'President' || selectedMember.role === 'Founder') ||
+                        (selectedMember.role === 'Vice President' && (myRole?.toLowerCase() !== 'president' && myRole?.toLowerCase() !== 'founder'))
                       ) && (
                         <button
                           onClick={() => onMemberAction('promote')}
@@ -509,7 +510,15 @@ export const SocialModals = React.memo(({
                   <div className="w-full mt-8 text-left">
                     <h4 className="text-xs font-bold text-muted-text uppercase tracking-widest mb-4 px-2">Crew Members</h4>
                     <div className="space-y-2 max-h-48 overflow-y-auto pr-2 custom-scrollbar">
-                      {selectedCrew.members.map((member: any) => {
+                      {[...(selectedCrew.members || [])].sort((a: any, b: any) => {
+                        const priority: Record<string, number> = { 'President': 0, 'Founder': 0, 'Vice President': 1, 'Executive': 2, 'Member': 3, 'member': 3 };
+                        const pA = priority[a.role] ?? 99;
+                        const pB = priority[b.role] ?? 99;
+                        if (pA !== pB) return pA - pB;
+                        const aXP = a.user?.xp || a.xp || 0;
+                        const bXP = b.user?.xp || b.xp || 0;
+                        return bXP - aXP;
+                      }).map((member: any) => {
                         const isFriend = friends.some(f => f.id === member.user_id);
                         const isSent = sentRequests.some(r => r.receiver_id === member.user_id && r.status === 'pending');
                         const isSelf = member.user_id === user.id;

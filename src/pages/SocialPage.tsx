@@ -207,8 +207,8 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   useEffect(() => {
     if (!user?.id || challenges.length === 0) return;
     
-    const ghostDuels = challenges.filter(c => 
-      c.status !== 'completed' && 
+    const ghostDuels = (challenges || []).filter(c => 
+      c.status === 'active' && 
       c.sender_score !== null && 
       c.receiver_score !== null &&
       !finalizingDuels.current.has(String(c.id))
@@ -553,7 +553,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         
         if (nextRole === 'President') {
           if (!isPresident) {
-            toast.error('Only the President can transfer their title.');
+            toast.error('Only the President or Founder can transfer their title.');
             return;
           }
           
@@ -623,13 +623,17 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const chatContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (activeCrewTab === 'chat' && chatContainerRef.current) {
-      chatContainerRef.current.scrollTo({
-        top: chatContainerRef.current.scrollHeight,
-        behavior: 'smooth'
-      });
+    if (currentView === 'crew_hub' || activeCrewTab === 'chat') {
+      setTimeout(() => {
+        if (chatContainerRef.current) {
+          chatContainerRef.current.scrollTo({
+            top: chatContainerRef.current.scrollHeight,
+            behavior: 'smooth'
+          });
+        }
+      }, 100);
     }
-  }, [activeCrewTab, crewChat]);
+  }, [currentView, activeCrewTab, crewChat]);
 
   useEffect(() => {
     const initFetch = async () => {

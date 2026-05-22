@@ -438,8 +438,11 @@ export const SocialOverview = React.memo(({
               {completedChallenges.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                   {completedChallenges.map(challenge => {
-                    const isWinner = String(challenge.winner_id) === String(user.id);
-                    const opponent = String(challenge.sender_id) === String(user.id) ? challenge.receiver : challenge.sender;
+                    const isSender = String(challenge.sender_id) === String(user.id);
+                    const opponent = isSender ? challenge.receiver : challenge.sender;
+                    const myScore = isSender ? challenge.sender_score : challenge.receiver_score;
+                    const oppScore = isSender ? challenge.receiver_score : challenge.sender_score;
+                    const winStatus = (myScore || 0) > (oppScore || 0) ? 'won' : (myScore === oppScore ? 'draw' : 'lost');
                     return (
                       <div key={challenge.id} className="p-4 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-between group/item hover:bg-white/10 transition-all">
                         <div className="flex items-center gap-3">
@@ -447,9 +450,15 @@ export const SocialOverview = React.memo(({
                           <div>
                             <p className="text-xs font-bold text-main-text truncate max-w-[100px]">{opponent?.display_name || opponent?.username || 'Legend'}</p>
                             <div className="flex items-center gap-1.5">
-                              <div className={cn("w-1 h-1 rounded-full", isWinner ? "bg-emerald-400" : "bg-red-400")} />
-                              <p className={`text-[8px] font-black uppercase tracking-widest ${isWinner ? 'text-emerald-400' : 'text-red-400'}`}>
-                                {isWinner ? 'Victory' : 'Defeat'}
+                              <div className={cn(
+                                "w-1 h-1 rounded-full",
+                                winStatus === 'won' ? "bg-emerald-400" : winStatus === 'lost' ? "bg-red-400" : "bg-gold"
+                              )} />
+                              <p className={cn(
+                                "text-[8px] font-black uppercase tracking-widest",
+                                winStatus === 'won' ? 'text-emerald-400' : winStatus === 'lost' ? 'text-red-400' : 'text-gold'
+                              )}>
+                                {winStatus === 'won' ? 'Victory' : winStatus === 'lost' ? 'Defeat' : 'Draw'}
                               </p>
                             </div>
                           </div>

@@ -4,6 +4,7 @@ import { Trophy, Image as ImageIcon } from 'lucide-react';
 import { User, Challenge, FriendRequest } from '../../types';
 import { SocialChallenge } from '../../constants/socialChallenges';
 import { cn } from '../../lib/utils';
+import UserAvatar from './UserAvatar';
 
 interface SocialSidebarProps {
   user: User;
@@ -71,6 +72,20 @@ export const SocialSidebar: React.FC<SocialSidebarProps> = ({
                         {winStatus}
                       </span>
                     </div>
+
+                    {/* Opponent profile chip */}
+                    <div className="flex items-center gap-2.5 mb-3 bg-white/5 p-2 rounded-xl border border-white/5">
+                      <UserAvatar user={opponent || {}} size="sm" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-main-text truncate">
+                          {opponent?.display_name || opponent?.username || 'Legend'}
+                        </p>
+                        <p className="text-[8px] font-bold text-muted-text uppercase tracking-widest opacity-60">
+                          {isSender ? 'Challenged by You' : 'Challenged You'}
+                        </p>
+                      </div>
+                    </div>
+
                     <div className="flex items-center justify-between gap-4">
                       <div className="flex-1 min-w-0">
                         <p className="text-2xl font-display font-black text-main-text leading-none">{myScore}</p>

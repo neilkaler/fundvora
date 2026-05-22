@@ -3097,7 +3097,7 @@ export const supabaseService = {
         // Check if both have finished - handle status check to prevent race conditions
         const isBothFinished = finalChallenge.sender_score !== null && finalChallenge.receiver_score !== null;
         
-        if (isBothFinished && finalChallenge.status === 'active') {
+        if (isBothFinished && (finalChallenge.status === 'active' || finalChallenge.status === 'pending')) {
           const sScore = Number(finalChallenge.sender_score);
           const rScore = Number(finalChallenge.receiver_score);
 

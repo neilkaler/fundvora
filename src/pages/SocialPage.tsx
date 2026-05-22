@@ -1709,7 +1709,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         tauntSelector={tauntSelector}
         onCloseTauntSelector={() => setTauntSelector(null)}
         userInventory={userInventory}
-        onTauntSelect={sendTaunt}
+        onTauntSelect={handleTauntSelect}
       />
     </div>
   );

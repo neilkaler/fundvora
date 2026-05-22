@@ -2476,8 +2476,32 @@ async function startServer() {
       
       if (!updatedChallenge) return res.status(404).json({ error: "Challenge not found or already completed" });
 
+      // Send Taunt Notification immediately if provided
+      if (taunt) {
+        try {
+          const userIdStr = String(req.user.id);
+          const senderIdStr = String(updatedChallenge.sender_id);
+          const otherPlayerId = senderIdStr === userIdStr ? updatedChallenge.receiver_id : updatedChallenge.sender_id;
+          
+          const { data: senderUser } = await supabase.from('users').select('username').eq('id', req.user.id).maybeSingle();
+          if (senderUser) {
+            await supabase.from('notifications').insert({
+              user_id: otherPlayerId,
+              type: 'update',
+              category: 'duels',
+              title: 'Duel Taunt!',
+              content: `${senderUser.username || 'Your opponent'} says: "${taunt}"`,
+              message: `${senderUser.username || 'Your opponent'} says: "${taunt}"`,
+              data: { challenge_id: id }
+            });
+          }
+        } catch (nErr) {
+          console.warn('Failed to send taunt notification in server:', nErr);
+        }
+      }
+
       // Check if both have finished - handle NULLs correctly
-      if (updatedChallenge.sender_score !== null && updatedChallenge.receiver_score !== null && updatedChallenge.status === 'active') {
+      if (updatedChallenge.sender_score !== null && updatedChallenge.receiver_score !== null && (updatedChallenge.status === 'active' || updatedChallenge.status === 'pending')) {
         const sScore = Number(updatedChallenge.sender_score);
         const rScore = Number(updatedChallenge.receiver_score);
 

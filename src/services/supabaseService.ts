@@ -3022,10 +3022,9 @@ export const supabaseService = {
         if (!session) throw new Error("Not authenticated. Please sign in to complete challenges.");
         const user = session.user;
 
-        const challengeCols = 'id, sender_id, receiver_id, type, status, sender_score, receiver_score, quiz_data, winner_id, created_at, updated_at, completed_at, bet_amount';
         const { data: challenge, error: fetchError } = await supabase
           .from('challenges')
-          .select(challengeCols)
+          .select('*')
           .eq('id', id)
           .maybeSingle();
         
@@ -3080,7 +3079,7 @@ export const supabaseService = {
           .from('challenges')
           .update(updateData)
           .eq('id', id)
-          .select(challengeCols)
+          .select('*')
           .maybeSingle();
 
         if (updateError) handleSupabaseError(updateError);
@@ -3088,7 +3087,7 @@ export const supabaseService = {
         // If SELECT failed to return a row after update (often due to RLS timing), re-fetch it
         let finalChallenge = updatedChallenge;
         if (!finalChallenge) {
-          const { data: refetched } = await supabase.from('challenges').select(challengeCols).eq('id', id).maybeSingle();
+          const { data: refetched } = await supabase.from('challenges').select('*').eq('id', id).maybeSingle();
           finalChallenge = refetched;
         }
 

@@ -464,7 +464,7 @@ export const SocialOverview = React.memo(({
                           </div>
                         </div>
                         <div className="text-right">
-                          <p className="text-sm font-display font-black text-main-text">{challenge.sender_score} - {challenge.receiver_score}</p>
+                          <p className="text-sm font-display font-black text-main-text">{myScore} - {oppScore}</p>
                         </div>
                       </div>
                     );

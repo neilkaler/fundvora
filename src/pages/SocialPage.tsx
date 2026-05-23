@@ -146,7 +146,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
       supabase.channel('social-sync')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'friends' }, () => fetchCoreSocialData(true))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'friend_requests' }, () => fetchCoreSocialData(true))
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'challenges' }, () => fetchCoreSocialData(true))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'weekly_challenge_completions' }, () => fetchCoreSocialData(true))
         .subscribe(),
 
@@ -312,16 +311,6 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
             // Re-fetching is essential to get joined 'sender' and 'receiver' metadata
             // which is lost if we just use the raw record from the real-time payload.
             fetchCoreSocialData(true);
-            
-            // Special: If I am sender and it becomes active, jump in!
-            if (
-              eventType === 'UPDATE' && 
-              isSender && 
-              newRecord.status === 'active' && 
-              oldRecord?.status === 'pending'
-            ) {
-              startDuel(String(newRecord.id), newRecord);
-            }
             
             // If it was completed, refresh all data to see results
             if (eventType === 'UPDATE' && newRecord.status === 'completed' && oldRecord?.status !== 'completed') {
@@ -1180,12 +1169,33 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         score: newScore
       });
     } else {
-      // Quiz finished - show taunt selector
-      setTauntSelector({
-        challengeId: activeQuiz.challengeId,
-        score: newScore
-      });
+      // Quiz finished - complete immediately
+      const challengeId = activeQuiz.challengeId;
       setActiveQuiz(null);
+
+      try {
+        await api.challenges.complete(challengeId, newScore);
+        
+        toast.success(`Duel complete! You scored ${newScore} points.`, {
+          description: 'Your results have been saved successfully.'
+        });
+
+        // Try to fetch final scores the same way to show results dialog if both are finished
+        try {
+          const listChallenges = await api.challenges.list();
+          const finishedChallenge = listChallenges.find(c => String(c.id) === String(challengeId));
+          if (finishedChallenge && finishedChallenge.sender_score !== null && finishedChallenge.receiver_score !== null) {
+            setDuelResult(finishedChallenge);
+          }
+        } catch (err) {
+          console.warn('Failed to fetch duel result summary:', err);
+        }
+
+        fetchSocialData();
+        onRefresh();
+      } catch (err: any) {
+        toastFriendlyError(err, 'Failed to complete duel');
+      }
     }
   };
 

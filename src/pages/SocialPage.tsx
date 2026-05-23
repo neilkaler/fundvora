@@ -1169,33 +1169,12 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         score: newScore
       });
     } else {
-      // Quiz finished - complete immediately
-      const challengeId = activeQuiz.challengeId;
+      // Quiz finished - show taunt selector so user can choose to taunt their opponent
+      setTauntSelector({
+        challengeId: activeQuiz.challengeId,
+        score: newScore
+      });
       setActiveQuiz(null);
-
-      try {
-        await api.challenges.complete(challengeId, newScore);
-        
-        toast.success(`Duel complete! You scored ${newScore} points.`, {
-          description: 'Your results have been saved successfully.'
-        });
-
-        // Try to fetch final scores the same way to show results dialog if both are finished
-        try {
-          const listChallenges = await api.challenges.list();
-          const finishedChallenge = listChallenges.find(c => String(c.id) === String(challengeId));
-          if (finishedChallenge && finishedChallenge.sender_score !== null && finishedChallenge.receiver_score !== null) {
-            setDuelResult(finishedChallenge);
-          }
-        } catch (err) {
-          console.warn('Failed to fetch duel result summary:', err);
-        }
-
-        fetchSocialData();
-        onRefresh();
-      } catch (err: any) {
-        toastFriendlyError(err, 'Failed to complete duel');
-      }
     }
   };
 

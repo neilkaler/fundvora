@@ -486,15 +486,19 @@ export default function App() {
         { 
           event: 'INSERT', 
           schema: 'public', 
-          table: 'notifications',
-          filter: `user_id=eq.${user.id}`
+          table: 'notifications'
         },
         (payload) => {
           const notification = payload.new;
-          console.log('App.tsx: Received global notification:', notification);
+          if (notification.user_id && notification.user_id !== user.id) {
+            return;
+          }
+          console.log('App.tsx: Received global notification for you:', notification);
           
-          if (notification.type === 'update' && notification.title === 'Duel Taunt!') {
-            toast(notification.message, {
+          const notifMsg = notification.message || notification.content;
+          
+          if (notification.type === 'update' && (notification.title === 'Duel Taunt!' || (notification.category === 'duels' && String(notifMsg).includes('says:')))) {
+            toast(notifMsg || "Your opponent sent a taunt!", {
               icon: '🗣️',
               duration: 8000,
             });
@@ -503,10 +507,10 @@ export default function App() {
               fetchData();
             }
           } else if (notification.type === 'update' && notification.title === 'Duel Finished!') {
-            toast.success(notification.message);
+            toast.success(notifMsg || "Duel Finished!");
             fetchData();
           } else if (notification.category === 'duels' || notification.type === 'challenge') {
-            toast.info(notification.message);
+            toast.info(notifMsg || "New Challenge Update");
             fetchData();
           }
         }

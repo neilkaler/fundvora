@@ -1114,70 +1114,94 @@ export const SocialModals = React.memo(({
 
       {/* Duel Result Modal */}
       <AnimatePresence>
-        {duelResult && (
-          <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-main-bg/90 backdrop-blur-xl">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              className="w-full max-w-md bg-navy-900 border border-white/10 rounded-[2.5rem] p-8 relative overflow-hidden shadow-2xl text-center"
-            >
-              <button 
-                onClick={onCloseDuelResult}
-                className="absolute top-6 right-6 text-muted-text hover:text-main-text p-2 rounded-full hover:bg-white/5"
+        {duelResult && (() => {
+          const isDraw = Number(duelResult.sender_score) === Number(duelResult.receiver_score);
+          const isUserWinner = duelResult.winner_id === user.id;
+
+          let modalTitle = "Defeat";
+          let modalSubtitle = "A valuable lesson learned. Try again!";
+          let modalColorClass = "bg-red-500/20 text-red-400 shadow-red-500/20";
+          let modalIcon = <Trophy size={40} className="text-red-400 opacity-60" />;
+          let glowClass = "shadow-[0_0_50px_rgba(239,68,68,0.25)] border-red-500/20";
+
+          if (isDraw) {
+            modalTitle = "Draw!";
+            modalSubtitle = "It's a tie! Both of you are evenly matched financial geniuses.";
+            modalColorClass = "bg-blue-500/20 text-blue-400 shadow-blue-500/20";
+            modalIcon = <Swords size={40} className="text-blue-400" />;
+            glowClass = "shadow-[0_0_50px_rgba(59,130,246,0.25)] border-blue-500/20";
+          } else if (isUserWinner) {
+            modalTitle = "Victory!";
+            modalSubtitle = "You proved your financial mastery!";
+            modalColorClass = "bg-emerald-500/20 text-emerald-400 shadow-emerald-500/20";
+            modalIcon = <Trophy size={40} className="text-emerald-400" />;
+            glowClass = "shadow-[0_0_60px_rgba(212,175,55,0.45)] border-gold/40";
+          }
+
+          return (
+            <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-navy-950/90 backdrop-blur-xl">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={{ type: "spring", damping: 25, stiffness: 120 }}
+                className={cn(
+                  "w-full max-w-md bg-navy-900 border rounded-[2.5rem] p-8 relative overflow-hidden text-center transition-all duration-500",
+                  glowClass
+                )}
               >
-                <X size={20} />
-              </button>
+                {/* Fixed Overlapping Close Button with higher z-index and easy-click margins */}
+                <button 
+                  onClick={onCloseDuelResult}
+                  className="absolute top-4 right-4 text-muted-text hover:text-main-text p-3 rounded-full hover:bg-white/10 z-[130] transition-all flex items-center justify-center cursor-pointer h-11 w-11"
+                  id="close-duel-result-btn"
+                >
+                  <X size={24} />
+                </button>
 
-              <div className="relative z-10">
-                <div className={cn(
-                  "w-20 h-20 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-lg",
-                  duelResult.winner_id === user.id ? "bg-emerald-500/20 text-emerald-400 shadow-emerald-500/20" : "bg-red-500/20 text-red-400 shadow-red-500/20"
-                )}>
-                  {duelResult.winner_id === user.id ? <Trophy size={40} /> : <Zap size={40} />}
-                </div>
-
-                <h3 className="text-3xl font-display font-bold text-main-text mb-2">
-                  {duelResult.winner_id === user.id ? "Victory!" : "Defeat"}
-                </h3>
-                <p className="text-muted-text mb-8">
-                  {duelResult.winner_id === user.id ? "You proved your financial mastery!" : "A valuable lesson learned. Try again!"}
-                </p>
-
-                <div className="grid grid-cols-2 gap-4 mb-8">
-                  <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
-                    <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest block mb-1">Your Score</span>
-                    <span className="text-2xl font-display font-bold text-main-text">
-                      {duelResult.sender_id === user.id ? duelResult.sender_score : duelResult.receiver_score}
-                    </span>
+                <div className="relative z-10 pt-4">
+                  <div className={cn(
+                    "w-20 h-20 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-lg",
+                    modalColorClass
+                  )}>
+                    {modalIcon}
                   </div>
-                  <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
-                    <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest block mb-1">Opponent Score</span>
-                    <span className="text-2xl font-display font-bold text-main-text">
-                      {duelResult.sender_id === user.id ? duelResult.receiver_score : duelResult.sender_score}
-                    </span>
+
+                  <h3 className="text-3xl font-display font-bold text-main-text mb-2">
+                    {modalTitle}
+                  </h3>
+                  <p className="text-muted-text mb-8">
+                    {modalSubtitle}
+                  </p>
+
+                  <div className="grid grid-cols-2 gap-4 mb-8">
+                    <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
+                      <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest block mb-1">Your Score</span>
+                      <span className="text-2xl font-display font-bold text-main-text">
+                        {duelResult.sender_id === user.id ? duelResult.sender_score : duelResult.receiver_score}
+                      </span>
+                    </div>
+                    <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
+                      <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest block mb-1">Opponent Score</span>
+                      <span className="text-2xl font-display font-bold text-main-text">
+                        {duelResult.sender_id === user.id ? duelResult.receiver_score : duelResult.sender_score}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-3">
+                    <button
+                      onClick={onDownloadResult}
+                      className="w-full py-4 bg-gold text-navy-900 rounded-2xl font-bold hover:scale-[1.02] hover:bg-gold/90 transition-all flex items-center justify-center gap-2 h-14"
+                    >
+                      <Download size={18} />
+                      Download Transcript
+                    </button>
                   </div>
                 </div>
-
-                <div className="flex flex-col gap-3">
-                  <button
-                    onClick={onShareResult}
-                    className="w-full py-4 bg-gold text-navy-900 rounded-2xl font-bold hover:scale-[1.02] transition-all flex items-center justify-center gap-2"
-                  >
-                    <Share2 size={18} />
-                    Share Result
-                  </button>
-                  <button
-                    onClick={onDownloadResult}
-                    className="w-full py-4 bg-white/5 text-muted-text rounded-2xl font-bold hover:bg-white/10 transition-all flex items-center justify-center gap-2"
-                  >
-                    <Download size={18} />
-                    Download Transcript
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        )}
+              </motion.div>
+            </div>
+          );
+        })()}
       </AnimatePresence>
     </>
   );

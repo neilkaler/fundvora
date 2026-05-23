@@ -1113,6 +1113,28 @@ export const supabaseService = {
         if (user.email === 'kalerneil@gmail.com' && finalStats) {
           finalStats.is_premium = 1;
         }
+
+        // Sync duel wins count dynamically based on the challenges winner_id truth
+        try {
+          const { data: wonChallenges } = await supabase
+            .from('challenges')
+            .select('id')
+            .eq('winner_id', user.id)
+            .eq('status', 'completed');
+          
+          const wonCount = wonChallenges?.length || 0;
+          if (finalStats && finalStats.duel_wins !== wonCount) {
+            finalStats.duel_wins = wonCount;
+            await supabase
+              .from('user_stats')
+              .update({ duel_wins: wonCount })
+              .eq('user_id', user.id);
+            console.log(`[Supabase] Automatically synced duel_wins for ${user.id} to: ${wonCount}`);
+          }
+        } catch (syncErr) {
+          console.warn('[Supabase] Failed to sync duel_wins in userStats.get:', syncErr);
+        }
+
         return finalStats;
       });
     },
@@ -1380,52 +1402,174 @@ export const supabaseService = {
         }
         const user = session.user;
         
-        // Map fields to match database schema (item_id, title/name, description, icon)
-        // Supporting both 'title' and 'name' as column names due to migration ambiguity
-        const badgeData: any = {
-          user_id: user.id,
-          item_id: badge.item_id || badge.id || badge.icon || (badge.name || badge.title)?.toLowerCase().replace(/\s+/g, '_'),
-          description: badge.description,
-          icon: badge.icon,
-          category: badge.category || 'Achievement'
-        };
+        const badgeName = badge.name || badge.title || '';
+        const badgeTitle = badge.title || badge.name || '';
+        const badgeItemId = badge.item_id || badge.id || badge.icon || badgeName.toLowerCase().replace(/\s+/g, '_');
 
-        // We'll set both to be safe, Supabase usually handles specific field mismatches gracefully 
-        // if we are using the REST API, but here we should ideally know the schema.
-        // Given MASTER_DATABASE_SETUP uses 'title', we prioritize that.
-        badgeData.title = badge.title || badge.name;
-        
-        const { data, error } = await supabase
-          .from('badges')
-          .upsert([badgeData], { onConflict: 'user_id, item_id' })
-          .select()
-          .single();
-          
-        if (error) {
-          // Fallback: If title fails, try name
-          if (error.message?.includes('title') || error.code === '42703') {
-            const fallbackData = { ...badgeData };
-            delete fallbackData.title;
-            fallbackData.name = badge.name || badge.title;
-            const { data: fbData, error: fbError } = await supabase
-              .from('badges')
-              .upsert([fallbackData], { onConflict: 'user_id, item_id' })
-              .select()
-              .single();
-            if (fbError) handleSupabaseError(fbError);
-            return fbData;
-          }
-          handleSupabaseError(error);
-        }
-        
-        // Award XP for unlocking a badge
+        // 1. Check if already unlocked using a query-first approach to avoid duplicate key issues
         try {
-          await supabaseService.userStats.incrementXP(100);
-        } catch (xpErr) {
-          console.error('Failed to award XP for badge:', xpErr);
+          const { data: existingBadges } = await supabase
+            .from('badges')
+            .select('*')
+            .eq('user_id', user.id);
+            
+          if (existingBadges && existingBadges.length > 0) {
+            const alreadyUnlocked = existingBadges.some((b: any) => {
+              const matchItemId = b.item_id && String(b.item_id) === String(badgeItemId);
+              const matchName = b.name && (String(b.name).toLowerCase() === badgeName.toLowerCase() || String(b.name).toLowerCase() === badgeTitle.toLowerCase());
+              const matchTitle = b.title && (String(b.title).toLowerCase() === badgeName.toLowerCase() || String(b.title).toLowerCase() === badgeTitle.toLowerCase());
+              return matchItemId || matchName || matchTitle;
+            });
+
+            if (alreadyUnlocked) {
+              console.log(`[Supabase] Badge "${badgeName}" is already unlocked for user ${user.id}. Skipping insert.`);
+              const foundBadge = existingBadges.find((b: any) => {
+                const matchItemId = b.item_id && String(b.item_id) === String(badgeItemId);
+                const matchName = b.name && (String(b.name).toLowerCase() === badgeName.toLowerCase() || String(b.name).toLowerCase() === badgeTitle.toLowerCase());
+                const matchTitle = b.title && (String(b.title).toLowerCase() === badgeName.toLowerCase() || String(b.title).toLowerCase() === badgeTitle.toLowerCase());
+                return matchItemId || matchName || matchTitle;
+              });
+              return foundBadge;
+            }
+          }
+        } catch (fetchErr) {
+          console.warn('[Supabase] Failed to check existing badges in query-first phase:', fetchErr);
         }
+
+        // 2. Cascade Insertion Strategy
+        // We will try different payload combinations sequentially to match whatever physical columns exist.
         
-        return data;
+        // Strategy 1: Full payload with item_id, title, description, icon, category
+        try {
+          const payload = {
+            user_id: user.id,
+            item_id: badgeItemId,
+            title: badgeTitle,
+            description: badge.description || '',
+            icon: badge.icon || '',
+            category: badge.category || 'Achievement'
+          };
+          const { data, error } = await supabase.from('badges').insert([payload]).select().maybeSingle();
+          if (!error) {
+            await supabaseService.userStats.incrementXP(100);
+            return data;
+          }
+        } catch (e) {}
+
+        // Strategy 2: Schema with item_id, title, description, icon (NO category)
+        try {
+          const payload = {
+            user_id: user.id,
+            item_id: badgeItemId,
+            title: badgeTitle,
+            description: badge.description || '',
+            icon: badge.icon || ''
+          };
+          const { data, error } = await supabase.from('badges').insert([payload]).select().maybeSingle();
+          if (!error) {
+            await supabaseService.userStats.incrementXP(100);
+            return data;
+          }
+        } catch (e) {}
+
+        // Strategy 3: Schema with item_id, name, description, icon, category
+        try {
+          const payload = {
+            user_id: user.id,
+            item_id: badgeItemId,
+            name: badgeName,
+            description: badge.description || '',
+            icon: badge.icon || '',
+            category: badge.category || 'Achievement'
+          };
+          const { data, error } = await supabase.from('badges').insert([payload]).select().maybeSingle();
+          if (!error) {
+            await supabaseService.userStats.incrementXP(100);
+            return data;
+          }
+        } catch (e) {}
+
+        // Strategy 4: Schema with item_id, name, description, icon (NO category)
+        try {
+          const payload = {
+            user_id: user.id,
+            item_id: badgeItemId,
+            name: badgeName,
+            description: badge.description || '',
+            icon: badge.icon || ''
+          };
+          const { data, error } = await supabase.from('badges').insert([payload]).select().maybeSingle();
+          if (!error) {
+            await supabaseService.userStats.incrementXP(100);
+            return data;
+          }
+        } catch (e) {}
+
+        // Strategy 5: Schema without item_id, using name, description, icon, category
+        try {
+          const payload = {
+            user_id: user.id,
+            name: badgeName,
+            description: badge.description || '',
+            icon: badge.icon || '',
+            category: badge.category || 'Achievement'
+          };
+          const { data, error } = await supabase.from('badges').insert([payload]).select().maybeSingle();
+          if (!error) {
+            await supabaseService.userStats.incrementXP(100);
+            return data;
+          }
+        } catch (e) {}
+
+        // Strategy 6: Schema without item_id, using name, description, icon (NO category)
+        try {
+          const payload = {
+            user_id: user.id,
+            name: badgeName,
+            description: badge.description || '',
+            icon: badge.icon || ''
+          };
+          const { data, error } = await supabase.from('badges').insert([payload]).select().maybeSingle();
+          if (!error) {
+            await supabaseService.userStats.incrementXP(100);
+            return data;
+          }
+        } catch (e) {}
+
+        // Strategy 7: Schema without item_id, using title, description, icon, category
+        try {
+          const payload = {
+            user_id: user.id,
+            title: badgeTitle,
+            description: badge.description || '',
+            icon: badge.icon || '',
+            category: badge.category || 'Achievement'
+          };
+          const { data, error } = await supabase.from('badges').insert([payload]).select().maybeSingle();
+          if (!error) {
+            await supabaseService.userStats.incrementXP(100);
+            return data;
+          }
+        } catch (e) {}
+
+        // Strategy 8: Schema without item_id, using title, description, icon (NO category)
+        try {
+          const payload = {
+            user_id: user.id,
+            title: badgeTitle,
+            description: badge.description || '',
+            icon: badge.icon || ''
+          };
+          const { data, error } = await supabase.from('badges').insert([payload]).select().maybeSingle();
+          if (!error) {
+            await supabaseService.userStats.incrementXP(100);
+            return data;
+          }
+          throw error;
+        } catch (e: any) {
+          console.error('[Supabase] All badge insert cascades failed:', e.message || e);
+          throw e;
+        }
       });
     }
   },
@@ -3159,6 +3303,27 @@ export const supabaseService = {
               user_id_param: String(winnerId), 
               amount: xpReward 
             });
+          }
+
+          // Force sync duel wins count for both players immediately to ensure leaderboard is perfectly accurate
+          try {
+            const pIds = [finalChallenge.sender_id, finalChallenge.receiver_id];
+            for (const pid of pIds) {
+              if (!pid) continue;
+              const { data: won } = await supabase
+                .from('challenges')
+                .select('id')
+                .eq('winner_id', pid)
+                .eq('status', 'completed');
+              const wonCount = won?.length || 0;
+              await supabase
+                .from('user_stats')
+                .update({ duel_wins: wonCount })
+                .eq('user_id', pid);
+              console.log(`[Supabase] Manually synced duel_wins for ${pid} to: ${wonCount}`);
+            }
+          } catch (syncErr) {
+            console.warn('[Supabase] Failed to sync duel_wins on completes:', syncErr);
           }
         }
 

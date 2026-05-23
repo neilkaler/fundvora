@@ -2571,6 +2571,27 @@ async function startServer() {
               .eq("id", id);
           });
         }
+
+        // Force sync duel wins count for both players immediately to ensure leaderboard is perfectly accurate
+        try {
+          const pIds = [updatedChallenge.sender_id, updatedChallenge.receiver_id];
+          for (const pid of pIds) {
+            if (!pid) continue;
+            const { data: won } = await supabase
+              .from('challenges')
+              .select('id')
+              .eq('winner_id', pid)
+              .eq('status', 'completed');
+            const wonCount = won?.length || 0;
+            await supabase
+              .from('user_stats')
+              .update({ duel_wins: wonCount })
+              .eq('user_id', pid);
+            console.log(`[API server] Synced duel_wins for ${pid} to: ${wonCount}`);
+          }
+        } catch (syncErr) {
+          console.warn('[API server] Failed to sync duel_wins:', syncErr);
+        }
       }
 
       res.json({ success: true });

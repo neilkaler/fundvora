@@ -1118,6 +1118,15 @@ export const SocialModals = React.memo(({
           const isDraw = Number(duelResult.sender_score) === Number(duelResult.receiver_score);
           const isUserWinner = duelResult.winner_id === user.id;
 
+          const isSender = duelResult.sender_id === user?.id;
+          const myName = isSender 
+            ? (duelResult.sender?.username || duelResult.sender_username || user?.username || "You")
+            : (duelResult.receiver?.username || duelResult.receiver_username || user?.username || "You");
+
+          const opponentName = isSender
+            ? (duelResult.receiver?.username || duelResult.receiver_username || "Opponent")
+            : (duelResult.sender?.username || duelResult.sender_username || "Opponent");
+
           let modalTitle = "Defeat";
           let modalSubtitle = "A valuable lesson learned. Try again!";
           let modalColorClass = "bg-red-500/20 text-red-400 shadow-red-500/20";
@@ -1148,6 +1157,7 @@ export const SocialModals = React.memo(({
                   "w-full max-w-md bg-navy-900 border rounded-[2.5rem] p-8 relative overflow-hidden text-center transition-all duration-500",
                   glowClass
                 )}
+                id="duel-transcript"
               >
                 {/* Fixed Overlapping Close Button with higher z-index and easy-click margins */}
                 <button 
@@ -1175,14 +1185,14 @@ export const SocialModals = React.memo(({
 
                   <div className="grid grid-cols-2 gap-4 mb-8">
                     <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
-                      <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest block mb-1">Your Score</span>
-                      <span className="text-2xl font-display font-bold text-main-text">
+                      <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest block mb-1 truncate">{myName}</span>
+                      <span className="text-2xl font-display font-bold text-main-text shadow-sm">
                         {duelResult.sender_id === user.id ? duelResult.sender_score : duelResult.receiver_score}
                       </span>
                     </div>
                     <div className="p-4 bg-white/5 rounded-2xl border border-white/10">
-                      <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest block mb-1">Opponent Score</span>
-                      <span className="text-2xl font-display font-bold text-main-text">
+                      <span className="text-[10px] font-bold text-muted-text uppercase tracking-widest block mb-1 truncate">{opponentName}</span>
+                      <span className="text-2xl font-display font-bold text-main-text shadow-sm">
                         {duelResult.sender_id === user.id ? duelResult.receiver_score : duelResult.sender_score}
                       </span>
                     </div>

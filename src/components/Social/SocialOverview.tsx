@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Trophy, Users, Target, ArrowRight, Share2, Swords, UserPlus, Gift, Check, X, Shield, History, TrendingUp, Flame, Zap, Layout, Sparkles, Loader2, Search, Star, Coins } from 'lucide-react';
+import { Trophy, Users, Target, ArrowRight, Share2, Swords, UserPlus, Gift, Check, X, Shield, History, TrendingUp, Flame, Zap, Layout, Sparkles, Loader2, Search, Star, Coins, Calendar, Eye } from 'lucide-react';
 import { User, UserStats, FriendRequest, Challenge } from '../../types';
 import { SocialChallenge } from '../../constants/socialChallenges';
 import UserAvatar from './UserAvatar';
@@ -85,7 +85,10 @@ export const SocialOverview = React.memo(({
   onSelectUserProfile
 }: SocialOverviewProps) => {
   const activeAndPendingChallenges = challenges.filter(c => c.status === 'pending' || c.status === 'active');
-  const completedChallenges = challenges.filter(c => c.status === 'completed').slice(0, 5);
+  const completedChallenges = challenges
+    .filter(c => c.status === 'completed')
+    .sort((a, b) => new Date(b.completed_at || b.created_at || 0).getTime() - new Date(a.completed_at || a.created_at || 0).getTime())
+    .slice(0, 8);
   const pendingRequests = requests.filter(r => r.status === 'pending');
 
   return (
@@ -436,35 +439,83 @@ export const SocialOverview = React.memo(({
             
             <div className="relative z-10">
               {completedChallenges.length > 0 ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
                   {completedChallenges.map(challenge => {
                     const isSender = String(challenge.sender_id) === String(user.id);
                     const opponent = isSender ? challenge.receiver : challenge.sender;
                     const myScore = isSender ? challenge.sender_score : challenge.receiver_score;
                     const oppScore = isSender ? challenge.receiver_score : challenge.sender_score;
                     const winStatus = (myScore || 0) > (oppScore || 0) ? 'won' : (myScore === oppScore ? 'draw' : 'lost');
+                    const duelDate = new Date(challenge.completed_at || challenge.created_at || Date.now()).toLocaleDateString(undefined, { 
+                      month: 'short', 
+                      day: 'numeric',
+                      year: 'numeric'
+                    });
+                    
                     return (
-                      <div key={challenge.id} className="p-4 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-between group/item hover:bg-white/10 transition-all">
-                        <div className="flex items-center gap-3">
-                          <UserAvatar user={opponent || {}} size="sm" />
-                          <div>
-                            <p className="text-xs font-bold text-main-text truncate max-w-[100px]">{opponent?.display_name || opponent?.username || 'Legend'}</p>
-                            <div className="flex items-center gap-1.5">
-                              <div className={cn(
-                                "w-1 h-1 rounded-full",
-                                winStatus === 'won' ? "bg-emerald-400" : winStatus === 'lost' ? "bg-red-400" : "bg-gold"
-                              )} />
-                              <p className={cn(
-                                "text-[8px] font-black uppercase tracking-widest",
-                                winStatus === 'won' ? 'text-emerald-400' : winStatus === 'lost' ? 'text-red-400' : 'text-gold'
-                              )}>
-                                {winStatus === 'won' ? 'Victory' : winStatus === 'lost' ? 'Defeat' : 'Draw'}
-                              </p>
-                            </div>
+                      <div 
+                        key={challenge.id} 
+                        onClick={() => onViewDuelResult?.(challenge)}
+                        className="p-5 bg-white/[0.02] border border-white/5 hover:border-gold/40 hover:bg-white/[0.06] rounded-[1.75rem] flex flex-col justify-between group/item transition-all duration-300 cursor-pointer shadow-md hover:shadow-lg hover:-translate-y-1 relative"
+                      >
+                        {/* Header: Date & Status Badge */}
+                        <div className="flex items-center justify-between mb-4">
+                          <div className="flex items-center gap-1.5 text-[10px] text-muted-text font-bold uppercase tracking-wider">
+                            <Calendar size={11} className="text-gold/80" />
+                            <span>{duelDate}</span>
+                          </div>
+                          
+                          <span className={cn(
+                            "px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-wider",
+                            winStatus === 'won' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 
+                            winStatus === 'lost' ? 'bg-red-500/10 text-red-400 border border-red-500/20' : 
+                            'bg-gold/10 text-gold border border-gold/20'
+                          )}>
+                            {winStatus === 'won' ? 'Victory' : winStatus === 'lost' ? 'Defeat' : 'Draw'}
+                          </span>
+                        </div>
+
+                        {/* Mid Row: Opponent Profile */}
+                        <div className="flex items-center gap-3 mb-4">
+                          <div className="rounded-full ring-2 ring-white/10 group-hover/item:ring-gold/30 transition-all duration-300 overflow-hidden shrink-0">
+                            <UserAvatar user={opponent || {}} size="sm" />
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-[8px] text-muted-text uppercase tracking-widest font-black block leading-none mb-1">Opponent</span>
+                            <p className="text-xs font-bold text-main-text truncate group-hover/item:text-gold transition-colors duration-300">
+                              {opponent?.display_name || opponent?.username || 'Legend'}
+                            </p>
                           </div>
                         </div>
-                        <div className="text-right">
-                          <p className="text-sm font-display font-black text-main-text">{myScore} - {oppScore}</p>
+
+                        {/* Visual Scores Column Stack - Perfect fit with 2 dedicated rows */}
+                        <div className="space-y-2 bg-navy-950/40 p-3 rounded-2xl border border-white/5">
+                          {/* Row 1: You */}
+                          <div className="flex items-center justify-between text-xs px-1">
+                            <span className="text-muted-text font-bold text-[10px] flex items-center gap-1.5">
+                              <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
+                              You
+                            </span>
+                            <span className="font-display font-black text-main-text text-xs">
+                              {myScore} pts
+                            </span>
+                          </div>
+                          {/* Row 2: Opponent */}
+                          <div className="flex items-center justify-between text-xs px-1">
+                            <span className="text-muted-text font-bold text-[10px] flex items-center gap-1.5 truncate max-w-[110px]">
+                              <span className="w-1.5 h-1.5 rounded-full bg-gold" />
+                              {opponent?.display_name || opponent?.username || 'Opponent'}
+                            </span>
+                            <span className="font-display font-black text-main-text text-xs">
+                              {oppScore} pts
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Bottom Hint: Interactive Hover State Indicator */}
+                        <div className="mt-4 pt-3 border-t border-white/5 flex items-center justify-center gap-1.5 text-[8px] font-black uppercase tracking-wider text-muted-text opacity-40 group-hover/item:opacity-100 transition-opacity duration-300">
+                          <Eye size={12} className="text-gold" />
+                          <span>View Transcript</span>
                         </div>
                       </div>
                     );

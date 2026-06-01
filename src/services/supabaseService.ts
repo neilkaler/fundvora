@@ -3478,12 +3478,39 @@ export const supabaseService = {
         if (!item) throw new Error("Item not found");
 
         // Check if already owned (by ID or by name for extra safety)
-        const { data: existing } = await supabase
-          .from('user_inventory')
-          .select('id')
-          .eq('user_id', user.id)
-          .or(`item_id.eq.${item_id},item_name.eq.${(item as any).name}`)
-          .maybeSingle();
+        let existing: any = null;
+        try {
+          const { data, error } = await supabase
+            .from('user_inventory')
+            .select('id')
+            .eq('user_id', user.id)
+            .or(`item_id.eq.${item_id},item_name.eq.${(item as any).name}`)
+            .maybeSingle();
+            
+          if (error && (error.message?.includes('item_name') || error.code === '42703')) {
+            const { data: fbData, error: fbError } = await supabase
+              .from('user_inventory')
+              .select('id')
+              .eq('user_id', user.id)
+              .eq('item_id', item_id)
+              .maybeSingle();
+            if (fbError) throw fbError;
+            existing = fbData;
+          } else {
+            if (error) throw error;
+            existing = data;
+          }
+        } catch (queryErr) {
+          console.warn('[Supabase] Ownership check failed, falling back to item_id check:', queryErr);
+          const { data, error } = await supabase
+            .from('user_inventory')
+            .select('id')
+            .eq('user_id', user.id)
+            .eq('item_id', item_id)
+            .maybeSingle();
+          if (error) throw error;
+          existing = data;
+        }
 
         if (existing) throw new Error("You already own this item");
 
@@ -3502,14 +3529,35 @@ export const supabaseService = {
         await supabaseService.userStats.incrementXP(-item.price);
 
         // Add to inventory with all fields to ensure persistence and easy joining
-        const { error: insertError } = await supabase
-          .from('user_inventory')
-          .insert([{ 
-            user_id: user.id, 
-            item_id: item.id, 
-            item_name: item.name, 
-            item_type: item.type 
-          }]);
+        let insertError: any = null;
+        try {
+          const { error } = await supabase
+            .from('user_inventory')
+            .insert([{ 
+              user_id: user.id, 
+              item_id: item.id, 
+              item_name: item.name, 
+              item_type: item.type 
+            }]);
+          insertError = error;
+        } catch (e) {
+          insertError = e;
+        }
+
+        if (insertError && (insertError.message?.includes('item_name') || insertError.message?.includes('item_type') || insertError.code === '42703')) {
+          console.warn('[Supabase] Retrying inventory insert without extra columns (item_name/item_type)...');
+          try {
+            const { error: retryError } = await supabase
+              .from('user_inventory')
+              .insert([{ 
+                user_id: user.id, 
+                item_id: item.id
+              }]);
+            insertError = retryError;
+          } catch (retryExc) {
+            insertError = retryExc;
+          }
+        }
 
         if (insertError) {
           // Rollback XP if inventory insert fails

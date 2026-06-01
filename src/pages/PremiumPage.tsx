@@ -89,11 +89,6 @@ export default function PremiumPage({ isPremium, onUpgrade }: PremiumPageProps) 
               <ComparisonRow title="Budget Builder & Savings Optimizer" free={true} premium={true} />
               <ComparisonRow title="Risk Meter Analysis" free={false} premium={true} />
               
-              <ComparisonSection title="Social" />
-              <ComparisonRow title="Friend Requests" free={true} premium={true} />
-              <ComparisonRow title="Daily Financial Duels" free="5 / day" premium="20 / day" />
-              <ComparisonRow title="Exclusive Wealth Architect Badge" free={false} premium={true} />
-              
               <ComparisonSection title="Customization" />
               <ComparisonRow title="Original, Dark, & Light Themes" free={false} premium={true} />
               <ComparisonRow title="Priority Support" free={false} premium={true} />

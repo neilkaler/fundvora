@@ -167,16 +167,16 @@ export default function Layout({ children, user, userStats, onLogout, isPremium 
       
       {/* Sidebar - Desktop */}
       <aside className="hidden md:flex flex-col w-64 glass border-r border-main-text/10 sticky top-0 h-screen z-20">
-        <div className="p-8 flex items-center space-x-3">
-          <div className="w-8 h-8 flex items-center justify-center overflow-hidden border border-gold/40 rounded-full p-0.5">
+        <div className="pl-5 pr-8 py-7 flex items-center space-x-4">
+          <div className="w-12 h-12 flex items-center justify-center overflow-hidden border border-gold/40 rounded-full p-1 bg-white/5 shadow-lg shadow-gold/5 shrink-0">
             <img 
               src={fundvoraLogo} 
               alt="Logo" 
-              className="w-full h-full object-contain"
+              className="w-full h-full object-contain scale-110 transition-transform duration-300 group-hover:scale-120"
               referrerPolicy="no-referrer"
             />
           </div>
-          <h1 className="text-2xl font-display font-bold text-gradient-gold">FUNDVORA</h1>
+          <h1 className="text-2xl font-display font-bold text-gradient-gold tracking-wide">FUNDVORA</h1>
         </div>
         
         <nav className="px-4 space-y-3 relative">

@@ -16,8 +16,8 @@ import {
   Sparkles,
   Globe as GlobeIcon,
   Mail,
-  Link2,
-  Camera,
+  Linkedin,
+  Instagram,
   LineChart,
   Target,
   Swords,
@@ -87,51 +87,33 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
     "We're committed to transparency, security, and innovation. Every tool we build is designed to give you the confidence to master your money and build a lasting legacy."
   ], []);
 
-  // Create transforms for each part's visibility and typing (6 parts)
-  // Evenly distributed non-overlapping ranges across the 0-1 scroll progress
-  // Part 0: Hook (0.00 - 0.08)
-  const part0Progress = useTransform(aboutScroll, [0, 0.04], [1, aboutParts[0].length]);
-  const part0Opacity = useTransform(aboutScroll, [0, 0.04, 0.06, 0.08], [1, 1, 0, 0]);
-  const part0Y = useTransform(aboutScroll, [0.06, 0.08], [0, -40]);
+  // Create transforms for each part's visibility (6 parts)
+  // Evenly distributed continuous ranges across the 0-1 scroll progress to ensure zero empty gaps
+  // Part 0: Hook (0.00 - 0.21)
+  // Visible initially, then fades/slides out smoothly after a longer duration.
+  const part0Opacity = useTransform(aboutScroll, [0, 0.18, 0.21, 1], [1, 1, 0, 0]);
+  const part0Y = useTransform(aboutScroll, [0, 0.18, 0.21, 1], [0, 0, -30, -30]);
 
-  // Part 1: ecosystem (0.10 - 0.26)
-  const part1Progress = useTransform(aboutScroll, [0.12, 0.20], [0, aboutParts[1].length]);
-  const part1Opacity = useTransform(aboutScroll, [0.10, 0.12, 0.23, 0.26], [0, 1, 1, 0]);
-  const part1Y = useTransform(aboutScroll, [0.10, 0.12, 0.23, 0.26], [40, 0, 0, -40]);
+  // Part 1: ecosystem (0.23 - 0.38)
+  const part1Opacity = useTransform(aboutScroll, [0, 0.23, 0.26, 0.35, 0.38, 1], [0, 0, 1, 1, 0, 0]);
+  const part1Y = useTransform(aboutScroll, [0, 0.23, 0.26, 0.35, 0.38, 1], [30, 30, 0, 0, -30, -30]);
 
-  // Part 2: AI & Social (0.28 - 0.44)
-  const part2Progress = useTransform(aboutScroll, [0.30, 0.38], [0, aboutParts[2].length]);
-  const part2Opacity = useTransform(aboutScroll, [0.28, 0.30, 0.41, 0.44], [0, 1, 1, 0]);
-  const part2Y = useTransform(aboutScroll, [0.28, 0.30, 0.41, 0.44], [40, 0, 0, -40]);
+  // Part 2: AI & Social (0.40 - 0.55)
+  const part2Opacity = useTransform(aboutScroll, [0, 0.40, 0.43, 0.52, 0.55, 1], [0, 0, 1, 1, 0, 0]);
+  const part2Y = useTransform(aboutScroll, [0, 0.40, 0.43, 0.52, 0.55, 1], [30, 30, 0, 0, -30, -30]);
 
-  // Part 3: Crew & Challenges (0.46 - 0.62)
-  const part3Progress = useTransform(aboutScroll, [0.48, 0.56], [0, aboutParts[3].length]);
-  const part3Opacity = useTransform(aboutScroll, [0.46, 0.48, 0.59, 0.62], [0, 1, 1, 0]);
-  const part3Y = useTransform(aboutScroll, [0.46, 0.48, 0.59, 0.62], [40, 0, 0, -40]);
+  // Part 3: Crew & Challenges (0.57 - 0.72)
+  const part3Opacity = useTransform(aboutScroll, [0, 0.57, 0.60, 0.69, 0.72, 1], [0, 0, 1, 1, 0, 0]);
+  const part3Y = useTransform(aboutScroll, [0, 0.57, 0.60, 0.69, 0.72, 1], [30, 30, 0, 0, -30, -30]);
 
-  // Part 4: Managing Money (0.64 - 0.80)
-  const part4Progress = useTransform(aboutScroll, [0.66, 0.74], [0, aboutParts[4].length]);
-  const part4Opacity = useTransform(aboutScroll, [0.64, 0.66, 0.77, 0.80], [0, 1, 1, 0]);
-  const part4Y = useTransform(aboutScroll, [0.64, 0.66, 0.77, 0.80], [40, 0, 0, -40]);
+  // Part 4: Managing Money (0.74 - 0.87)
+  const part4Opacity = useTransform(aboutScroll, [0, 0.74, 0.77, 0.84, 0.87, 1], [0, 0, 1, 1, 0, 0]);
+  const part4Y = useTransform(aboutScroll, [0, 0.74, 0.77, 0.84, 0.87, 1], [30, 30, 0, 0, -30, -30]);
 
-  // Part 5: Legacy (0.82 - 1.00)
-  const part5Progress = useTransform(aboutScroll, [0.84, 0.92], [0, aboutParts[5].length]);
-  const part5Opacity = useTransform(aboutScroll, [0.82, 0.84, 0.98, 1.00], [0, 1, 1, 1]);
-  const part5Y = useTransform(aboutScroll, [0.82, 0.84], [40, 0]);
-
-  const [text0, setText0] = useState("");
-  const [text1, setText1] = useState("");
-  const [text2, setText2] = useState("");
-  const [text3, setText3] = useState("");
-  const [text4, setText4] = useState("");
-  const [text5, setText5] = useState("");
-
-  useMotionValueEvent(part0Progress, "change", (latest) => setText0(aboutParts[0].slice(0, Math.max(0, Math.floor(latest)))));
-  useMotionValueEvent(part1Progress, "change", (latest) => setText1(aboutParts[1].slice(0, Math.max(0, Math.floor(latest)))));
-  useMotionValueEvent(part2Progress, "change", (latest) => setText2(aboutParts[2].slice(0, Math.max(0, Math.floor(latest)))));
-  useMotionValueEvent(part3Progress, "change", (latest) => setText3(aboutParts[3].slice(0, Math.max(0, Math.floor(latest)))));
-  useMotionValueEvent(part4Progress, "change", (latest) => setText4(aboutParts[4].slice(0, Math.max(0, Math.floor(latest)))));
-  useMotionValueEvent(part5Progress, "change", (latest) => setText5(aboutParts[5].slice(0, Math.max(0, Math.floor(latest)))));
+  // Part 5: Legacy (0.89 - 0.98)
+  // Ensure it fades out completely before progress >= 0.98 to avoid footer overlap!
+  const part5Opacity = useTransform(aboutScroll, [0, 0.89, 0.92, 0.96, 0.98, 1], [0, 0, 1, 1, 0, 0]);
+  const part5Y = useTransform(aboutScroll, [0, 0.89, 0.92, 0.96, 0.98, 1], [30, 30, 0, 0, -30, -30]);
 
   const progressBarScale = useTransform(aboutScroll, [0, 0.98], [0, 1]);
 
@@ -408,9 +390,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
                 "Breakdown (Spending & Income)",
                 "AI Spender Personality",
                 "Affordability & Habit Analyzers",
-                "Budget Builder & Savings Optimizer",
-                "Friend Requests",
-                "5 Daily Financial Duels"
+                "Budget Builder & Savings Optimizer"
               ].map((feature, i) => (
                 <div key={i} className="flex items-start space-x-3">
                   <CheckCircle2 className="text-emerald-400 mt-0.5 shrink-0" size={18} />
@@ -466,8 +446,6 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
                 "Predictive Spending Trends",
                 "AI Financial Coach",
                 "Risk Meter Analysis",
-                "20 Daily Financial Duels",
-                "Exclusive Wealth Architect Badge",
                 "Original, Dark, & Light Themes",
                 "Priority Support"
               ].map((feature, i) => (
@@ -598,7 +576,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
               style={{ opacity: useTransform(aboutScroll, [0, 0.05], [1, 0]) }}
               className="absolute top-10 left-1/2 -translate-x-1/2 flex flex-col items-center space-y-2"
             >
-              <span className="text-gold/50 text-xs font-bold uppercase tracking-[0.2em]">Scroll to begin story</span>
+              <span className="text-gold/50 text-xs font-bold uppercase tracking-[0.2em]">Scroll to begin</span>
               <motion.div 
                 animate={{ y: [0, 10, 0] }}
                 transition={{ duration: 2, repeat: Infinity }}
@@ -616,8 +594,8 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
                 style={{ opacity: part0Opacity, y: part0Y }}
                 className="absolute inset-0 flex items-center justify-center pointer-events-none"
               >
-                <h2 className="text-4xl md:text-7xl font-display font-extrabold text-main-text leading-tight w-full max-w-4xl">
-                  The Future of <span className="text-gold">{text0}</span>
+                <h2 className="text-4xl md:text-7xl font-display font-extrabold text-white leading-tight w-full max-w-4xl">
+                  Financial Growth, <span className="text-gold">Reimagined</span>
                 </h2>
               </motion.div>
 
@@ -627,7 +605,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
                 className="absolute inset-0 flex items-center justify-center pointer-events-none"
               >
                 <p className="text-2xl md:text-4xl text-main-text font-medium leading-relaxed max-w-3xl px-4 w-full">
-                  <span>{text1}</span>
+                  <span>{aboutParts[1]}</span>
                 </p>
               </motion.div>
 
@@ -636,7 +614,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
                 className="absolute inset-0 flex items-center justify-center pointer-events-none"
               >
                 <p className="text-2xl md:text-4xl text-main-text font-medium leading-relaxed max-w-3xl px-4 w-full">
-                  <span>{text2}</span>
+                  <span>{aboutParts[2]}</span>
                 </p>
               </motion.div>
 
@@ -645,7 +623,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
                 className="absolute inset-0 flex items-center justify-center pointer-events-none"
               >
                 <p className="text-2xl md:text-4xl text-main-text font-medium leading-relaxed max-w-3xl px-4 w-full">
-                  <span>{text3}</span>
+                  <span>{aboutParts[3]}</span>
                 </p>
               </motion.div>
 
@@ -654,7 +632,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
                 className="absolute inset-0 flex items-center justify-center pointer-events-none"
               >
                 <p className="text-2xl md:text-4xl text-main-text font-medium leading-relaxed max-w-3xl px-4 w-full">
-                  <span>{text4}</span>
+                  <span>{aboutParts[4]}</span>
                 </p>
               </motion.div>
 
@@ -663,7 +641,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
                 className="absolute inset-0 flex items-center justify-center pointer-events-none"
               >
                 <p className="text-2xl md:text-4xl text-main-text font-medium leading-relaxed max-w-3xl px-4 w-full">
-                  <span>{text5}</span>
+                  <span>{aboutParts[5]}</span>
                 </p>
               </motion.div>
             </div>
@@ -712,7 +690,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
               className="w-10 h-10 rounded-xl bg-main-text/5 flex items-center justify-center text-muted-text hover:text-gold hover:bg-gold/10 transition-all"
               title="LinkedIn"
             >
-              <Link2 size={18} />
+              <Linkedin size={18} />
             </a>
             <a 
               href="https://instagram.com/tryfundvora" 
@@ -721,7 +699,7 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
               className="w-10 h-10 rounded-xl bg-main-text/5 flex items-center justify-center text-muted-text hover:text-gold hover:bg-gold/10 transition-all"
               title="Instagram"
             >
-              <Camera size={18} />
+              <Instagram size={18} />
             </a>
             <button 
               onClick={() => setShowContactModal(true)}

@@ -120,19 +120,30 @@ async function seedShopItems() {
     const oldNames = ['Lion (Starter)', 'Wise Owl', 'Wealthy Whale', 'Golden Eagle', 'Dog', 'XP Boost'];
     await supabase.from("shop_items").delete().in("name", oldNames);
 
-    // Shop items to seed
-    const items = SHOP_ITEMS;
-    
-    // Manually match items by name to avoid needing a UNIQUE constraint on 'name'
-    const { data: existing } = await supabase.from('shop_items').select('id, name');
-    const existingMap = new Map<string, number>();
+    // Fetch existing shop items to compare
+    const { data: existing, error: selectError } = await supabase
+      .from('shop_items')
+      .select('id, name, price, image_url, type, description, min_xp_required');
+
+    if (selectError) {
+      if (selectError.code === '42501') {
+        console.warn("Startup Seed: RLS prevents reading shop items.");
+        return;
+      }
+      throw selectError;
+    }
+
+    const existingMap = new Map<string, any>();
     const duplicatesToDelete: number[] = [];
-    
+    const uniqueMap = new Map<string, number>();
+
     (existing || []).forEach((item: any) => {
-      if (existingMap.has(item.name)) {
+      const lowerName = item.name.trim().toLowerCase();
+      if (uniqueMap.has(lowerName)) {
         duplicatesToDelete.push(item.id);
       } else {
-        existingMap.set(item.name, item.id);
+        uniqueMap.set(lowerName, item.id);
+        existingMap.set(lowerName, item);
       }
     });
 
@@ -141,23 +152,43 @@ async function seedShopItems() {
       await supabase.from('shop_items').delete().in('id', duplicatesToDelete);
     }
 
-    // Prepare items for upsert: match existing IDs by name
-    const itemsToUpsert = items.map(item => {
-      const existingId = existingMap.get(item.name);
-      if (existingId) {
-        return { ...item, id: existingId };
+    const toInsert: any[] = [];
+    const toUpdate: any[] = [];
+
+    for (const item of SHOP_ITEMS) {
+      const lowerName = item.name.trim().toLowerCase();
+      const dbItem = existingMap.get(lowerName);
+
+      if (!dbItem) {
+        toInsert.push(item);
+      } else {
+        const dbMinXp = dbItem.min_xp_required ?? 0;
+        const itemMinXp = item.min_xp_required ?? 0;
+
+        const hasChanged = 
+          dbItem.price !== item.price ||
+          dbItem.image_url !== item.image_url ||
+          dbItem.type !== item.type ||
+          dbItem.description !== item.description ||
+          dbMinXp !== itemMinXp;
+
+        if (hasChanged) {
+          toUpdate.push({
+            id: dbItem.id,
+            name: dbItem.name,
+            price: item.price,
+            image_url: item.image_url,
+            type: item.type,
+            description: item.description,
+            min_xp_required: itemMinXp
+          });
+        }
       }
-      return item;
-    });
+    }
 
-    // Split into updates (existing) and inserts (new)
-    const toUpdate = itemsToUpsert.filter(i => (i as any).id);
-    const toInsert = itemsToUpsert.filter(i => !(i as any).id);
-
-    // Prepare items for upsert with retry
     let upsertError: any;
     if (toUpdate.length > 0) {
-      console.log(`Startup Seed: Updating ${toUpdate.length} existing items...`);
+      console.log(`Startup Seed: Updating ${toUpdate.length} out of date shop items...`);
       for (let i = 0; i < 5; i++) {
         const { error } = await supabase.from("shop_items").upsert(toUpdate, { onConflict: 'id' });
         upsertError = error;
@@ -166,6 +197,8 @@ async function seedShopItems() {
         console.warn(`Startup Seed: Update failed (attempt ${i+1}), retrying...`, error.message);
         await new Promise(resolve => setTimeout(resolve, 2000));
       }
+    } else {
+      console.log("Startup Seed: All existing shop items are up to date.");
     }
 
     if (toInsert.length > 0 && (!upsertError || upsertError.code !== '42501')) {
@@ -175,7 +208,7 @@ async function seedShopItems() {
          console.error("Startup Seed: Insert failed:", insertError.message);
       }
     }
-    
+
     if (upsertError) {
       if (upsertError.code === '42501') {
         console.warn("Startup Seed: RLS prevents automatic shop seeding. Add SUPABASE_SERVICE_ROLE_KEY to your secrets to enable this.");
@@ -183,7 +216,6 @@ async function seedShopItems() {
       }
       throw upsertError;
     }
-    console.log("Shop items synced.");
   } catch (err: any) {
     if (err.code === '42501') {
       // Ignore RLS errors

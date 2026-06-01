@@ -1686,6 +1686,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
         
         duelResult={duelResult}
         onCloseDuelResult={() => setDuelResult(null)}
+        onDownloadResult={exportDuelTranscript}
 
         activeQuiz={activeQuiz}
         onCloseQuiz={() => setActiveQuiz(null)}

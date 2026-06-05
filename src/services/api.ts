@@ -14,9 +14,9 @@ export const handleApiError = (error: any) => {
 
 const API_BASE = "/api";
 
-export const isSupabaseConfigured = !!import.meta.env?.VITE_SUPABASE_URL && 
-                           !!import.meta.env?.VITE_SUPABASE_ANON_KEY &&
-                           import.meta.env?.VITE_SUPABASE_URL.startsWith('http');
+// Enforce using the Express backend /api endpoints on the client to avoid CORS, ad-blocker,
+// and sandboxed iframe issues (Failed to fetch) when calling Supabase directly from the browser.
+export const isSupabaseConfigured = false;
 
 const getHeaders = (isPost = false) => {
   const token = localStorage.getItem("fundvora_token");

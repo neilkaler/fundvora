@@ -81,9 +81,9 @@ export default function App() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const lastFetchedRef = useRef<number>(0);
 
-  const isSupabaseConfigured = !!import.meta.env?.VITE_SUPABASE_URL && 
-                                 !!import.meta.env?.VITE_SUPABASE_ANON_KEY &&
-                                 import.meta.env?.VITE_SUPABASE_URL.startsWith('http');
+  // Enforce using the Express backend /api endpoints on the client to avoid CORS,
+  // ad-blocker, and iframe sandbox issues (Failed to fetch) when calling Supabase directly.
+  const isSupabaseConfigured = false;
 
   const fetchData = useCallback(async (retryCount = 0, force = false) => {
     if (isDeleting) return;

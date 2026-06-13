@@ -16,7 +16,25 @@ const API_BASE = "/api";
 
 // Enforce using the Express backend /api endpoints on the client to avoid CORS, ad-blocker,
 // and sandboxed iframe issues (Failed to fetch) when calling Supabase directly from the browser.
-export const isSupabaseConfigured = false;
+// However, allow client-side direct Supabase communication when hosted on static hosting services
+// like Vercel (where there's no Express backend) and the keys are supplied.
+export const isSupabaseConfigured = (() => {
+  const hasKeys = !!import.meta.env?.VITE_SUPABASE_URL && 
+                  !!import.meta.env?.VITE_SUPABASE_ANON_KEY &&
+                  import.meta.env?.VITE_SUPABASE_URL.startsWith('http');
+  
+  if (!hasKeys) return false;
+  
+  // If we are in the Google AI Studio container sandbox/preview (run.app or similar),
+  // we route through /api to avoid sandbox/CORS/adblock blocks on direct Supabase connections.
+  // Otherwise, we connect directly to Supabase.
+  const isAistudioPreview = typeof window !== 'undefined' && (
+    window.location.hostname.includes('.run.app') ||
+    window.location.hostname.includes('aistudio.google')
+  );
+  
+  return !isAistudioPreview;
+})();
 
 const getHeaders = (isPost = false) => {
   const token = localStorage.getItem("fundvora_token");

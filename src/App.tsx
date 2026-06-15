@@ -209,6 +209,24 @@ export default function App() {
         setIsFetching(false);
         setLoading(false);
         setHasAttemptedFetch(true);
+      } else {
+        // Complete sync/fetch failure - resolve loading anyway so the user doesn't get stuck on a blank screen
+        console.warn('All synchronizations/fetches failed. Resolving loading gracefully.');
+        setIsFetching(false);
+        setLoading(false);
+        setHasAttemptedFetch(true);
+        
+        // Setup a temporary connection error notice
+        const authMeResult = results[3];
+        const reason = authMeResult && authMeResult.status === 'rejected' 
+          ? ((authMeResult.reason as Error)?.message || String(authMeResult.reason)) 
+          : "Network connection offline";
+        
+        if (reason.toLowerCase().includes('database connection not configured') || reason.toLowerCase().includes('supabase is not configured')) {
+          setFetchError("Database configuration is missing. Please check your system settings or credentials.");
+        } else {
+          setFetchError("Synchronization is offline. You are browsing a cached offline session.");
+        }
       }
 
       // If some failed, log them for debugging but don't necessarily break the UI
@@ -422,7 +440,10 @@ export default function App() {
           const msg = (err as Error).message;
           console.log('Supabase session check failed:', msg);
           
-          if (msg.includes('Lock broken')) return;
+          if (msg.includes('Lock broken')) {
+            if (isMounted) setLoading(false);
+            return;
+          }
 
           // Only logout if it's a definitive auth error
           const isNetworkError = msg.includes('fetch') || msg.includes('network');

@@ -582,7 +582,7 @@ export const CrewHubView = React.memo(({
         <div className="space-y-8">
           {/* Browse Crews Hero */}
           <div className="relative p-12 rounded-[3rem] bg-gradient-to-br from-purple-600/20 via-blue-600/20 to-navy-900 border border-purple-500/30 text-center overflow-hidden">
-            <div className="absolute top-0 left-0 w-full h-full bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] opacity-10" />
+            <div className="absolute top-0 left-0 w-full h-full bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] opacity-10 pointer-events-none z-0" />
             <Shield className="mx-auto text-purple-400 mb-6 drop-shadow-[0_0_15px_rgba(168,85,247,0.5)]" size={64} />
             <h3 className="text-4xl font-display font-bold text-main-text mb-4">Find Your Squad</h3>
             <p className="text-muted-text text-lg max-w-xl mx-auto mb-8">

@@ -81,27 +81,9 @@ export default function App() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const lastFetchedRef = useRef<number>(0);
 
-    // Enforce using the Express backend /api endpoints on the client to avoid CORS,
-  // ad-blocker, and iframe sandbox issues (Failed to fetch) when calling Supabase directly.
-  // However, allow client-side direct Supabase communication when hosted on static hosting services
-  // like Vercel (where there's no Express backend) and the keys are supplied.
-  const isSupabaseConfigured = (() => {
-    const hasKeys = !!import.meta.env?.VITE_SUPABASE_URL && 
-                    !!import.meta.env?.VITE_SUPABASE_ANON_KEY &&
-                    import.meta.env?.VITE_SUPABASE_URL.startsWith('http');
-    
-    if (!hasKeys) return false;
-    
-    // If we are in the Google AI Studio container sandbox/preview (run.app or similar),
-    // we route through /api to avoid sandbox/CORS/adblock blocks on direct Supabase connections.
-    // Otherwise, we connect directly to Supabase.
-    const isAistudioPreview = typeof window !== 'undefined' && (
-      window.location.hostname.includes('.run.app') ||
-      window.location.hostname.includes('aistudio.google')
-    );
-    
-    return !isAistudioPreview;
-  })();
+  const isSupabaseConfigured = !!import.meta.env?.VITE_SUPABASE_URL && 
+                                 !!import.meta.env?.VITE_SUPABASE_ANON_KEY &&
+                                 import.meta.env?.VITE_SUPABASE_URL.startsWith('http');
 
   const fetchData = useCallback(async (retryCount = 0, force = false) => {
     if (isDeleting) return;
@@ -209,24 +191,6 @@ export default function App() {
         setIsFetching(false);
         setLoading(false);
         setHasAttemptedFetch(true);
-      } else {
-        // Complete sync/fetch failure - resolve loading anyway so the user doesn't get stuck on a blank screen
-        console.warn('All synchronizations/fetches failed. Resolving loading gracefully.');
-        setIsFetching(false);
-        setLoading(false);
-        setHasAttemptedFetch(true);
-        
-        // Setup a temporary connection error notice
-        const authMeResult = results[3];
-        const reason = authMeResult && authMeResult.status === 'rejected' 
-          ? ((authMeResult.reason as Error)?.message || String(authMeResult.reason)) 
-          : "Network connection offline";
-        
-        if (reason.toLowerCase().includes('database connection not configured') || reason.toLowerCase().includes('supabase is not configured')) {
-          setFetchError("Database configuration is missing. Please check your system settings or credentials.");
-        } else {
-          setFetchError("Synchronization is offline. You are browsing a cached offline session.");
-        }
       }
 
       // If some failed, log them for debugging but don't necessarily break the UI
@@ -440,10 +404,7 @@ export default function App() {
           const msg = (err as Error).message;
           console.log('Supabase session check failed:', msg);
           
-          if (msg.includes('Lock broken')) {
-            if (isMounted) setLoading(false);
-            return;
-          }
+          if (msg.includes('Lock broken')) return;
 
           // Only logout if it's a definitive auth error
           const isNetworkError = msg.includes('fetch') || msg.includes('network');

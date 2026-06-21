@@ -603,7 +603,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   const [userInventory, setUserInventory] = useState<any[]>([]);
   const [leaderboardData, setLeaderboardData] = useState<any[]>([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(false);
-  const [currentView, setCurrentView] = useState<'overview' | 'crews' | 'crew_hub' | 'leaderboard'>('overview');
+  const [currentView, setCurrentView] = useState<'overview' | 'crew_hub' | 'leaderboard'>('overview');
 
   const [activeCrewTab, setActiveCrewTab] = useState<'chat' | 'members'>('members');
   const [joinLoading, setJoinLoading] = useState(false);
@@ -729,7 +729,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
   useEffect(() => {
     // Fetch all crews for browsing
     // We removed the search query length restriction to allow browsing all crews initially
-    if ((currentView === 'crew_hub' || currentView === 'crews') && !loadingCrews && !hasFetchedCrews) {
+    if (currentView === 'crew_hub' && !loadingCrews && !hasFetchedCrews) {
       const fetchCrews = async () => {
         setLoadingCrews(true);
         try {

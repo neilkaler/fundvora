@@ -15,8 +15,6 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
   const [isLogin, setIsLogin] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [step, setStep] = useState<'auth' | 'verify'>('auth');
-  const [otp, setOtp] = useState('');
   const [showReferralInput, setShowReferralInput] = useState(false);
   const [formData, setFormData] = useState({
     email: '',
@@ -192,7 +190,23 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
         : await api.auth.signup(formData);
       
       if (!isLogin && !res.token) {
-        setStep('verify');
+        // Try auto-login since we are not doing 6-digit verification
+        try {
+          const loginRes = await api.auth.login({ email: formData.email, password: formData.password });
+          if (loginRes.token) {
+            if (formData.currency) {
+              localStorage.setItem('fundvora_currency', formData.currency);
+            }
+            onAuthSuccess(loginRes.user, loginRes.token);
+            return;
+          }
+        } catch (loginErr: any) {
+          console.error("Auto-login failed after signup:", loginErr);
+        }
+
+        setError("Account created! Please log in with your credentials to start.");
+        setIsLogin(true);
+        setSignUpStep(0);
         return;
       }
 
@@ -202,116 +216,11 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
       onAuthSuccess(res.user, res.token);
     } catch (err: any) {
       let msg = err.message || 'Authentication failed';
-      if (isLogin && (msg.toLowerCase().includes('confirm') || msg.toLowerCase().includes('not confirmed'))) {
-        setStep('verify');
-        setError('Please enter the 6-digit code sent to your email.');
-        setLoading(false);
-        return;
-      }
       setError(msg);
     } finally {
       setLoading(false);
     }
   };
-
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (otp.length !== 6) {
-      setError('Please enter a valid 6-digit code.');
-      return;
-    }
-    setLoading(true);
-    setError('');
-    try {
-      const res = await api.auth.verifyOtp(formData.email, otp, isLogin ? 'login' : 'signup');
-      onAuthSuccess(res.user, res.token);
-    } catch (err: any) {
-      setError(err.message || 'Verification failed. Please check the code and try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (step === 'verify') {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-6">
-        <motion.div 
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="w-full max-w-md glass rounded-3xl p-8 md:p-10 relative"
-        >
-          <button 
-            onClick={() => setStep('auth')}
-            className="absolute top-8 left-8 text-muted-text hover:text-main-text transition-colors"
-          >
-            <ArrowLeft size={20} />
-          </button>
-          
-          <div className="text-center mb-10">
-            <div className="w-16 h-16 bg-gold/10 rounded-2xl flex items-center justify-center mx-auto mb-6 text-gold">
-              <Mail size={32} />
-            </div>
-            <h2 className="text-2xl font-display font-bold text-main-text mb-2">Verify your email</h2>
-            <p className="text-muted-text text-sm">
-              We've sent a 6-digit verification code to <br/>
-              <span className="text-main-text font-medium">{formData.email}</span>
-            </p>
-          </div>
-
-          <form onSubmit={handleVerifyOtp} className="space-y-6">
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-main-text/80 ml-1">Verification Code</label>
-              <input
-                type="text"
-                maxLength={6}
-                required
-                className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 text-center text-2xl font-bold tracking-[0.5em] focus:outline-none focus:border-gold/50 transition-all text-main-text"
-                placeholder="000000"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-              />
-            </div>
-
-            {error && (
-              <motion.p 
-                initial={{ opacity: 0, y: -10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="text-red-400 text-sm text-center"
-              >
-                {error}
-              </motion.p>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading || otp.length !== 6}
-              className="w-full bg-gradient-to-r from-gold to-orange-accent text-navy-900 font-bold py-4 rounded-2xl flex items-center justify-center space-x-2 hover:opacity-90 transition-all disabled:opacity-50"
-            >
-              {loading ? (
-                <Loader2 className="animate-spin" size={20} />
-              ) : (
-                <>
-                  <Lock size={20} />
-                  <span>Verify Code</span>
-                </>
-              )}
-            </button>
-          </form>
-
-          <div className="mt-8 text-center">
-            <p className="text-muted-text text-sm mb-2">Didn't receive the code?</p>
-            <button
-              onClick={handleSubmit}
-              disabled={loading}
-              className="text-gold hover:underline text-sm font-medium"
-            >
-              Resend Code
-            </button>
-          </div>
-        </motion.div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen flex items-center justify-center p-6">

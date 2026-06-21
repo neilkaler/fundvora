@@ -30,7 +30,7 @@ interface SocialOverviewProps {
   onRespondToRequest: (id: string | number, status: 'accepted' | 'rejected') => void;
   onStartDuel: (id: string | number) => void;
   onCancelChallenge: (id: string | number) => void;
-  onSwitchView: (view: 'overview' | 'crews' | 'crew_hub' | 'leaderboard') => void;
+  onSwitchView: (view: 'overview' | 'crew_hub' | 'leaderboard') => void;
   onViewDuelResult?: (challenge: Challenge) => void;
   actionLoading: Record<string, boolean>;
   
@@ -183,7 +183,7 @@ export const SocialOverview = React.memo(({
         ) : (
           <motion.div 
             whileHover={{ scale: 1.01 }}
-            onClick={() => onSwitchView('crews')}
+            onClick={() => onSwitchView('crew_hub')}
             className="glass rounded-[2.5rem] p-12 border border-white/10 relative overflow-hidden flex flex-col items-center text-center shadow-2xl cursor-pointer group"
           >
             <div className="absolute inset-0 bg-blue-500/5 opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -192,7 +192,10 @@ export const SocialOverview = React.memo(({
             </div>
             <h2 className="text-2xl font-display font-bold text-main-text mb-4">No Crew Yet?</h2>
             <p className="text-sm text-muted-text max-w-xs mx-auto mb-8 font-medium">Join forces with other saves to climb the ranks together!</p>
-            <span className="text-xs font-black text-gold uppercase tracking-[0.2em] group-hover:underline">Browse Crews</span>
+            <div className="flex items-center gap-1.5 text-xs font-black text-gold uppercase tracking-[0.2em] group-hover:underline">
+              <span>Browse & Create Crews</span>
+              <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
+            </div>
           </motion.div>
         )}
       </section>

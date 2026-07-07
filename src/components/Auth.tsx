@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 const fundvoraLogo = 'https://humdpngflnkhmcnbhtvg.supabase.co/storage/v1/object/public/public-assets/fundvora.png';
 import { api } from '../services/api';
-import { LogIn, UserPlus, Mail, Lock, User as UserIcon, Loader2, ArrowLeft, Check, X, AlertCircle, Sparkles } from 'lucide-react';
+import { LogIn, UserPlus, Mail, Lock, User as UserIcon, Loader2, ArrowLeft, Check, X, AlertCircle, Sparkles, Eye, EyeOff } from 'lucide-react';
 import PasswordStrengthMeter from './Auth/PasswordStrengthMeter';
 import { cn } from '../lib/utils';
 
@@ -24,6 +24,11 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
     currency: '$',
     referral_code: ''
   });
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
 
   const [checkingEmail, setCheckingEmail] = useState(false);
   const [emailAvailable, setEmailAvailable] = useState<boolean | null>(null);
@@ -115,6 +120,14 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
       const password = formData.password;
       if (password.length < 8 || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
         setError('Password must be at least 8 characters and include a number and a symbol');
+        return;
+      }
+      if (!confirmPassword) {
+        setError('Please retype your password to confirm');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match');
         return;
       }
     }
@@ -276,13 +289,20 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
               <div className="relative">
                 <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={18} />
                 <input
-                  type="password"
+                  type={showLoginPassword ? "text" : "password"}
                   required
-                  className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                  className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-12 focus:outline-none focus:border-gold/50 transition-all text-main-text"
                   placeholder="••••••••"
                   value={formData.password}
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowLoginPassword(!showLoginPassword)}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-text hover:text-main-text transition-colors cursor-pointer"
+                >
+                  {showLoginPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
               </div>
             </div>
 
@@ -345,6 +365,59 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
                       <ArrowLeft className="-rotate-90" size={18} />
                     </div>
                   </div>
+                ) : signUpStep === 1 ? (
+                  <div className="space-y-4">
+                    {/* Password Input with Eye Toggle */}
+                    <div className="space-y-1">
+                      <span className="text-xs font-semibold text-muted-text ml-1">Password</span>
+                      <div className="relative">
+                        <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={18} />
+                        <input
+                          type={showPassword ? "text" : "password"}
+                          required
+                          className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-12 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                          placeholder="••••••••"
+                          value={formData.password}
+                          onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                          onKeyDown={(e) => e.key === 'Enter' && handleNextStep()}
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-text hover:text-main-text transition-colors cursor-pointer"
+                        >
+                          {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Confirm Password Input with Eye Toggle */}
+                    <div className="space-y-1">
+                      <span className="text-xs font-semibold text-muted-text ml-1">Confirm Password</span>
+                      <div className="relative">
+                        <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-text" size={18} />
+                        <input
+                          type={showConfirmPassword ? "text" : "password"}
+                          required
+                          className="w-full bg-main-text/5 border border-main-text/10 rounded-2xl py-4 pl-12 pr-12 focus:outline-none focus:border-gold/50 transition-all text-main-text"
+                          placeholder="Retype password"
+                          value={confirmPassword}
+                          onChange={(e) => setConfirmPassword(e.target.value)}
+                          onKeyDown={(e) => e.key === 'Enter' && handleNextStep()}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                          className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-text hover:text-main-text transition-colors cursor-pointer"
+                        >
+                          {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <PasswordStrengthMeter password={formData.password} />
+                  </div>
                 ) : (
                   <div className="space-y-4">
                     <div className="relative">
@@ -401,9 +474,6 @@ export default function Auth({ onAuthSuccess, onBack }: AuthProps) {
                         )}
                       </div>
                     </div>
-                    {signUpStep === 1 && (
-                      <PasswordStrengthMeter password={formData.password} />
-                    )}
                     {signUpStep === 0 && emailAvailable === false && (
                       <p className="text-[10px] text-red-400 font-bold flex items-center gap-1 ml-1">
                         <AlertCircle size={10} />

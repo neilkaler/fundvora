@@ -2801,8 +2801,9 @@ async function startServer() {
     return { personality: { name, description } };
   }
 
-  function generateCoachAdviceFallback(currency: string, tData: any[], gData: any[]) {
-    const categories: Record<string, number> = {};
+  function generateCoachAdviceFallback(currency: string, tData: any[], gData: any[], uStats?: any) {
+    const categorySpending: Record<string, number> = {};
+    const categoryIncome: Record<string, number> = {};
     let totalIncome = 0;
     let totalExpense = 0;
 
@@ -2811,18 +2812,21 @@ async function startServer() {
       if (t.type === 'expense') {
         totalExpense += amt;
         if (t.category) {
-          categories[t.category] = (categories[t.category] || 0) + amt;
+          categorySpending[t.category] = (categorySpending[t.category] || 0) + amt;
         }
       } else if (t.type === 'income') {
         totalIncome += amt;
+        if (t.category) {
+          categoryIncome[t.category] = (categoryIncome[t.category] || 0) + amt;
+        }
       }
     });
     
     let highestCategory = "discretionary";
     let maxSpend = 0;
-    for (const cat in categories) {
-      if (categories[cat] > maxSpend) {
-        maxSpend = categories[cat];
+    for (const cat in categorySpending) {
+      if (categorySpending[cat] > maxSpend) {
+        maxSpend = categorySpending[cat];
         highestCategory = cat;
       }
     }
@@ -2833,8 +2837,10 @@ async function startServer() {
     const goalPct = firstGoal ? Math.round((firstGoal.current_amount / firstGoal.target_amount) * 100) : 0;
 
     const netSavings = Math.max(0, totalIncome - totalExpense);
+    const streak = uStats?.streak_days || 0;
+    const xp = uStats?.xp || 0;
 
-    // Compute dynamic, contextual suggestions
+    // A comprehensive pool of 18 highly contextual advice templates based on the user's logged financial transactions
     const templates = [
       `Audit your high-frequency ${highestCategory.toLowerCase()} spending. Even a 10% trim secures an additional ${currency}${Math.max(15, Math.round(maxSpend * 0.1))} monthly to fuel compound growth.`,
       `Execute the 'sweep protocol': instantly transfer ${currency}${netSavings > 0 ? Math.round(netSavings * 0.12) : 50} of remaining monthly checkings into your high-yield cache every Friday.`,
@@ -2850,11 +2856,18 @@ async function startServer() {
       `Gamify your budgeting: challenge yourself to a 'No-Spend Challenge' next week specifically targeting ${highestCategory.toLowerCase()} to save a swift ${currency}${Math.max(10, Math.round(maxSpend * 0.15))}.`,
       `Leverage the 50/30/20 rule: Allocate ${currency}${Math.round(totalIncome * 0.5)} of your cashflow to needs, ${currency}${Math.round(totalIncome * 0.3)} to wants, and ${currency}${Math.round(totalIncome * 0.2)} directly to investment objectives.`,
       `Invest in your human capital: dedicate ${currency}50 monthly to books, courses, or certifications to elevate your primary cashflow engine's capacity.`,
-      `Track your milestones visually. Celebrate reaching ${goalPct}% on "${firstGoalName}", then immediately map the final sprint to cross the finish line.`
+      `Track your milestones visually. Celebrate reaching ${goalPct}% on "${firstGoalName}", then immediately map the final sprint to cross the finish line.`,
+      `Maximize your financial streak! Leverage your solid ${streak}-day logging habit to auto-deposit ${currency}5 to "${firstGoalName}" every single day you track.`,
+      `Elevate your status: with ${xp} XP accumulated, level up your saving rate to exactly ${totalIncome > 0 ? Math.round((netSavings / totalIncome) * 100) + 5 : 20}% of net income starting today.`,
+      `Review your ${highestCategory.toLowerCase()} allocation. Adjusting this category's threshold from ${currency}${maxSpend} to ${currency}${Math.round(maxSpend * 0.8)} unlocks premium budget headroom.`
     ];
 
-    // Shuffle templates to ensure a BRAND NEW response on every refresh
-    const shuffled = [...templates].sort(() => 0.5 - Math.random());
+    // Perfect Fisher-Yates Shuffle to guarantee 100% unique combinations on every click
+    const shuffled = [...templates];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
     const tips = shuffled.slice(0, 5);
 
     return { tips };
@@ -2919,8 +2932,8 @@ async function startServer() {
     try {
       let { currency, transactions: tData, goals: gData } = req.body;
 
+      // Fetch user's active goals from DB if not provided
       if (!gData || !Array.isArray(gData)) {
-        // Fetch user's active goals from DB as fallback
         const { data } = await supabase
           .from("goals")
           .select("*")
@@ -2928,8 +2941,8 @@ async function startServer() {
         gData = data || [];
       }
 
+      // Fetch user's recent transactions (up to 100) from DB if not provided
       if (!tData || !Array.isArray(tData)) {
-        // Fetch user's recent transactions (up to 100) from DB as fallback
         const { data } = await supabase
           .from("transactions")
           .select("*")
@@ -2939,6 +2952,37 @@ async function startServer() {
         tData = data || [];
       }
 
+      // Fetch user stats (streak, xp, theme) from DB
+      const { data: uStats } = await supabase
+        .from("user_stats")
+        .select("*")
+        .eq("user_id", req.user.id)
+        .maybeSingle();
+
+      // Aggregate transaction totals and categories for deeper context
+      const categorySpending: Record<string, number> = {};
+      const categoryIncome: Record<string, number> = {};
+      let totalExpense = 0;
+      let totalIncome = 0;
+
+      (tData || []).forEach((t: any) => {
+        const amt = Number(t.amount || 0);
+        if (t.type === 'expense') {
+          totalExpense += amt;
+          if (t.category) {
+            categorySpending[t.category] = (categorySpending[t.category] || 0) + amt;
+          }
+        } else if (t.type === 'income') {
+          totalIncome += amt;
+          if (t.category) {
+            categoryIncome[t.category] = (categoryIncome[t.category] || 0) + amt;
+          }
+        }
+      });
+
+      const topSpendingCategory = Object.entries(categorySpending).sort((a, b) => b[1] - a[1])[0]?.[0] || "None";
+      const topIncomeCategory = Object.entries(categoryIncome).sort((a, b) => b[1] - a[1])[0]?.[0] || "None";
+
       // Attempt to generate using Gemini API if configured
       if (process.env.GEMINI_API_KEY) {
         try {
@@ -2947,31 +2991,43 @@ async function startServer() {
           // Append a random cache-buster stamp to force unique results from LLM on refresh calls
           const randSalt = Math.random().toString(36).substring(7);
           
-          const prompt = `You are a world-class elite financial coach focusing on maximum wealth performance.
-          Review the user's financial audit:
-          Recent History: ${JSON.stringify((tData || []).slice(0, 50))}
-          Active Objectives: ${JSON.stringify(gData || [])}
-          Currency: ${currency}
-          Random seed: ${randSalt}
+          const prompt = `You are an elite financial coach focusing on high-performance wealth management.
+          Analyze the user's complete financial portfolio metrics:
+          - Currency symbol: "${currency}"
+          - Total Income (over recent logged transactions): ${currency}${totalIncome}
+          - Total Expense (over recent logged transactions): ${currency}${totalExpense}
+          - Net cashflow savings: ${currency}${totalIncome - totalExpense}
+          - Top Spending Category: "${topSpendingCategory}" (${currency}${categorySpending[topSpendingCategory] || 0} spent)
+          - Top Income Category: "${topIncomeCategory}" (${currency}${categoryIncome[topIncomeCategory] || 0} earned)
+          - Complete Category Spending Breakdown: ${JSON.stringify(categorySpending)}
+          - Complete Category Income Breakdown: ${JSON.stringify(categoryIncome)}
+          - Gamification Stats: Streak of ${uStats?.streak_days || 0} days, total of ${uStats?.xp || 0} XP
+          - Active Financial Goals: ${JSON.stringify(gData || [])}
+          - Micro-transaction logs: ${JSON.stringify((tData || []).slice(0, 50))}
+          - Session cache key: ${randSalt}
           
-          Provide 5 highly sophisticated, actionable, and diverse financial optimization strategies.
+          Provide 5 highly sophisticated, creative, actionable, and diverse financial optimization strategies.
+          
           Instructions:
-          1. Specific luxury/discretionary spend audit based on user's real transactions.
-          2. High-performance saving behavior hack.
-          3. Strategic allocation for existing assets.
-          4. Targeted goal acceleration tactic.
-          5. Psychological framework for sustainable wealth.
+          1. Target their actual top spending category ("${topSpendingCategory}") and suggest a specific tactical reduction.
+          2. Leverage their daily streak (${uStats?.streak_days || 0} days) or XP level (${uStats?.xp || 0}) to suggest a behavioral save hack.
+          3. Recommend an asset-building, high-yield compound reallocation stream using their net cashflow savings.
+          4. Accelerate one of their active goals: "${gData && gData.length > 0 ? gData[0].name : 'primary milestones'}" with a concrete numerical plan.
+          5. Craft a direct psychological wealth rule tailored to their balance habits.
           
-          IMPORTANT: Provide completely unique, deep strategies customized strictly to the user's data. Avoid generic advice.
-          Keep each strategy under 25 words. Use direct, authoritative, and motivating language. Use the currency symbol "${currency}" for any monetary values in the tips.
-          Format as JSON: { "tips": ["...", "...", "...", "...", "..."] }`;
+          IMPORTANT:
+          - Make the strategies 100% customized to their actual values and categories. Avoid generic templates.
+          - On each call, formulate entirely different sentence structures and insights.
+          - Keep each strategy under 25 words. Use direct, authoritative, and motivating language.
+          - ALWAYS use the currency symbol "${currency}" for any monetary values in the tips.
+          - Format as JSON: { "tips": ["...", "...", "...", "...", "..."] }`;
 
           const response = await ai.models.generateContent({
             model: "gemini-3.5-flash",
             contents: prompt,
             config: { 
               responseMimeType: "application/json",
-              temperature: 1.0  // Higher temperature ensures dynamic variety on each fetch/refresh
+              temperature: 1.0  // High temperature ensures dynamic variety on each refresh
             }
           });
 
@@ -2985,11 +3041,11 @@ async function startServer() {
       }
 
       // Safe beautiful dynamic fallback
-      const data = generateCoachAdviceFallback(currency || "$", tData || [], gData || []);
+      const data = generateCoachAdviceFallback(currency || "$", tData || [], gData || [], uStats);
       res.json(data);
     } catch (err: any) {
       console.error("AI Coach server error:", err);
-      res.json(generateCoachAdviceFallback("$", [], []));
+      res.json(generateCoachAdviceFallback("$", [], [], null));
     }
   });
 

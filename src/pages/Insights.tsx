@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { toast } from 'sonner';
 import { 
   PieChart as PieChartIcon, 
   TrendingUp, 
@@ -495,9 +496,19 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
   const [advice, setAdvice] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
 
+  // Retrieve user ID safely to ensure local storage keys are fully persistent and stable
+  const userId = userStats?.user_id || (() => {
+    try {
+      const saved = localStorage.getItem('fundvora_user');
+      return saved ? JSON.parse(saved)?.id : 'guest';
+    } catch {
+      return 'guest';
+    }
+  })();
+
   const getDailyClickCount = () => {
     const today = new Date().toISOString().split('T')[0];
-    const clickDataStr = localStorage.getItem(`fundvora_ai_coach_clicks_${userStats?.user_id}`);
+    const clickDataStr = localStorage.getItem(`fundvora_ai_coach_clicks_${userId}`);
     if (clickDataStr) {
       try {
         const parsed = JSON.parse(clickDataStr);
@@ -513,7 +524,7 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
     const today = new Date().toISOString().split('T')[0];
     const newCount = getDailyClickCount() + 1;
     localStorage.setItem(
-      `fundvora_ai_coach_clicks_${userStats?.user_id}`,
+      `fundvora_ai_coach_clicks_${userId}`,
       JSON.stringify({ date: today, count: newCount })
     );
     return newCount;
@@ -527,7 +538,7 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
     if (!isAuto) {
       const currentClicks = getDailyClickCount();
       if (currentClicks >= 3) {
-        alert("Daily Limit Reached: You can only refresh your strategy 3 times a day.");
+        toast.warning("Daily Limit Reached: You can only refresh your strategy 3 times a day. Your strategy updates automatically every day based on your current data!");
         return;
       }
     }
@@ -539,12 +550,13 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
 
       if (data && data.tips) {
         setAdvice(data.tips);
-        localStorage.setItem(`fundvora_ai_coach_${userStats?.user_id}`, JSON.stringify(data.tips));
-        localStorage.setItem(`fundvora_ai_coach_time_${userStats?.user_id}`, Date.now().toString());
-        localStorage.setItem(`fundvora_ai_coach_date_${userStats?.user_id}`, today);
+        localStorage.setItem(`fundvora_ai_coach_${userId}`, JSON.stringify(data.tips));
+        localStorage.setItem(`fundvora_ai_coach_time_${userId}`, Date.now().toString());
+        localStorage.setItem(`fundvora_ai_coach_date_${userId}`, today);
 
         if (!isAuto) {
           incrementDailyClickCount();
+          toast.success("Successfully refreshed your custom AI coaching strategy!");
         }
       }
     } catch (err: any) {
@@ -553,11 +565,14 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
       if (err?.message?.includes('429') || err?.message?.includes('RESOURCE_EXHAUSTED')) {
         console.warn('Gemini Quota Exhausted for AI Coach.');
         localStorage.setItem(`fundvora_gemini_quota_exhausted`, Date.now().toString());
+        toast.error("The AI Coach is experiencing high traffic. Please try again shortly.");
         return;
       }
 
       if (retryCount < 2) {
         return getAdvice(retryCount + 1, isAuto);
+      } else {
+        toast.error("Could not reach AI Coach. Using custom local strategy generator fallback.");
       }
     } finally {
       setLoading(false);
@@ -565,9 +580,9 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
   };
 
   useEffect(() => {
-    if (userStats?.user_id) {
-      const cached = localStorage.getItem(`fundvora_ai_coach_${userStats.user_id}`);
-      const cachedDate = localStorage.getItem(`fundvora_ai_coach_date_${userStats.user_id}`);
+    if (userId) {
+      const cached = localStorage.getItem(`fundvora_ai_coach_${userId}`);
+      const cachedDate = localStorage.getItem(`fundvora_ai_coach_date_${userId}`);
       const today = new Date().toISOString().split('T')[0];
       
       if (cached) {
@@ -581,7 +596,7 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
         getAdvice(0, true);
       }
     }
-  }, [userStats?.user_id, isPremium]);
+  }, [userId, isPremium]);
 
   const clicksLeft = Math.max(0, 3 - getDailyClickCount());
 
@@ -615,9 +630,12 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
               <h4 className="text-2xl font-display font-bold text-main-text">AI Financial Coach</h4>
               <p className="text-muted-text text-sm mb-1.5">Real-time wealth optimization</p>
               {isPremium && (
-                <div className="text-[11px] font-mono text-premium-purple bg-premium-purple/10 border border-premium-purple/20 rounded-full px-2.5 py-0.5 inline-flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-premium-purple animate-pulse" />
-                  {clicksLeft} / 3 Refreshes Left Today
+                <div className="flex flex-col items-start gap-1">
+                  <div className="text-[11px] font-mono text-premium-purple bg-premium-purple/10 border border-premium-purple/20 rounded-full px-2.5 py-0.5 inline-flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-premium-purple animate-pulse" />
+                    {clicksLeft} / 3 Refreshes Left Today
+                  </div>
+                  <span className="text-[10px] text-muted-text">Limit: 3 manual clicks per day. Strategy updates automatically every day!</span>
                 </div>
               )}
             </div>
@@ -625,21 +643,16 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
           
           <button 
             onClick={() => getAdvice(0)}
-            disabled={loading || (isPremium && getDailyClickCount() >= 3)}
+            disabled={loading}
             className="border-2 border-premium-purple/40 bg-premium-purple/5 hover:bg-premium-purple/15 text-premium-purple px-6 py-3 rounded-2xl font-bold text-sm transition-all flex items-center space-x-2 disabled:opacity-50 shadow-[0_0_15px_rgba(168,85,247,0.4)] hover:shadow-[0_0_25px_rgba(168,85,247,0.7)] hover:border-premium-purple active:scale-95 duration-300 relative z-20 cursor-pointer"
           >
             {loading ? <Loader2 className="animate-spin" size={18} /> : <Wand2 size={18} className="text-premium-purple animate-pulse" />}
             <span>
-              {getDailyClickCount() >= 3 
-                ? 'Daily Limit Reached' 
-                : advice.length > 0 
-                  ? 'Refresh Strategy' 
-                  : 'Generate Strategy'
-              }
+              {advice.length > 0 ? 'Refresh Strategy' : 'Generate Strategy'}
             </span>
           </button>
         </div>
-
+ 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 relative z-10">
           {advice.length > 0 ? (
             advice.map((tip, i) => (
@@ -662,7 +675,7 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
             </div>
           )}
         </div>
-
+ 
         <div className="mt-10 pt-6 border-t border-white/5 text-center relative z-10">
           <p className="text-[10px] text-muted-text/50 italic uppercase tracking-widest max-w-2xl mx-auto leading-relaxed">
             Disclaimer: The AI Financial Coach provides automated insights based on your transaction history. These suggestions are for educational purposes only and do not constitute professional financial, investment, or legal advice. Fundvora is not responsible for any financial outcomes resulting from these strategies.

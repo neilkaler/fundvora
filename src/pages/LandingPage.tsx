@@ -138,7 +138,13 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
       {/* Scrolling Globe Layer */}
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
         {/* Interactive Globe (Above Stars, Scrolls with Page) */}
-        <div className="absolute top-[680px] left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-70">
+        <div 
+          className="absolute top-[680px] left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-70"
+          style={{
+            WebkitMaskImage: 'radial-gradient(circle, rgba(0,0,0,1) 55%, rgba(0,0,0,0) 70%)',
+            maskImage: 'radial-gradient(circle, rgba(0,0,0,1) 55%, rgba(0,0,0,0) 70%)',
+          }}
+        >
           <Globe size={1000} autoRotateSpeed={0.0005} />
         </div>
       </div>
@@ -210,31 +216,6 @@ export default function LandingPage({ onGetStarted, onNavigate }: LandingPagePro
       {/* Hero Section */}
       <main className="relative z-10 max-w-7xl mx-auto px-6 pt-32 pb-32 text-center pointer-events-none">
         <Hero onGetStarted={onGetStarted} />
-        
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 1, delay: 0.5 }}
-          className="pointer-events-auto"
-        >
-          <div className="mt-12 flex flex-col items-center space-y-4">
-            <div className="flex -space-x-3">
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="w-12 h-12 rounded-full border-2 border-main-bg bg-main-bg flex items-center justify-center overflow-hidden">
-                  <img 
-                    src={`https://picsum.photos/seed/user${i}/100/100`} 
-                    alt="User" 
-                    className="w-full h-full object-cover"
-                    referrerPolicy="no-referrer"
-                  />
-                </div>
-              ))}
-            </div>
-            <p className="text-muted-text text-base">
-              <span className="text-main-text font-bold">1,200+</span> teens already building wealth
-            </p>
-          </div>
-        </motion.div>
       </main>
 
       {/* Dashboard Mockup Section */}

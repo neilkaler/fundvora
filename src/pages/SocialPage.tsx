@@ -1568,6 +1568,7 @@ export default function SocialPage({ user, userStats, onRefresh, transactions = 
             myCrew={myCrew}
             weeklyRecap={weeklyRecap}
             suggestedUsers={suggestedUsers}
+            sentRequests={sentRequests}
             currency={currency}
             referralCode={referralCode}
             hasViewedRecap={hasViewedRecap}

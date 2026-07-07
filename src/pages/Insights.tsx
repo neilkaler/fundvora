@@ -8,6 +8,7 @@ import {
   Info,
   Activity,
   Sparkles,
+  Wand2,
   Crown,
   Lock,
   Loader2,
@@ -29,7 +30,6 @@ import {
 } from 'recharts';
 import { Transaction, Goal, UserStats } from '../types';
 import { format, startOfMonth, subMonths, differenceInCalendarDays } from 'date-fns';
-import { GoogleGenAI } from "@google/genai";
 import { api } from '../services/api';
 import { formatCurrency } from '../utils/format';
 import { calculateFinancialMetrics } from '../utils/metrics';
@@ -143,39 +143,21 @@ export default function Insights({ transactions, goals, userStats, onGoPremium }
   }, [isPremium, transactions.length, !!userStats?.user_id, !!aiPersonality]);
 
   const fetchAiInsights = async (retryCount = 0) => {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      console.error('Gemini API key is not configured.');
-      return;
-    }
-
     setLoadingAi(true);
     try {
-      // Add a small delay for retries
-      if (retryCount > 0) {
-        await new Promise(resolve => setTimeout(resolve, 1000 * retryCount));
-      }
-
-      const ai = new GoogleGenAI({ apiKey });
       const currency = userStats?.currency || '$';
-      const prompt = `Based on these financial habits, provide a simple "Spender Personality" name and a 1-sentence overview:
-      Total Income: ${transactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0)}
-      Total Expenses: ${transactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0)}
-      Top Spending Category: ${spendingData[0]?.name || 'None'}
-      Top Income Category: ${incomeData[0]?.name || 'None'}
-      Currency: ${currency}
+      const totalIncome = transactions.filter(t => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
+      const totalExpenses = transactions.filter(t => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
       
-      IMPORTANT: Use the currency symbol "${currency}" for any monetary values in the description.
-      Format as JSON: { "personality": { "name": "...", "description": "..." } }`;
-
-      const response = await ai.models.generateContent({
-        model: "gemini-3-flash-preview",
-        contents: prompt,
-        config: { responseMimeType: "application/json" }
+      const data = await api.ai.generatePersonality({
+        totalIncome,
+        totalExpenses,
+        topSpendingCategory: spendingData[0]?.name || '',
+        topIncomeCategory: incomeData[0]?.name || '',
+        currency
       });
 
-      const data = JSON.parse(response.text || '{}');
-      if (data.personality) {
+      if (data && data.personality) {
         setAiPersonality(data.personality);
         localStorage.setItem(`fundvora_ai_personality_${userStats?.user_id}`, JSON.stringify(data.personality));
         localStorage.setItem(`fundvora_ai_personality_time_${userStats?.user_id}`, Date.now().toString());
@@ -513,50 +495,57 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
   const [advice, setAdvice] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const getAdvice = async (retryCount = 0) => {
+  const getDailyClickCount = () => {
+    const today = new Date().toISOString().split('T')[0];
+    const clickDataStr = localStorage.getItem(`fundvora_ai_coach_clicks_${userStats?.user_id}`);
+    if (clickDataStr) {
+      try {
+        const parsed = JSON.parse(clickDataStr);
+        if (parsed.date === today) {
+          return parsed.count;
+        }
+      } catch (e) {}
+    }
+    return 0;
+  };
+
+  const incrementDailyClickCount = () => {
+    const today = new Date().toISOString().split('T')[0];
+    const newCount = getDailyClickCount() + 1;
+    localStorage.setItem(
+      `fundvora_ai_coach_clicks_${userStats?.user_id}`,
+      JSON.stringify({ date: today, count: newCount })
+    );
+    return newCount;
+  };
+
+  const getAdvice = async (retryCount = 0, isAuto = false) => {
     if (!isPremium) return;
-    
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) return;
+
+    const today = new Date().toISOString().split('T')[0];
+
+    if (!isAuto) {
+      const currentClicks = getDailyClickCount();
+      if (currentClicks >= 3) {
+        alert("Daily Limit Reached: You can only refresh your strategy 3 times a day.");
+        return;
+      }
+    }
 
     setLoading(true);
     try {
-      // Add a small delay for retries
-      if (retryCount > 0) {
-        await new Promise(resolve => setTimeout(resolve, 1000 * retryCount));
-      }
-
-      const ai = new GoogleGenAI({ apiKey });
       const currency = userStats?.currency || '$';
-      const prompt = `You are a world-class elite financial coach focusing on maximum wealth performance.
-      Review the user's financial audit:
-      Recent History: ${JSON.stringify(transactions.slice(0, 40))}
-      Active Objectives: ${JSON.stringify(goals)}
-      Currency: ${currency}
-      
-      Provide 5 highly sophisticated, actionable, and diverse financial optimization strategies.
-      Instructions:
-      1. Specific luxury/discretionary spend audit
-      2. High-performance saving behavior hack
-      3. Strategic allocation for existing assets
-      4. Targeted goal acceleration tactic
-      5. Psychological framework for sustainable wealth
-      
-      Keep each strategy under 25 words. Use direct and authoritative language.
-      IMPORTANT: Use the currency symbol "${currency}" for any monetary values in the tips.
-      Format as JSON: { "tips": ["...", "...", "...", "...", "..."] }`;
+      const data = await api.ai.generateCoachAdvice({ currency, transactions, goals });
 
-      const response = await ai.models.generateContent({
-        model: "gemini-3-flash-preview",
-        contents: prompt,
-        config: { responseMimeType: "application/json" }
-      });
-
-      const data = JSON.parse(response.text || '{}');
-      if (data.tips) {
+      if (data && data.tips) {
         setAdvice(data.tips);
         localStorage.setItem(`fundvora_ai_coach_${userStats?.user_id}`, JSON.stringify(data.tips));
         localStorage.setItem(`fundvora_ai_coach_time_${userStats?.user_id}`, Date.now().toString());
+        localStorage.setItem(`fundvora_ai_coach_date_${userStats?.user_id}`, today);
+
+        if (!isAuto) {
+          incrementDailyClickCount();
+        }
       }
     } catch (err: any) {
       console.error('AI Coach Error:', err);
@@ -568,7 +557,7 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
       }
 
       if (retryCount < 2) {
-        return getAdvice(retryCount + 1);
+        return getAdvice(retryCount + 1, isAuto);
       }
     } finally {
       setLoading(false);
@@ -578,13 +567,23 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
   useEffect(() => {
     if (userStats?.user_id) {
       const cached = localStorage.getItem(`fundvora_ai_coach_${userStats.user_id}`);
+      const cachedDate = localStorage.getItem(`fundvora_ai_coach_date_${userStats.user_id}`);
+      const today = new Date().toISOString().split('T')[0];
+      
       if (cached) {
         try {
           setAdvice(JSON.parse(cached));
         } catch (e) {}
       }
+
+      // Automatically generate a daily strategy on load if it has not been done yet today
+      if (cachedDate !== today && isPremium) {
+        getAdvice(0, true);
+      }
     }
-  }, [userStats?.user_id]);
+  }, [userStats?.user_id, isPremium]);
+
+  const clicksLeft = Math.max(0, 3 - getDailyClickCount());
 
   return (
     <div className="relative">
@@ -605,7 +604,7 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
       )}
       
       <div className={`glass rounded-[2.5rem] p-10 border border-premium-purple/20 relative overflow-hidden ${!isPremium ? 'blur-md pointer-events-none' : ''}`}>
-        <div className="absolute top-0 right-0 w-64 h-64 bg-premium-purple/5 rounded-full blur-[100px] -translate-y-1/2 translate-x-1/2" />
+        <div className="absolute top-0 right-0 w-64 h-64 bg-premium-purple/5 rounded-full blur-[100px] -translate-y-1/2 translate-x-1/2 pointer-events-none z-0" />
         
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10 relative z-10">
           <div className="flex items-center space-x-4">
@@ -614,17 +613,30 @@ function AIFinancialCoach({ isPremium, transactions, goals, userStats, onGoPremi
             </div>
             <div>
               <h4 className="text-2xl font-display font-bold text-main-text">AI Financial Coach</h4>
-              <p className="text-muted-text text-sm">Real-time wealth optimization</p>
+              <p className="text-muted-text text-sm mb-1.5">Real-time wealth optimization</p>
+              {isPremium && (
+                <div className="text-[11px] font-mono text-premium-purple bg-premium-purple/10 border border-premium-purple/20 rounded-full px-2.5 py-0.5 inline-flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-premium-purple animate-pulse" />
+                  {clicksLeft} / 3 Refreshes Left Today
+                </div>
+              )}
             </div>
           </div>
           
           <button 
             onClick={() => getAdvice(0)}
-            disabled={loading}
-            className="bg-main-text/5 hover:bg-main-text/10 px-6 py-3 rounded-2xl font-bold text-sm transition-all flex items-center space-x-2 disabled:opacity-50 text-main-text"
+            disabled={loading || (isPremium && getDailyClickCount() >= 3)}
+            className="border-2 border-premium-purple/40 bg-premium-purple/5 hover:bg-premium-purple/15 text-premium-purple px-6 py-3 rounded-2xl font-bold text-sm transition-all flex items-center space-x-2 disabled:opacity-50 shadow-[0_0_15px_rgba(168,85,247,0.4)] hover:shadow-[0_0_25px_rgba(168,85,247,0.7)] hover:border-premium-purple active:scale-95 duration-300 relative z-20 cursor-pointer"
           >
-            {loading ? <Loader2 className="animate-spin" size={18} /> : <Sparkles size={18} className="text-premium-purple" />}
-            <span>{advice.length > 0 ? 'Refresh Strategy' : 'Generate Strategy'}</span>
+            {loading ? <Loader2 className="animate-spin" size={18} /> : <Wand2 size={18} className="text-premium-purple animate-pulse" />}
+            <span>
+              {getDailyClickCount() >= 3 
+                ? 'Daily Limit Reached' 
+                : advice.length > 0 
+                  ? 'Refresh Strategy' 
+                  : 'Generate Strategy'
+              }
+            </span>
           </button>
         </div>
 
@@ -707,51 +719,17 @@ function SavingsOptimizer({ goals, monthlySavings, userStats, transactions, isPr
       setActiveSuggestions([]);
       return;
     }
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      // Fallback to static logic if no API key
-      setActiveSuggestions(getFallbackSuggestions());
-      return;
-    }
 
     setLoading(true);
     try {
-      // Add a small delay for retries or initial load to avoid transient proxy issues
-      if (retryCount > 0) {
-        await new Promise(resolve => setTimeout(resolve, 1000 * retryCount));
-      } else {
-        // Small initial delay to ensure network is stable
-        await new Promise(resolve => setTimeout(resolve, 500));
-      }
-
-      const ai = new GoogleGenAI({ apiKey });
       const currency = userStats?.currency || '$';
-      const remaining = activeGoal.target_amount - activeGoal.current_amount;
-      const currentSavings = Math.max(0, monthlySavings);
-      
-      const prompt = `You are a financial optimization engine. 
-      Goal: ${activeGoal.name}
-      Target Amount: ${activeGoal.target_amount}
-      Current Amount: ${activeGoal.current_amount}
-      Remaining: ${remaining}
-      Current Monthly Savings: ${currentSavings}
-      Recent Transactions: ${JSON.stringify(transactions.slice(0, 10))}
-      Currency: ${currency}
-
-      Provide 2 highly specific, creative, and varied suggestions to reach this goal faster. 
-      One should be about increasing income or savings rate, and one should be a behavioral or spending hack based on their transactions.
-      Keep each suggestion under 15 words.
-      IMPORTANT: Use the currency symbol "${currency}" for any monetary values in the suggestions.
-      Format as JSON: { "suggestions": ["...", "..."] }`;
-
-      const response = await ai.models.generateContent({
-        model: "gemini-3-flash-preview",
-        contents: prompt,
-        config: { responseMimeType: "application/json" }
+      const data = await api.ai.generateOptimizerSuggestions({
+        activeGoal,
+        monthlySavings,
+        currency
       });
 
-      const data = JSON.parse(response.text || '{}');
-      if (data.suggestions) {
+      if (data && data.suggestions) {
         const today = new Date().toISOString().split('T')[0];
         setActiveSuggestions(data.suggestions);
         localStorage.setItem(`fundvora_ai_optimizer_${userStats?.user_id}_${activeGoal.id}`, JSON.stringify(data.suggestions));

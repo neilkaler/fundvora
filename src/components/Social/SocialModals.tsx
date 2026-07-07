@@ -255,41 +255,49 @@ export const SocialModals = React.memo(({
                 </p>
 
                 <div className="w-full space-y-3">
-                  {selectedMember.role !== 'President' && (
-                    <div className="space-y-3">
-                      {!(
-                        (myRole?.toLowerCase() === 'vice president' && (selectedMember.role === 'Vice President' || selectedMember.role === 'Executive')) ||
-                        (selectedMember.role === 'President' || selectedMember.role === 'Founder') ||
-                        (selectedMember.role === 'Vice President' && (myRole?.toLowerCase() !== 'president' && myRole?.toLowerCase() !== 'founder'))
-                      ) && (
-                        <button
-                          onClick={() => onMemberAction('promote')}
-                          className="w-full py-4 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-2xl font-bold hover:bg-emerald-500 hover:text-white transition-all flex items-center justify-center gap-2"
-                        >
-                          <ArrowUpRight size={18} />
-                          Promote to {
-                            selectedMember.role === 'Member' ? 'Executive' : 
-                            selectedMember.role === 'Executive' ? 'Vice President' : 
-                            'President'
-                          }
-                        </button>
-                      )}
-                    </div>
-                  )}
+                  {(() => {
+                    const memberRoleLower = (selectedMember.role || 'Member').trim().toLowerCase();
+                    const myRoleLower = (myRole || 'Member').trim().toLowerCase();
+                    const isPromotable = memberRoleLower !== 'president';
+                    const isDemotable = memberRoleLower !== 'member';
+                    
+                    const canNotPromote = 
+                      (myRoleLower === 'vice president' && (memberRoleLower === 'vice president' || memberRoleLower === 'executive')) ||
+                      (memberRoleLower === 'president' || memberRoleLower === 'founder') ||
+                      (memberRoleLower === 'vice president' && (myRoleLower !== 'president' && myRoleLower !== 'founder'));
+                    
+                    return (
+                      <>
+                        {isPromotable && !canNotPromote && (
+                          <button
+                            onClick={() => onMemberAction('promote')}
+                            className="w-full py-4 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-2xl font-bold hover:bg-emerald-500 hover:text-white transition-all flex items-center justify-center gap-2"
+                          >
+                            <ArrowUpRight size={18} />
+                            Promote to {
+                              memberRoleLower === 'member' ? 'Executive' :
+                              memberRoleLower === 'executive' ? 'Vice President' :
+                              'President'
+                            }
+                          </button>
+                        )}
 
-                  {selectedMember.role !== 'Member' && (
-                    <button
-                      onClick={() => onMemberAction('demote')}
-                      className="w-full py-4 bg-amber-500/10 text-amber-500 border border-amber-500/20 rounded-2xl font-bold hover:bg-amber-500 hover:text-white transition-all flex items-center justify-center gap-2"
-                    >
-                      <LogOut size={18} className="rotate-180" />
-                      Demote to {
-                        selectedMember.role === 'President' ? 'Vice President' : 
-                        selectedMember.role === 'Vice President' ? 'Executive' : 
-                        'Member'
-                      }
-                    </button>
-                  )}
+                        {isDemotable && (
+                          <button
+                            onClick={() => onMemberAction('demote')}
+                            className="w-full py-4 bg-amber-500/10 text-amber-500 border border-amber-500/20 rounded-2xl font-bold hover:bg-amber-500 hover:text-white transition-all flex items-center justify-center gap-2"
+                          >
+                            <LogOut size={18} className="rotate-180" />
+                            Demote to {
+                              memberRoleLower === 'president' ? 'Vice President' :
+                              memberRoleLower === 'vice president' ? 'Executive' :
+                              'Member'
+                            }
+                          </button>
+                        )}
+                      </>
+                    );
+                  })()}
 
                   <button
                     onClick={() => onMemberAction('kick')}

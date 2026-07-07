@@ -768,5 +768,31 @@ export const api = {
       if (isSupabaseConfigured) return supabaseService.storage.getPublicUrl(bucket, path);
       return "";
     }
+  },
+  ai: {
+    generatePersonality: async (data: { totalIncome: number; totalExpenses: number; topSpendingCategory: string; topIncomeCategory: string; currency: string }): Promise<any> => {
+      const res = await safeFetch(`${API_BASE}/ai/personality`, {
+        method: "POST",
+        headers: getHeaders(true),
+        body: JSON.stringify(data),
+      });
+      return handleResponse(res);
+    },
+    generateCoachAdvice: async (data: { currency: string; transactions?: any[]; goals?: any[] }): Promise<any> => {
+      const res = await safeFetch(`${API_BASE}/ai/coach`, {
+        method: "POST",
+        headers: getHeaders(true),
+        body: JSON.stringify(data),
+      });
+      return handleResponse(res);
+    },
+    generateOptimizerSuggestions: async (data: { activeGoal: any; monthlySavings: number; currency: string }): Promise<any> => {
+      const res = await safeFetch(`${API_BASE}/ai/optimizer`, {
+        method: "POST",
+        headers: getHeaders(true),
+        body: JSON.stringify(data),
+      });
+      return handleResponse(res);
+    }
   }
 };

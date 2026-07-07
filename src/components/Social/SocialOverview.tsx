@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Trophy, Users, Target, ArrowRight, Share2, Swords, UserPlus, Gift, Check, X, Shield, History, TrendingUp, Flame, Zap, Layout, Sparkles, Loader2, Search, Star, Coins, Calendar, Eye } from 'lucide-react';
+import { Trophy, Users, Target, ArrowRight, Share2, Swords, UserPlus, Gift, Check, X, Shield, History, TrendingUp, Flame, Zap, Layout, Sparkles, Loader2, Search, Star, Coins, Calendar, Eye, ChevronDown } from 'lucide-react';
 import { User, UserStats, FriendRequest, Challenge } from '../../types';
 import { SocialChallenge } from '../../constants/socialChallenges';
 import UserAvatar from './UserAvatar';
@@ -16,6 +16,7 @@ interface SocialOverviewProps {
   userStats: UserStats | null;
   friends: User[];
   requests: FriendRequest[];
+  sentRequests?: FriendRequest[];
   challenges: Challenge[];
   myCrew: any;
   weeklyRecap: any;
@@ -55,6 +56,7 @@ export const SocialOverview = React.memo(({
   userStats,
   friends,
   requests,
+  sentRequests = [],
   challenges,
   myCrew,
   weeklyRecap,
@@ -84,6 +86,7 @@ export const SocialOverview = React.memo(({
   searchResults,
   onSelectUserProfile
 }: SocialOverviewProps) => {
+  const [showSuggestedDropdown, setShowSuggestedDropdown] = React.useState(false);
   const activeAndPendingChallenges = challenges.filter(c => c.status === 'pending' || c.status === 'active');
   const completedChallenges = challenges
     .filter(c => c.status === 'completed')
@@ -274,6 +277,79 @@ export const SocialOverview = React.memo(({
               </motion.div>
             )}
           </AnimatePresence>
+
+          {/* Suggested Users Section inside the same card */}
+          {suggestedUsers.length > 0 && (
+            <div className="border border-white/5 bg-white/5 rounded-2xl p-4 mt-6">
+              <button
+                onClick={() => setShowSuggestedDropdown(!showSuggestedDropdown)}
+                className="flex items-center justify-between w-full text-left text-sm font-bold text-main-text hover:text-gold transition-colors focus:outline-none"
+              >
+                <div className="flex items-center gap-2">
+                  <span>People You May Know ({suggestedUsers.filter(u => !friends.some(f => f.id === u.id)).length})</span>
+                </div>
+                <ChevronDown
+                  size={16}
+                  className={cn("text-muted-text transition-transform duration-300", showSuggestedDropdown && "rotate-180")}
+                />
+              </button>
+              
+              <AnimatePresence>
+                {showSuggestedDropdown && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="overflow-hidden mt-4"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 pt-2">
+                      {suggestedUsers
+                        .filter(sUser => !friends.some(f => f.id === sUser.id))
+                        .slice(0, 8)
+                        .map(sUser => {
+                          const isSent = sentRequests.some(r => r.receiver_id === sUser.id && r.status === 'pending');
+                          return (
+                            <div 
+                              key={sUser.id}
+                              className="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-white/10 hover:border-white/20 transition-all hover:bg-white/10 gap-3 cursor-pointer group/suggested"
+                              onClick={() => onSelectUserProfile(sUser)}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <UserAvatar user={sUser} size="sm" />
+                                <div className="min-w-0">
+                                  <p className="font-bold text-xs text-main-text truncate group-hover/suggested:text-gold transition-colors">{sUser.display_name || sUser.username}</p>
+                                  <p className="text-[10px] text-muted-text font-medium">@{sUser.username}</p>
+                                </div>
+                              </div>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onAddFriend(sUser.id);
+                                }}
+                                disabled={isSent || actionLoading[sUser.id]}
+                                className={cn(
+                                  "p-1.5 rounded-lg text-xs transition-all flex items-center justify-center",
+                                  isSent 
+                                    ? "bg-amber-500/10 text-amber-500 cursor-not-allowed"
+                                    : "bg-gold text-navy-900 shadow-md shadow-gold/20 hover:scale-105 active:scale-95"
+                                )}
+                                title={isSent ? "Friend Request Sent" : "Add Friend"}
+                              >
+                                {isSent ? <Check size={12} /> : <UserPlus size={12} />}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      {suggestedUsers.filter(sUser => !friends.some(f => f.id === sUser.id)).length === 0 && (
+                        <p className="col-span-full py-4 text-center text-muted-text italic text-xs">No suggested users at the moment.</p>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
         </div>
       </section>
 

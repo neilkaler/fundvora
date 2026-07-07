@@ -287,12 +287,11 @@ export default function App() {
       const completedLocalStorage = localStorage.getItem('fundvora_onboarding_completed') === 'true';
       const hasTransactions = (transactions.length > 0) || (userStats?.transactions_logged > 0);
       
-      const isNeil = user.email === 'kalerneil@gmail.com';
-      if (!skipped && !completedLocalStorage && !hasTransactions && !isNeil && !isFetching) {
+      if (!skipped && !completedLocalStorage && !hasTransactions && !isFetching) {
         setShowOnboarding(true);
       }
     }
-  }, [user, transactions.length, loading, fetchError, hasAttemptedFetch]);
+  }, [user, transactions.length, loading, fetchError, hasAttemptedFetch, userStats]);
 
   const handleOnboardingComplete = async (amount: number, category: string) => {
     try {
@@ -554,10 +553,11 @@ export default function App() {
     setShowAuth(false);
     
     // Clear localStorage
-    localStorage.removeItem('fundvora_token');
-    localStorage.removeItem('fundvora_user');
-    localStorage.removeItem('fundvora_user_stats');
-    localStorage.removeItem('fundvora_active_page');
+    Object.keys(localStorage).forEach(key => {
+      if (key.startsWith('fundvora_') && key !== 'fundvora_explicit_logout') {
+        localStorage.removeItem(key);
+      }
+    });
     
     // Clear body class
     document.body.className = '';

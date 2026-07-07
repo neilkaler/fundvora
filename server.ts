@@ -1,4 +1,5 @@
 import express from "express";
+import { GoogleGenAI, Type } from "@google/genai";
 import { createServer as createViteServer } from "vite";
 import { createClient } from "@supabase/supabase-js";
 import bcrypt from "bcryptjs";
@@ -2753,6 +2754,303 @@ async function startServer() {
       }
     }
     res.json({ success: true });
+  });
+
+  // AI Endpoints (Proxying Gemini API requests server-side)
+  const getGeminiClient = () => {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      throw new Error("GEMINI_API_KEY is not configured on the server.");
+    }
+    return new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        }
+      }
+    });
+  };
+
+  // Graceful Fallback Generators for High-Quality Simulation when API is unavailable
+  function generateSpenderPersonalityFallback(totalIncome: number, totalExpenses: number, topSpendingCategory: string, currency: string) {
+    const savingsRate = totalIncome > 0 ? ((totalIncome - totalExpenses) / totalIncome) * 100 : 0;
+    let name = "";
+    let description = "";
+
+    if (savingsRate >= 50) {
+      name = "The Wealth Architect";
+      description = `Incredible performance. With a savings rate of ${Number.isNaN(savingsRate) ? '50' : savingsRate.toFixed(0)}%, you are constructing an unshakeable fortress of long-term freedom with your ${currency}${totalExpenses} in monthly spending.`;
+    } else if (savingsRate >= 30) {
+      name = "The Strategist";
+      description = `Excellent equilibrium. You balance your income of ${currency}${totalIncome} and strategic allocations perfectly, ensuring growth while enjoying current milestones.`;
+    } else if (savingsRate >= 15) {
+      name = "The Steady Climber";
+      description = `Consistent progression. With a savings rate of ${savingsRate.toFixed(0)}%, you are laying down a solid foundation that will compound steadily. Keep auditing non-essentials.`;
+    } else if (savingsRate > 0) {
+      name = "The Experience Seeker";
+      description = `Living in the moment. While you are funding great current experiences, auditing your ${currency}${totalExpenses} expenses could supercharge your long-term wealth assets.`;
+    } else if (savingsRate === 0 && totalIncome > 0) {
+      name = "The Break-Even Artist";
+      description = `Perfect balance of cashflow, but zero cushion. Try pruning your spending category ${topSpendingCategory || 'discretionary'} to establish your first investment layer.`;
+    } else {
+      name = "The Bold Explorer";
+      description = `Your current outlays of ${currency}${totalExpenses} exceed your captured cashflow. Auditing high-frequency habits today will rapidly reclaim your financial power.`;
+    }
+
+    return { personality: { name, description } };
+  }
+
+  function generateCoachAdviceFallback(currency: string, tData: any[], gData: any[]) {
+    const categories: Record<string, number> = {};
+    let totalIncome = 0;
+    let totalExpense = 0;
+
+    (tData || []).forEach((t: any) => {
+      const amt = Number(t.amount || 0);
+      if (t.type === 'expense') {
+        totalExpense += amt;
+        if (t.category) {
+          categories[t.category] = (categories[t.category] || 0) + amt;
+        }
+      } else if (t.type === 'income') {
+        totalIncome += amt;
+      }
+    });
+    
+    let highestCategory = "discretionary";
+    let maxSpend = 0;
+    for (const cat in categories) {
+      if (categories[cat] > maxSpend) {
+        maxSpend = categories[cat];
+        highestCategory = cat;
+      }
+    }
+
+    const firstGoal = gData && gData.length > 0 ? gData[0] : null;
+    const firstGoalName = firstGoal ? firstGoal.name : "primary milestones";
+    const goalRemaining = firstGoal ? Math.max(0, firstGoal.target_amount - firstGoal.current_amount) : 1000;
+    const goalPct = firstGoal ? Math.round((firstGoal.current_amount / firstGoal.target_amount) * 100) : 0;
+
+    const netSavings = Math.max(0, totalIncome - totalExpense);
+
+    // Compute dynamic, contextual suggestions
+    const templates = [
+      `Audit your high-frequency ${highestCategory.toLowerCase()} spending. Even a 10% trim secures an additional ${currency}${Math.max(15, Math.round(maxSpend * 0.1))} monthly to fuel compound growth.`,
+      `Execute the 'sweep protocol': instantly transfer ${currency}${netSavings > 0 ? Math.round(netSavings * 0.12) : 50} of remaining monthly checkings into your high-yield cache every Friday.`,
+      `Optimize milestone velocity: streamline the timeline for "${firstGoalName}" (currently ${goalPct}% complete) by routing 50% of any cash windfalls directly to it.`,
+      `Combat systemic inflation drag: reallocate up to ${currency}${Math.max(100, Math.round(totalIncome * 0.1))} of idle cash reserves into diversified index systems for maximum yield.`,
+      `Wealth is built on psychological sovereignty. Reframe discretionary cravings as an explicit trade-off against your lifetime financial liberty.`,
+      `Your total listed expenses are ${currency}${totalExpense}. Initiating a 'budget freeze' on ${highestCategory.toLowerCase()} for 5 days will reclaim an estimated ${currency}${Math.max(20, Math.round(maxSpend * 0.2))}.`,
+      `Enhance cash flow sovereign pacing: your current net monthly savings are estimated at ${currency}${netSavings}. Try setting an automated paycheck sweep of 10% before spending.`,
+      `Secure your defense line: maintain an unshakeable emergency cache of ${currency}${Math.round(totalExpense * 3 || 1500)} to cover exactly 3 months of basic expenditures.`,
+      `Accelerate your "${firstGoalName}" goal! With only ${currency}${goalRemaining} remaining, adding just ${currency}25 extra per week trims the countdown by several weeks.`,
+      `Erase passive leakages: audit your recurring monthly subscriptions. Spotting even one idle ${currency}15 subscription saves ${currency}180 annually in passive compounding capital.`,
+      `Implement a 48-hour cool-off rule for all discretionary purchases over ${currency}100 to combat dopamine-driven impulse buys in ${highestCategory.toLowerCase()}.`,
+      `Gamify your budgeting: challenge yourself to a 'No-Spend Challenge' next week specifically targeting ${highestCategory.toLowerCase()} to save a swift ${currency}${Math.max(10, Math.round(maxSpend * 0.15))}.`,
+      `Leverage the 50/30/20 rule: Allocate ${currency}${Math.round(totalIncome * 0.5)} of your cashflow to needs, ${currency}${Math.round(totalIncome * 0.3)} to wants, and ${currency}${Math.round(totalIncome * 0.2)} directly to investment objectives.`,
+      `Invest in your human capital: dedicate ${currency}50 monthly to books, courses, or certifications to elevate your primary cashflow engine's capacity.`,
+      `Track your milestones visually. Celebrate reaching ${goalPct}% on "${firstGoalName}", then immediately map the final sprint to cross the finish line.`
+    ];
+
+    // Shuffle templates to ensure a BRAND NEW response on every refresh
+    const shuffled = [...templates].sort(() => 0.5 - Math.random());
+    const tips = shuffled.slice(0, 5);
+
+    return { tips };
+  }
+
+  function generateOptimizerSuggestionsFallback(activeGoal: any, monthlySavings: number, currency: string) {
+    const remaining = activeGoal.target_amount - activeGoal.current_amount;
+    const currentSavings = Math.max(0, monthlySavings);
+    const increaseSavingsAmount = currentSavings > 0 ? Math.round(currentSavings * 0.15) : 100;
+
+    const suggestions = [
+      `Boost monthly pace to ${currency}${Math.round(currentSavings + increaseSavingsAmount)} to accelerate your ${activeGoal.name} deadline by several weeks.`,
+      `Automate a micro-savings guard: route ${currency}5 from every digital card check-in directly to your active goal.`
+    ];
+
+    return { suggestions };
+  }
+
+  app.post("/api/ai/personality", authenticateToken, async (req: any, res) => {
+    try {
+      const { totalIncome, totalExpenses, topSpendingCategory, topIncomeCategory, currency } = req.body;
+      
+      // Attempt to generate using Gemini API if configured
+      if (process.env.GEMINI_API_KEY) {
+        try {
+          const ai = getGeminiClient();
+          const prompt = `Based on these financial habits, provide a simple "Spender Personality" name and a 1-sentence overview:
+          Total Income: ${totalIncome}
+          Total Expenses: ${totalExpenses}
+          Top Spending Category: ${topSpendingCategory || 'None'}
+          Top Income Category: ${topIncomeCategory || 'None'}
+          Currency: ${currency}
+          
+          IMPORTANT: Use the currency symbol "${currency}" for any monetary values in the description.
+          Format as JSON: { "personality": { "name": "...", "description": "..." } }`;
+
+          const response = await ai.models.generateContent({
+            model: "gemini-3.5-flash",
+            contents: prompt,
+            config: { responseMimeType: "application/json" }
+          });
+
+          const data = JSON.parse(response.text || '{}');
+          if (data && data.personality) {
+            return res.json(data);
+          }
+        } catch (innerErr) {
+          console.warn("Gemini personality generation failed, using fallback:", innerErr);
+        }
+      }
+
+      // Safe beautiful dynamic fallback
+      const data = generateSpenderPersonalityFallback(totalIncome, totalExpenses, topSpendingCategory, currency);
+      res.json(data);
+    } catch (err: any) {
+      console.error("AI Personality server error:", err);
+      res.json(generateSpenderPersonalityFallback(0, 0, "", "$"));
+    }
+  });
+
+  app.post("/api/ai/coach", authenticateToken, async (req: any, res) => {
+    try {
+      let { currency, transactions: tData, goals: gData } = req.body;
+
+      if (!gData || !Array.isArray(gData)) {
+        // Fetch user's active goals from DB as fallback
+        const { data } = await supabase
+          .from("goals")
+          .select("*")
+          .eq("user_id", req.user.id);
+        gData = data || [];
+      }
+
+      if (!tData || !Array.isArray(tData)) {
+        // Fetch user's recent transactions (up to 100) from DB as fallback
+        const { data } = await supabase
+          .from("transactions")
+          .select("*")
+          .eq("user_id", req.user.id)
+          .order("date", { ascending: false })
+          .limit(100);
+        tData = data || [];
+      }
+
+      // Attempt to generate using Gemini API if configured
+      if (process.env.GEMINI_API_KEY) {
+        try {
+          const ai = getGeminiClient();
+          
+          // Append a random cache-buster stamp to force unique results from LLM on refresh calls
+          const randSalt = Math.random().toString(36).substring(7);
+          
+          const prompt = `You are a world-class elite financial coach focusing on maximum wealth performance.
+          Review the user's financial audit:
+          Recent History: ${JSON.stringify((tData || []).slice(0, 50))}
+          Active Objectives: ${JSON.stringify(gData || [])}
+          Currency: ${currency}
+          Random seed: ${randSalt}
+          
+          Provide 5 highly sophisticated, actionable, and diverse financial optimization strategies.
+          Instructions:
+          1. Specific luxury/discretionary spend audit based on user's real transactions.
+          2. High-performance saving behavior hack.
+          3. Strategic allocation for existing assets.
+          4. Targeted goal acceleration tactic.
+          5. Psychological framework for sustainable wealth.
+          
+          IMPORTANT: Provide completely unique, deep strategies customized strictly to the user's data. Avoid generic advice.
+          Keep each strategy under 25 words. Use direct, authoritative, and motivating language. Use the currency symbol "${currency}" for any monetary values in the tips.
+          Format as JSON: { "tips": ["...", "...", "...", "...", "..."] }`;
+
+          const response = await ai.models.generateContent({
+            model: "gemini-3.5-flash",
+            contents: prompt,
+            config: { 
+              responseMimeType: "application/json",
+              temperature: 1.0  // Higher temperature ensures dynamic variety on each fetch/refresh
+            }
+          });
+
+          const data = JSON.parse(response.text || '{}');
+          if (data && data.tips && Array.isArray(data.tips)) {
+            return res.json(data);
+          }
+        } catch (innerErr) {
+          console.warn("Gemini coaching generation failed, using fallback:", innerErr);
+        }
+      }
+
+      // Safe beautiful dynamic fallback
+      const data = generateCoachAdviceFallback(currency || "$", tData || [], gData || []);
+      res.json(data);
+    } catch (err: any) {
+      console.error("AI Coach server error:", err);
+      res.json(generateCoachAdviceFallback("$", [], []));
+    }
+  });
+
+  app.post("/api/ai/optimizer", authenticateToken, async (req: any, res) => {
+    try {
+      const { activeGoal, monthlySavings, currency } = req.body;
+
+      // Fetch user's recent transactions (up to 10) for context
+      const { data: tData } = await supabase
+        .from("transactions")
+        .select("*")
+        .eq("user_id", req.user.id)
+        .order("date", { ascending: false })
+        .limit(10);
+      
+      const remaining = activeGoal.target_amount - activeGoal.current_amount;
+      const currentSavings = Math.max(0, monthlySavings);
+
+      // Attempt to generate using Gemini API if configured
+      if (process.env.GEMINI_API_KEY) {
+        try {
+          const ai = getGeminiClient();
+          const prompt = `You are a financial optimization engine. 
+          Goal: ${activeGoal.name}
+          Target Amount: ${activeGoal.target_amount}
+          Current Amount: ${activeGoal.current_amount}
+          Remaining: ${remaining}
+          Current Monthly Savings: ${currentSavings}
+          Recent Transactions: ${JSON.stringify(tData || [])}
+          Currency: ${currency}
+
+          Provide 2 highly specific, creative, and varied suggestions to reach this goal faster. 
+          One should be about increasing income or savings rate, and one should be a behavioral or spending hack based on their transactions.
+          Keep each suggestion under 15 words.
+          IMPORTANT: Use the currency symbol "${currency}" for any monetary values in the suggestions.
+          Format as JSON: { "suggestions": ["...", "..."] }`;
+
+          const response = await ai.models.generateContent({
+            model: "gemini-3.5-flash",
+            contents: prompt,
+            config: { responseMimeType: "application/json" }
+          });
+
+          const data = JSON.parse(response.text || '{}');
+          if (data && data.suggestions && Array.isArray(data.suggestions)) {
+            return res.json(data);
+          }
+        } catch (innerErr) {
+          console.warn("Gemini optimizer generation failed, using fallback:", innerErr);
+        }
+      }
+
+      // Safe beautiful dynamic fallback
+      const data = generateOptimizerSuggestionsFallback(activeGoal, monthlySavings, currency);
+      res.json(data);
+    } catch (err: any) {
+      console.error("AI Optimizer server error:", err);
+      // Construct basic fallback safely
+      const data = generateOptimizerSuggestionsFallback({ name: "Milestone", target_amount: 1000, current_amount: 0 }, 0, "$");
+      res.json(data);
+    }
   });
 
   // Admin / Seed Routes
